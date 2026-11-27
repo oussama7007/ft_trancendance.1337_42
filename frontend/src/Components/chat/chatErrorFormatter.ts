@@ -3,6 +3,14 @@ import type { Language } from "../../types";
 import { ChatApiError, CHAT_LIMITS } from "../../services/chatService";
 import { fmt, formatBytes } from "./chatUtils";
 
+/** An error kept as "how to say it", so it is translated again when the language changes. */
+export type ChatErrorMessage = (lang: Language) => string;
+
+/** Keeps the raw error and translates it at render time in the current language. */
+export function chatError(err: unknown, fallbackKey: "loadError" | "sendError"): ChatErrorMessage {
+  return (lang) => formatChatError(err, lang, (translations[lang] ?? translations.en).chat[fallbackKey]);
+}
+
 interface ParsedApiError {
   statusCode?: number;
   message: string;
@@ -134,14 +142,7 @@ export function formatChatError(
     return errorStrings.network;
   }
 
-  const trimmed = rawText.trim();
-  const looksLikeRawJson =
-    (trimmed.startsWith("{") && trimmed.endsWith("}")) ||
-    (trimmed.startsWith("[") && trimmed.endsWith("]"));
-
-  if (looksLikeRawJson || /"statuscode"\s*:/i.test(trimmed)) {
-    return fallback;
-  }
-
-  return message.trim() || fallback;
+  // Any other server message is English text from the backend: show the
+  // translated fallback instead, so the error follows the chosen language.
+  return fallback;
 }

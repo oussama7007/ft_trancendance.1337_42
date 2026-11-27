@@ -10,7 +10,7 @@ import type { Language } from "../../types";
 import { chatService } from "../../services/chatService";
 import type { ApiConversation, ApiMessage } from "../../services/chatService";
 import { translations } from "../../translations";
-import { formatChatError } from "./chatErrorFormatter";
+import { chatError, type ChatErrorMessage } from "./chatErrorFormatter";
 import { fmt, formatLastSeen } from "./chatUtils";
 import ChatHandshake from "../handshakes/ChatHandshake";
 import { useChat } from "../../context/chatContextValue";
@@ -46,7 +46,7 @@ function Chat({ lang }: ChatProps) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [typingIds, setTypingIds] = useState<Set<number>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ChatErrorMessage | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [dialog, setDialog] = useState<{ title: string; description?: string; actions: ConfirmAction[] } | null>(null);
@@ -58,9 +58,7 @@ function Chat({ lang }: ChatProps) {
   const conversationsRef = useRef<ApiConversation[]>([]);
   const threadsRef = useRef<Record<number, Thread>>({});
   const typingTimers = useRef(new Map<number, number>());
-  const langRef = useRef(lang);
 
-  useEffect(() => { langRef.current = lang; }, [lang]);
   useEffect(() => { conversationsRef.current = conversations; }, [conversations]);
   useEffect(() => { threadsRef.current = threads; }, [threads]);
 
@@ -99,7 +97,7 @@ function Chat({ lang }: ChatProps) {
           return list[0]?.id ?? null;
         });
       } catch (err) {
-        if (!cancelled) setError(formatChatError(err, langRef.current, translations[langRef.current].chat.loadError));
+        if (!cancelled) setError(() => chatError(err, "loadError"));
       } finally {
         if (!cancelled) setIsLoading(false);
       }
@@ -134,7 +132,7 @@ function Chat({ lang }: ChatProps) {
         if (conversation?.unreadCount && document.visibilityState === "visible") markRead(selectedId);
       })
       .catch((err) => {
-        if (!cancelled) setError(formatChatError(err, langRef.current, translations[langRef.current].chat.loadError));
+        if (!cancelled) setError(() => chatError(err, "loadError"));
       });
 
     return () => { cancelled = true; };
@@ -168,7 +166,7 @@ function Chat({ lang }: ChatProps) {
       }));
     } catch (err) {
       setThreads((previous) => ({ ...previous, [conversationId]: { ...previous[conversationId], loadingOlder: false } }));
-      setError(formatChatError(err, lang, t.chat.loadError));
+      setError(() => chatError(err, "loadError"));
     }
   }
 
@@ -347,7 +345,7 @@ function Chat({ lang }: ChatProps) {
       addMessage(await chatService.sendMessage(selected.id, content));
       return true;
     } catch (err) {
-      setError(formatChatError(err, lang, t.chat.sendError));
+      setError(() => chatError(err, "sendError"));
       return false;
     }
   }
@@ -359,7 +357,7 @@ function Chat({ lang }: ChatProps) {
       addMessage(await chatService.sendAttachment(selected.id, file, fileName, caption, duration));
       return true;
     } catch (err) {
-      setError(formatChatError(err, lang, t.chat.sendError));
+      setError(() => chatError(err, "sendError"));
       return false;
     }
   }
@@ -369,7 +367,7 @@ function Chat({ lang }: ChatProps) {
     try {
       await action();
     } catch (err) {
-      setError(formatChatError(err, lang, t.chat.sendError));
+      setError(() => chatError(err, "sendError"));
     }
   }
 
@@ -453,7 +451,7 @@ function Chat({ lang }: ChatProps) {
         </div>
         <h2 className="mb-2 text-2xl font-bold text-[var(--color-text)]">{t.chat.noConversationsTitle}</h2>
         <p className="max-w-md text-sm leading-relaxed text-[var(--color-muted)]">{t.chat.noConversationsDesc}</p>
-        {error && <p role="alert" className="mt-4 text-sm text-red-600">{error}</p>}
+        {error && <p role="alert" className="mt-4 text-sm text-red-600">{error(lang)}</p>}
       </div>
     );
   }
@@ -539,7 +537,7 @@ function Chat({ lang }: ChatProps) {
 
               {error && (
                 <div className="m-2 flex shrink-0 items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-red-700 sm:m-4 sm:p-4" role="alert">
-                  <p className="min-w-0 break-words text-sm">{error}</p>
+                  <p className="min-w-0 break-words text-sm">{error(lang)}</p>
                   <button
                     type="button"
                     onClick={() => setError(null)}
@@ -593,7 +591,7 @@ function Chat({ lang }: ChatProps) {
                     onSendText={handleSendText}
                     onSendAttachment={handleSendAttachment}
                     onTyping={handleTypingSignal}
-                    onError={setError}
+                    onError={(message) => setError(() => message)}
                   />
                 )}
               </div>

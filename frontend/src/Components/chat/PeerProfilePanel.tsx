@@ -6,7 +6,7 @@ import { translations } from "../../translations";
 import type { Language } from "../../types";
 import ChatAvatar from "./ChatAvatar";
 import { fmt, formatLastSeen, getLocale } from "./chatUtils";
-import { formatChatError } from "./chatErrorFormatter";
+import { chatError, type ChatErrorMessage } from "./chatErrorFormatter";
 
 interface PeerProfilePanelProps {
   conversationId: number;
@@ -30,7 +30,7 @@ function safeLink(url: string | null): string | null {
 export default function PeerProfilePanel({ conversationId, lang, online, blockedByMe, onRequestBlock, onClose }: PeerProfilePanelProps) {
   const t = translations[lang].chat;
   const [profile, setProfile] = useState<PeerProfile | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ChatErrorMessage | null>(null);
 
   useEffect(() => {
     let ignore = false;
@@ -38,10 +38,10 @@ export default function PeerProfilePanel({ conversationId, lang, online, blocked
     chatService
       .getPeer(conversationId)
       .then((data) => { if (!ignore) setProfile(data); })
-      .catch((err) => { if (!ignore) setError(formatChatError(err, lang, t.loadError)); });
+      .catch((err) => { if (!ignore) setError(() => chatError(err, "loadError")); });
 
     return () => { ignore = true; };
-  }, [conversationId, lang, t.loadError]);
+  }, [conversationId]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
@@ -81,7 +81,7 @@ export default function PeerProfilePanel({ conversationId, lang, online, blocked
           </button>
         </div>
 
-        {error && <p role="alert" className="m-5 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="m-5 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error(lang)}</p>}
 
         {!profile && !error && (
           <div className="flex flex-col items-center gap-3 p-8">

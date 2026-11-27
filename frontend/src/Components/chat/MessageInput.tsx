@@ -13,13 +13,14 @@ import {
 import type { AttachmentKind } from "../../services/chatService";
 import { fmt, formatBytes, formatDuration } from "./chatUtils";
 import EmojiPicker from "./EmojiPicker";
+import type { ChatErrorMessage } from "./chatErrorFormatter";
 
 interface MessageInputProps {
   lang: Language;
   onSendText: (text: string) => Promise<boolean>;
   onSendAttachment: (file: Blob, fileName: string, caption: string, duration?: number) => Promise<boolean>;
   onTyping: (isTyping: boolean) => void;
-  onError: (message: string) => void;
+  onError: (message: ChatErrorMessage) => void;
 }
 
 interface PendingFile {
@@ -149,11 +150,11 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
     const kind = ALLOWED_ATTACHMENTS[mime];
 
     if (!kind) {
-      onError(t.errors.fileType);
+      onError((l) => translations[l].chat.errors.fileType);
       return;
     }
     if (file.size > maxSizeFor(kind)) {
-      onError(fmt(t.errors.fileTooLarge, { max: formatBytes(maxSizeFor(kind), lang) }));
+      onError((l) => fmt(translations[l].chat.errors.fileTooLarge, { max: formatBytes(maxSizeFor(kind), l) }));
       return;
     }
 
@@ -180,7 +181,7 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
   async function startRecording() {
     const mimeType = pickRecordingType();
     if (!navigator.mediaDevices?.getUserMedia || !mimeType) {
-      onError(t.micUnsupported);
+      onError((l) => translations[l].chat.micUnsupported);
       return;
     }
 
@@ -188,7 +189,7 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
-      onError(t.micDenied);
+      onError((l) => translations[l].chat.micDenied);
       return;
     }
 
@@ -216,7 +217,7 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
       if (blob.size === 0 || duration < 0.5) return;
 
       if (blob.size > CHAT_LIMITS.maxAudioSize) {
-        onError(fmt(t.errors.fileTooLarge, { max: formatBytes(CHAT_LIMITS.maxAudioSize, lang) }));
+        onError((l) => fmt(translations[l].chat.errors.fileTooLarge, { max: formatBytes(CHAT_LIMITS.maxAudioSize, l) }));
         return;
       }
 
