@@ -1,4 +1,4 @@
-import { Body, Controller, Patch, Post, Res, HttpStatus, HttpCode, Get, Req, UseGuards, NotFoundException } from '@nestjs/common';
+import { Body, Controller, Patch, Post, Res, HttpStatus, HttpCode, Get, Req, UseGuards, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
 
 import { StartEmailChangeDto } from './dto/start-email-change.dto.js';
@@ -48,6 +48,25 @@ export class AuthController {
         maxAge: 7 * 24 * 60 * 60 * 1000,
         path: '/',
     });
+}
+
+    private toLoginFailure(error: unknown, fallbackCode: string) {
+    if (!(error instanceof UnauthorizedException)) {
+        throw error;
+    }
+
+    const body = error.getResponse();
+    const details: { code?: unknown; message?: unknown } =
+        typeof body === 'object' && body !== null ? body : {};
+
+    return {
+        ok: false as const,
+        code: typeof details.code === 'string' ? details.code : fallbackCode,
+        message:
+            typeof details.message === 'string'
+                ? details.message
+                : error.message,
+    };
 }
 
 @Post('google/link')
@@ -107,7 +126,13 @@ async login(
     @Body() data: LoginDto,
     @Res({ passthrough: true }) response: Response,
 ) {
-    const result = await this.authService.validateCredentials(data);
+    let result;
+
+    try {
+        result = await this.authService.validateCredentials(data);
+    } catch (error) {
+        return this.toLoginFailure(error, 'INVALID_CREDENTIALS');
+    }
 
     if ('accessToken' in result) {
         this.setAccessCookie(response, result.accessToken);
@@ -157,14 +182,21 @@ async login(
 
 
 
+@HttpCode(HttpStatus.OK)
 @Post('google/login')
 async googleLogin(
     @Body() data: GoogleCredentialDto,
     @Res({ passthrough: true }) response: Response,
 ) {
-    const result = await this.authService.loginWithGoogle(
-        data.credential,
-    );
+    let result;
+
+    try {
+        result = await this.authService.loginWithGoogle(
+            data.credential,
+        );
+    } catch (error) {
+        return this.toLoginFailure(error, 'GOOGLE_LOGIN_FAILED');
+    }
 
     if ('accessToken' in result) {
         this.setAccessCookie(response, result.accessToken);
@@ -255,15 +287,22 @@ regenerateRecoveryCodes(
     );
 }
 
+@HttpCode(HttpStatus.OK)
 @Post('2fa/totp/login/verify')
 async verifyTotpLogin(
     @Body() data: VerifyTotpLoginDto,
     @Res({ passthrough: true }) response: Response,
 ) {
-    const result = await this.authService.verifyTotpLogin(
-        data.challengeToken,
-        data.code,
-    );
+    let result;
+
+    try {
+        result = await this.authService.verifyTotpLogin(
+            data.challengeToken,
+            data.code,
+        );
+    } catch (error) {
+        return this.toLoginFailure(error, 'TOTP_VERIFICATION_FAILED');
+    }
 
     this.setAccessCookie(response, result.accessToken);
 

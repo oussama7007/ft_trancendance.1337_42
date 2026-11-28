@@ -76,11 +76,13 @@ export function LoginPage({ lang ,onLoginSuccess }: LoginPageProps) {
 
         const data = await response.json().catch(() => ({}));
 
-        if (!response.ok) {
+        if (!response.ok || data.ok === false) {
             if (data.code === 'GOOGLE_ACCOUNT_NOT_REGISTERED') {
                 setLoginErrorKey('googleNotRegistered');
             } else if (data.code === 'GOOGLE_ACCOUNT_NOT_LINKED') {
                 setLoginErrorKey('googleNotLinked');
+            } else if (response.ok) {
+                setError(t.googleLoginFailed);
             } else {
                 setError(`${t.googleLoginFailed} (${response.status})`);
             }
@@ -124,7 +126,7 @@ export function LoginPage({ lang ,onLoginSuccess }: LoginPageProps) {
 
         const data = await response.json();
 
-        if (!response.ok) {
+        if (!response.ok || data.ok === false) {
             throw new Error(
                 data.message || 'TOTP verification failed',
             );
@@ -182,11 +184,12 @@ export function LoginPage({ lang ,onLoginSuccess }: LoginPageProps) {
             const data = await response.json();
 
             if (!response.ok) {
-                setLoginErrorKey(
-                    response.status === 401
-                        ? 'invalidCredentials'
-                        : 'connectionError',
-                );
+                setLoginErrorKey('connectionError');
+                return;
+            }
+
+            if (data.ok === false) {
+                setLoginErrorKey('invalidCredentials');
                 return;
             }
             if (data.requiresTwoFactor) {
