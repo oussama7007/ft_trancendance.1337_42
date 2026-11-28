@@ -20,7 +20,6 @@ import { CITIES } from '../data/cities';
 
 interface HomePageProps {
     lang: Language;
-    onSelectListing: (item: Listing) => void;
     isLoggedIn: boolean;
     currentUserId?: number;
 }
@@ -84,7 +83,6 @@ const detectNearestCity= (lat: number, lng: number)=>{
 
 export const HomePage: React.FC<HomePageProps> = ({
     lang,
-    onSelectListing,
     isLoggedIn,
     currentUserId
 }) => {
@@ -335,8 +333,7 @@ const filteredMarkers = mapMarkers.filter(
     setActiveDetailItem(listing)
   };
 
-	const handlContactListing = (listing: Listing, conversationId?: number) => {
-		onSelectListing(listing);
+	const handlContactListing = (_listing: Listing, conversationId?: number) => {
 		setActiveDetailItem(null);
 		navigate(conversationId ? `/chat?conversationId=${conversationId}` : '/chat');
 	};
