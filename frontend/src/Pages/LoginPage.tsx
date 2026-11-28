@@ -272,7 +272,10 @@ return (
                         onChange={(event) => setTotpCode(event.target.value)}
                         maxLength={64}
                         dir="ltr"
-                        inputMode="numeric"
+                        inputMode="text"
+                        autoCapitalize="characters"
+                        autoCorrect="off"
+                        spellCheck={false}
                         autoComplete="one-time-code"
                         required
                     />

@@ -477,7 +477,10 @@ export function SecuritySettings({ lang }: Props) {
                                     <input
                                         id="totpDisableCode"
                                         type="text"
-                                        inputMode="numeric"
+                                        inputMode="text"
+                                        autoCapitalize="characters"
+                                        autoCorrect="off"
+                                        spellCheck={false}
                                         autoComplete="one-time-code"
                                         maxLength={64}
                                         value={totpCode}
