@@ -19,6 +19,6 @@ import { Listing } from '../listings/listing.entity.js';
   ],
   controllers: [ChatController],
   providers: [ChatService, ChatGateway, PresenceService, ProfileSyncSubscriber],
-  exports: [ChatService],
+  exports: [ChatService, ChatGateway],
 })
 export class ChatModule {}

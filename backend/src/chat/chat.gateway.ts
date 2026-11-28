@@ -176,6 +176,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.server.to(userRoom(tenantId)).emit('sentInterestRequest', { event, request });
   }
 
+  // tells the owner and the client that the handshake changed
+  emitHandshakeChanged(listingId: number, clientId: number, ownerId: number) {
+    this.server.to([userRoom(ownerId), userRoom(clientId)]).emit('handshakeChanged', { listingId, clientId });
+  }
+
   @SubscribeMessage('typing')
   async handleTyping(
     @MessageBody() data: { conversationId?: unknown; isTyping?: unknown },
