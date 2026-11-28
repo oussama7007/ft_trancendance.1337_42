@@ -29,6 +29,7 @@ interface SecurityInfo {
 }
 
 interface ApiError {
+    ok?: boolean;
     message?: string | string[];
 }
 
@@ -63,7 +64,7 @@ async function request<T>(
 
     const data = await response.json().catch(() => null) as ApiError | null;
 
-    if (!response.ok) {
+    if (!response.ok || data?.ok === false) {
         const serverMessage = Array.isArray(data?.message)
             ? data.message.join(', ')
             : data?.message;

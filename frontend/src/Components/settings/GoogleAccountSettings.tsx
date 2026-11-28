@@ -35,12 +35,13 @@ async function request<T>(
 
     const data = await response.json().catch(() => ({}));
 
-    if (!response.ok) {
-        const message = response.status === 503
+    if (!response.ok || data?.ok === false) {
+        const status = response.ok ? Number(data.status) : response.status;
+        const message = status === 503
             ? 'googleNotConfigured'
-            : response.status === 409
+            : status === 409
                 ? 'googleAlreadyLinked'
-                : response.status === 401
+                : status === 401
                     ? 'googleAuthFailed'
                     : 'requestFailed';
 

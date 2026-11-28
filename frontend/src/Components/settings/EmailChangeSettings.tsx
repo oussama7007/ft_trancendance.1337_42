@@ -73,8 +73,10 @@ export function EmailChangeSettings({
 
         const data = await response.json().catch(() => ({}));
 
-        if (!response.ok) {
-            throw new Error(errorKeyForStatus(response.status, badRequestKey));
+        if (!response.ok || data?.ok === false) {
+            const status = response.ok ? Number(data.status) : response.status;
+
+            throw new Error(errorKeyForStatus(status, badRequestKey));
         }
 
         return data;

@@ -66,7 +66,13 @@ async function postToBackend(path: string, body: object) {
     });
 
     const data = await response.json().catch(() => ({}));
-    return { ok: response.ok,  status: response.status , data};
+    const failed = data?.ok === false;
+
+    return {
+        ok: response.ok && !failed,
+        status: failed ? Number(data.status) : response.status,
+        data,
+    };
 }
 
 

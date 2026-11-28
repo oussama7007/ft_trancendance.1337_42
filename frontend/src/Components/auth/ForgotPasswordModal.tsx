@@ -102,7 +102,7 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
 
             const data = await response.json().catch(() => ({}));
 
-            if (!response.ok) {
+            if (!response.ok || data.ok === false) {
                 throw new Error(
                     data.message || "Failed to send reset code"
                 );
@@ -147,7 +147,7 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
 
             const data = await response.json().catch(() => ({}));
 
-            if (!response.ok) {
+            if (!response.ok || data.ok === false) {
                 throw new Error(
                     data.message || "Invalid verification code"
                 );
@@ -208,7 +208,7 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
 
             const data = await response.json().catch(() => ({}));
 
-            if (!response.ok) {
+            if (!response.ok || data.ok === false) {
                 throw new Error(
                     data.message || "Failed to reset password"
                 );
