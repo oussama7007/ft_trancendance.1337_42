@@ -22,7 +22,7 @@ import validator from 'validator';
 import type { Language } from '@/types';
 import { translations } from '@/translations';
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
+import { API_URL } from "@/config";
 const RESEND_COOLDOWN_SECONDS = 2 * 60;
 
 

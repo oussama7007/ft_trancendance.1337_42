@@ -20,7 +20,7 @@ import { Label } from "@/components/ui/label";
 import { Alert } from "@/components/ui/alert";
 import { ForgotPasswordModal } from "@/Components/auth/ForgotPasswordModal";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
+import { API_URL } from "@/config";
 
 type LoginUser = {
     id: number;

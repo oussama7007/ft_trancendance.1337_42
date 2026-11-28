@@ -30,7 +30,7 @@ import { ChatProvider } from './context/ChatContext'
 import type { Language, User } from './types'
 import { translations } from './translations'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000'
+import { API_URL } from './config';
 
 type BackendUser = {
     id: number;
