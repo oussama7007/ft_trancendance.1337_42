@@ -93,6 +93,7 @@ export const translations = {
                     disableTotpPassword: 'أدخل كلمة مرورك ورمز التحقق لتعطيل المصادقة الثنائية.',
                     regenerateRecoveryCodes: 'تجديد رموز الاسترداد',
                     totpScanQr: 'امسح رمز الاستجابة السريعة باستخدام تطبيق المصادقة.',
+                    totpQrLabel: 'رمز QR لإعداد المصادقة الثنائية',
                     totpEnterCode: 'أدخل رمز التحقق المكوّن من 6 أرقام من تطبيقك.',
                     totpRecoveryCodes: 'رموز الاسترداد',
                     totpSaveCodes: 'احفظ هذه الرموز في مكان آمن. يمكنك استخدامها لتسجيل الدخول إذا فقدت جهازك.',
@@ -140,7 +141,6 @@ export const translations = {
             googleAccountNotRegistered: 'هذا البريد المرتبط بحساب جوجل غير مسجل في iRent. يرجى إنشاء حساب أولاً.',
             googleAccountNotLinked: 'حساب Google غير مرتبط بحساب iRent. سجّل الدخول بكلمة مرور iRent ثم اربطه من الإعدادات.',
             googleSignIn: 'تسجيل الدخول باستخدام جوجل',
-            googleContinueWith: 'متابعة باستخدام جوجل',
             createAccount: 'إنشاء حساب',
             verificationFailed: 'فشل التحقق من الرمز.',
             invalidCode: 'رمز التحقق غير صحيح.',
@@ -831,6 +831,7 @@ export const translations = {
                     disableTotpPassword: 'Enter your current password and an authenticator or recovery code to disable 2FA.',
                     regenerateRecoveryCodes: 'Regenerate recovery codes',
                     totpScanQr: 'Scan this QR code with your authenticator app.',
+                    totpQrLabel: 'QR code for two-factor authentication setup',
                     totpEnterCode: 'Enter the current 6-digit code from your app.',
                     totpVerifyAndEnable: 'Verify and enable 2FA',
                     totpRecoveryCodes: 'Recovery codes',
@@ -1505,7 +1506,6 @@ export const translations = {
 
 
             security: {
-                title: 'Sécurité',
                 description: 'Gérez votre mot de passe et protégez votre compte.',
 
                 passwordTitle: 'Modifier le mot de passe',
@@ -1567,6 +1567,7 @@ export const translations = {
                     disableTotpPassword: 'Saisissez votre mot de passe actuel et un code d’authentification ou de récupération pour désactiver la 2FA.',
                     regenerateRecoveryCodes: 'Régénérer les codes de récupération',
                     totpScanQr: 'Scannez ce code QR avec votre application d’authentification.',
+                    totpQrLabel: 'Code QR de configuration de la double authentification',
                     totpEnterCode: 'Saisissez le code à 6 chiffres actuel de votre application.',
                     totpVerifyAndEnable: 'Vérifier et activer la 2FA',
                     totpRecoveryCodes: 'Codes de récupération',
@@ -1610,7 +1611,6 @@ export const translations = {
             googleAccountNotRegistered: "Cette adresse Google n'est pas enregistrée dans iRent. Veuillez créer un compte d'abord.",
             googleAccountNotLinked: "Ce compte Google n'est pas lié à iRent. Connectez-vous avec votre mot de passe iRent, puis liez-le dans les paramètres.",
             googleSignIn: 'Se connecter avec Google',
-            googleContinueWith: 'Continuer avec Google',
             createAccount: 'Créer un compte',
             verificationFailed: 'Échec de la vérification du code.',
             invalidCode: 'Code de vérification invalide.',

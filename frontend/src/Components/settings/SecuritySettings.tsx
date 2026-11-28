@@ -545,7 +545,7 @@ export function SecuritySettings({ lang }: Props) {
                                         value={totpQrCode ?? ""}
                                         size={192}
                                         marginSize={2}
-                                        title="TOTP QR Code"
+                                        title={t.totpQrLabel}
                                         className="w-48 h-48 rounded-xl border border-irent-border"
                                     />
                                 )}
