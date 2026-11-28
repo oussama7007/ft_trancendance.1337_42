@@ -16,7 +16,7 @@ import type { Roommate } from '../types/roommate';
 import { cameraForRooms, roomsToMarkers } from '../utils/roommateMap';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { filtersFromParams, filtersToParams } from '../utils/searchFilters';
-import { CITIES } from '../data/cities';
+import { CITIES, findCity } from '../data/cities';
 
 interface HomePageProps {
     lang: Language;
@@ -78,7 +78,7 @@ const detectNearestCity= (lat: number, lng: number)=>{
             nearest = city;
         }
     });
-    return nearest.fr;
+    return nearest;
 };
 
 export const HomePage: React.FC<HomePageProps> = ({
@@ -114,15 +114,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       gender: roommateGender,
     });
 
-    const initialQuery = searchQuery.trim().toLowerCase();
-    const initialCity = initialQuery
-        ? CITIES.find(
-            (city) =>
-                city.fr.toLowerCase().includes(initialQuery) ||
-                city.en.toLowerCase().includes(initialQuery) ||
-                city.ar.toLowerCase().includes(initialQuery),
-        )
-        : undefined;
+    const initialCity = findCity(searchQuery);
     const [cameraProps, setCameraProps] = useState<MapCameraProps>(() =>
         initialCity
         ? {
@@ -216,8 +208,8 @@ useEffect(() => {
         const userLat = position.coords.latitude;
         const userLng = position.coords.longitude;
 
-        const nearestFr = detectNearestCity(userLat, userLng);
-        setSearchQuery(nearestFr);
+        const nearestCity = detectNearestCity(userLat, userLng);
+        setSearchQuery(nearestCity[lang]);
         setCameraProps({
           center: {
             lat: userLat,
@@ -240,25 +232,20 @@ useEffect(() => {
       setCameraProps(DEFAULT_CAMERA);
       return ;
     }
-    const normalizedValue = value.toLowerCase();
-    const foundCity = CITIES.find((city) =>
-      city.ar.toLowerCase().includes(normalizedValue) ||
-      city.fr.toLowerCase().includes(normalizedValue) ||
-      city.en.toLowerCase().includes(normalizedValue)
-    );
-    if (foundCity && value.trim() !== ''){
-      setCameraProps((prev) => ({
+    const foundCity = findCity(value);
+    // Unknown city: fall back to Khouribga.
+    const targetCity = foundCity ?? findCityCoords();
+    setCameraProps((prev) => ({
         ...prev,
         center:{
-          lat: foundCity.lat,
-          lng: foundCity.lng,
+          lat: targetCity.lat,
+          lng: targetCity.lng,
         },
 
         zoom: 17.5,
         tilt: 55,
         heading: 45,
       }));
-    }
   };
 
   useEffect(() => {
@@ -377,6 +364,7 @@ const filteredMarkers = mapMarkers.filter(
         </section>
 
         <HomeSearchPanel
+          lang={lang}
          activeTab={activeTab}
           onTabChange={handleTabChange}
 

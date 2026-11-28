@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import {Search, User, Mars, Venus,Globe2, MapPin, ChevronDown, Wallet} from 'lucide-react';
 import { SearchTabs } from "./SearchTabs";
 import { HomeFilterFields } from "./HomeFilterFields";
+import type { Language } from "../../types";
 
 
 
@@ -44,6 +45,8 @@ interface HomeLabels {
 }
 
 interface HomeSearchPanelProps {
+    lang: Language;
+
     activeTab: HomeTab;
     onTabChange: (tab: HomeTab) => void;
 
@@ -101,6 +104,8 @@ const genderOptions = [
 ];
 
 export const HomeSearchPanel: React.FC<HomeSearchPanelProps> = ({
+    lang,
+
     activeTab,
     onTabChange,
 
@@ -157,6 +162,7 @@ export const HomeSearchPanel: React.FC<HomeSearchPanelProps> = ({
                 {activeTab === 'home' && (
                 <>
                     <HomeFilterFields
+                        lang={lang}
                         city={searchQuery}
                         onCityChange={onSearchQueryChange}
                         propertyType={propertyType}

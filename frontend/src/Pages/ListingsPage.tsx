@@ -118,6 +118,7 @@ export const ListingsPage: React.FC<ListingsPageProps> = ({ lang, currentUserId 
             </h1>
             <div className="bg-white p-3.5 rounded-2xl shadow-xl flex flex-col md:flex-row items-stretch md:items-center gap-3 border border-gray-200/65 relative mb-8">
                 <HomeFilterFields
+                    lang={lang}
                     city={city}
                     onCityChange={(value) => updateFilters({ city: value })}
                     propertyType={propertyType}
