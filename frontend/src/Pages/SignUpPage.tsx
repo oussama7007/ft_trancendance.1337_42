@@ -16,6 +16,7 @@ import { PasswordField } from "@/Components/auth/PasswordField";
 import { PasswordStrength } from "@/Components/auth/PasswordStrength";
 import { DateOfBirthFields } from "@/Components/auth/DateOfBirthFields";
 import { isPasswordValid } from "@/utils/password";
+import { isLettersOnlyName } from "@/utils/name";
 import validator from 'validator';
 
 import type { Language } from '@/types';
@@ -192,17 +193,12 @@ export function SignUpPage({
             return;
         }
 
-        const nameValidator = (name: string) => {
-            const nameWithoutSpaces = name.replace(/\s/g, '');
-            return validator.isAlpha(nameWithoutSpaces) || validator.isAlpha(nameWithoutSpaces, 'ar');
-        };
-
-        if (!nameValidator(cleanFirstName)) {
+        if (!isLettersOnlyName(cleanFirstName)) {
             setErrorKey('invalidName');
             return;
         }
 
-        if (!nameValidator(cleanLastName)) {
+        if (!isLettersOnlyName(cleanLastName)) {
             setErrorKey('invalidName');
             return;
         }

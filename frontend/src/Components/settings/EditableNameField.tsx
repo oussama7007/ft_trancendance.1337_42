@@ -3,6 +3,7 @@ import { Check, Pencil, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { isLettersOnlyName } from '@/utils/name';
 
 interface EditableNameFieldProps {
     id: string;
@@ -13,6 +14,7 @@ interface EditableNameFieldProps {
     cancelLabel: string;
     savingLabel: string;
     errorLabel: string;
+    invalidLabel: string;
     onSave: (value: string) => Promise<void>;
 }
 
@@ -25,6 +27,7 @@ export function EditableNameField({
     cancelLabel,
     savingLabel,
     errorLabel,
+    invalidLabel,
     onSave,
 }: EditableNameFieldProps) {
     const [isEditing, setIsEditing] = useState(false);
@@ -55,6 +58,11 @@ export function EditableNameField({
 
         if (!cleanValue) {
             setError(errorLabel);
+            return;
+        }
+
+        if (!isLettersOnlyName(cleanValue)) {
+            setError(invalidLabel);
             return;
         }
 

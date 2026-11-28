@@ -28,7 +28,7 @@ import { Repository } from 'typeorm';
 
 import * as bcrypt from 'bcrypt';
 import { LoginDto } from './dto/login.dto.js';
-import validator from 'validator';
+import { isLettersOnlyName } from './name-rules.js';
 
 import { RegistrationSession } from './registration-session-entity.js';
 import { User } from './user.entity.js';
@@ -513,16 +513,11 @@ export class AuthService {
 
   async startRegistration(data: StartRegistrationDto) {
 
-    const nameValidator = (name: string) => {
-        const nameWithoutSpaces = name.replace(/\s/g, '');
-        return validator.isAlpha(nameWithoutSpaces) || validator.isAlpha(nameWithoutSpaces, 'ar');
-    };
-
-    if (!nameValidator(data.firstName)) {
+    if (!isLettersOnlyName(data.firstName)) {
       throw new BadRequestException('First and last name must contain only letters');
     }
 
-    if (!nameValidator(data.lastName)) {
+    if (!isLettersOnlyName(data.lastName)) {
       throw new BadRequestException('First and last name must contain only letters');
     }
 

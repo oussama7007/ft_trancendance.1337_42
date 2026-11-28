@@ -79,6 +79,7 @@ export function SettingsPage({
                                     cancelLabel={t.account.cancel}
                                     savingLabel={t.account.saving}
                                     errorLabel={t.account.nameRequired}
+                                    invalidLabel={translations[lang].auth.invalidName}
                                     onSave={saveFirstName}
                                 />
 
@@ -91,6 +92,7 @@ export function SettingsPage({
                                     cancelLabel={t.account.cancel}
                                     savingLabel={t.account.saving}
                                     errorLabel={t.account.nameRequired}
+                                    invalidLabel={translations[lang].auth.invalidName}
                                     onSave={saveLastName}
                                 />
 
