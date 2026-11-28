@@ -8,10 +8,14 @@ import {
   Clock,
   CheckCircle2,
   User,
+  Ban,
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import type { Language, Listing } from '../../types';
 import { useChat } from '../../context/chatContextValue';
 import { translations } from '../../translations';
+import { ChatApiError } from '../../services/chatService';
+import { chatError, type ChatErrorMessage } from '../chat/chatErrorFormatter';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
@@ -58,6 +62,12 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
   const requestStatus = liveRequest?.status ?? storedStatus;
   const conversationId = liveRequest?.conversationId ?? storedConversationId;
   const [loading, setLoading] = useState<boolean>(false);
+  // Both are remembered per listing, so they reset by themselves when another listing opens.
+  const [contactErrorFor, setContactErrorFor] = useState<{ listingId: number; message: ChatErrorMessage } | null>(null);
+  const [blockedListingId, setBlockedListingId] = useState<number | null>(null);
+  const blocked = item !== null && blockedListingId === item.id;
+  const contactError = item !== null && contactErrorFor?.listingId === item.id ? contactErrorFor.message : null;
+  const navigate = useNavigate();
 
   useEffect(() => {
     if (!item || isMine) {
@@ -104,7 +114,22 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
   const propertyTitle = item.title[lang];
   const city = item.city[lang];
 
+  const goToSignIn = () => {
+    onClose();
+    navigate('/signin');
+  };
+
+  const setContactError = (message: ChatErrorMessage | null) =>
+    setContactErrorFor(message ? { listingId: item.id, message } : null);
+
   const handleContactClick = async () => {
+    setContactError(null);
+
+    if (currentUserId === undefined) {
+      goToSignIn();
+      return;
+    }
+
     if (requestStatus === 'ACCEPTED') {
       const targetConversationId = conversationId;
       onClose();
@@ -135,9 +160,22 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
         if (typeof created?.conversationId === 'number') {
           setConversationId(Number(created.conversationId));
         }
+        return;
       }
+
+      if (res.status === 401) {
+        goToSignIn();
+        return;
+      }
+
+      const data = (await res.json().catch(() => ({}))) as { message?: string; code?: string };
+      if (data.code === 'BLOCKED') {
+        setBlockedListingId(item.id);
+        return;
+      }
+      setContactError(chatError(new ChatApiError(data.message ?? '', res.status, data.code), 'sendError'));
     } catch (err) {
-      console.error('Failed to send interest request', err);
+      setContactError(chatError(err, 'sendError'));
     } finally {
       setLoading(false);
     }
@@ -275,16 +313,23 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
             <button
               type="button"
               onClick={handleContactClick}
-              disabled={loading || requestStatus === 'PENDING'}
+              disabled={loading || requestStatus === 'PENDING' || blocked}
               className={`w-full mt-6 py-3.5 px-5 rounded-xl font-black text-sm flex items-center justify-center gap-2 shadow-md transition cursor-pointer ${
-                requestStatus === 'PENDING'
+                blocked
+                  ? 'bg-gray-300 text-gray-600 cursor-not-allowed shadow-none'
+                  : requestStatus === 'PENDING'
                   ? 'bg-amber-500 text-white cursor-not-allowed'
                   : requestStatus === 'ACCEPTED'
                   ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
                   : 'bg-(--color-accent) hover:bg-(--color-accent-dark) text-white'
               }`}
             >
-              {requestStatus === 'PENDING' ? (
+              {blocked ? (
+                <>
+                  <Ban className="w-4 h-4" />
+                  {tInterests.blockedButton}
+                </>
+              ) : requestStatus === 'PENDING' ? (
                 <>
                   <Clock className="w-4 h-4 animate-pulse" />
                   {tInterests.pendingOwner}
@@ -306,6 +351,12 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
                 </>
               )}
             </button>
+          )}
+
+          {!isMine && (blocked || contactError) && (
+            <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              {blocked ? tInterests.blockedContact : contactError?.(lang)}
+            </p>
           )}
         </div>
       </aside>
