@@ -2,8 +2,6 @@ services:
   database:
     image: postgres:17
     container_name: postgres
-    ports:
-      - "5432:5432"
     env_file:
       - .env
     environment:
@@ -21,8 +19,6 @@ services:
   backend:
     build: ./backend
     container_name: backend
-    ports:
-      - "3000:3000"
     env_file:
       - .env
     # PostgreSQL is reached by its Docker service name, not localhost.
