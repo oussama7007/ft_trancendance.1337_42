@@ -93,8 +93,9 @@ function Chat({ lang }: ChatProps) {
         setSelectedId((previousId) => {
           if (requested) return requested;
           if (previousId !== null && list.some((c) => c.id === previousId)) return previousId;
-          if (searchQuery.trim()) return previousId;
-          return list[0]?.id ?? null;
+          // Like WhatsApp: never open a conversation by itself, so its messages
+          // stay unread (with their counter) until the user clicks it.
+          return searchQuery.trim() ? previousId : null;
         });
       } catch (err) {
         if (!cancelled) setError(() => chatError(err, "loadError"));
@@ -429,6 +430,12 @@ function Chat({ lang }: ChatProps) {
     if (id !== null) socket?.emit("typing", { conversationId: id, isTyping });
   }, [socket]);
 
+  function closeConversation() {
+    setSelectedId(null);
+    setShowList(true);
+    setProfileOpen(false);
+  }
+
   function handleSelectConversation(conversation: ApiConversation) {
     setSelectedId(conversation.id);
     setShowList(false);
@@ -488,7 +495,7 @@ function Chat({ lang }: ChatProps) {
               <div className="flex min-w-0 shrink-0 items-center gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-2 shadow-sm sm:gap-3 sm:px-4 sm:py-3 lg:px-6">
                 <button
                   type="button"
-                  onClick={() => setShowList(true)}
+                  onClick={closeConversation}
                   aria-label={t.chat.back}
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--color-background)] text-[var(--color-text)] transition hover:bg-[var(--color-border)] lg:hidden"
                 >
