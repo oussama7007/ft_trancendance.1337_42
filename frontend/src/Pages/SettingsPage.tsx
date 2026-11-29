@@ -11,6 +11,7 @@ import { AccountSection } from '../Components/shared/AccountSection';
 import { SecuritySettings } from '../Components/settings/SecuritySettings';
 
 import { GoogleAccountSettings } from '../Components/settings/GoogleAccountSettings';
+import { NotificationSettings } from '../Components/settings/NotificationSettings';
 import { EditableNameField } from '../Components/settings/EditableNameField';
 import { updateMyProfile } from '../services/profile';
 
@@ -130,6 +131,8 @@ export function SettingsPage({
 
                         {/* Connected Google account */}
                         <GoogleAccountSettings lang={lang} />
+
+                        <NotificationSettings lang={lang} />
                     </div>
                 </div>
             </div>

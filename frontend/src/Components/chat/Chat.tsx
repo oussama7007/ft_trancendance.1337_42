@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BellRing, MessageSquareOff } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bell, BellOff, MessageSquareOff } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import ConversationList from "./ConversationList";
 import MessageList from "./MessageList";
@@ -43,7 +43,7 @@ function mergeMessages(current: ApiMessage[], incoming: ApiMessage[]): ApiMessag
 
 function Chat({ lang }: ChatProps) {
   const t = translations[lang] ?? translations.en;
-  const { socket, refreshUnread, setActiveConversation, notificationPermission, requestNotificationPermission } = useChat();
+  const { socket, refreshUnread, setActiveConversation } = useChat();
 
   const [conversations, setConversations] = useState<ApiConversation[]>([]);
   const [threads, setThreads] = useState<Record<number, Thread>>({});
@@ -327,6 +327,9 @@ function Chat({ lang }: ChatProps) {
 
     const handleReconnect = () => setReloadKey((key) => key + 1);
 
+    const handleMuteChanged = ({ conversationId, muted }: { conversationId: number; muted: boolean }) =>
+      setConversations((previous) => previous.map((c) => (c.id === Number(conversationId) ? { ...c, muted } : c)));
+
     socket.on("newMessage", handleNewMessage);
     socket.on("messageDeleted", handleDeleted);
     socket.on("messageHidden", handleHidden);
@@ -336,6 +339,7 @@ function Chat({ lang }: ChatProps) {
     socket.on("conversationRead", handleConversationRead);
     socket.on("presence", handlePresence);
     socket.on("typing", handleTyping);
+    socket.on("muteChanged", handleMuteChanged);
     socket.io.on("reconnect", handleReconnect);
 
     return () => {
@@ -348,6 +352,7 @@ function Chat({ lang }: ChatProps) {
       socket.off("conversationRead", handleConversationRead);
       socket.off("presence", handlePresence);
       socket.off("typing", handleTyping);
+      socket.off("muteChanged", handleMuteChanged);
       socket.io.off("reconnect", handleReconnect);
     };
   }, [socket, addMessage, markRead, setTyping, removeMessage]);
@@ -449,6 +454,20 @@ function Chat({ lang }: ChatProps) {
     if (id !== null) socket?.emit("typing", { conversationId: id, isTyping });
   }, [socket]);
 
+  async function toggleMute(conversation: ApiConversation) {
+    const muted = !conversation.muted;
+    const setMutedLocally = (value: boolean) =>
+      setConversations((previous) => previous.map((c) => (c.id === conversation.id ? { ...c, muted: value } : c)));
+
+    setMutedLocally(muted);
+    try {
+      await chatService.setMuted(conversation.id, muted);
+    } catch (err) {
+      setMutedLocally(!muted);
+      setError(() => chatError(err, "sendError"));
+    }
+  }
+
   function closeConversation() {
     setSelectedId(null);
     setShowList(true);
@@ -544,17 +563,18 @@ function Chat({ lang }: ChatProps) {
                   </span>
                 </button>
 
-                {notificationPermission === "default" && (
-                  <button
-                    type="button"
-                    onClick={() => void requestNotificationPermission()}
-                    aria-label={t.chat.enableNotifications}
-                    title={t.chat.enableNotifications}
-                    className="shrink-0 rounded-lg p-2 text-[var(--color-muted)] transition hover:bg-[var(--color-background)] hover:text-[var(--color-accent)]"
-                  >
-                    <BellRing size={18} />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => void toggleMute(selected)}
+                  aria-pressed={selected.muted}
+                  aria-label={fmt(selected.muted ? t.chat.unmute : t.chat.mute, { name: peerName })}
+                  title={fmt(selected.muted ? t.chat.unmute : t.chat.mute, { name: peerName })}
+                  className={`shrink-0 rounded-lg p-2 transition hover:bg-[var(--color-background)] ${
+                    selected.muted ? "text-[var(--color-accent)]" : "text-[var(--color-muted)] hover:text-[var(--color-accent)]"
+                  }`}
+                >
+                  {selected.muted ? <BellOff size={18} /> : <Bell size={18} />}
+                </button>
 
                 <div className="shrink-0 max-sm:[&_button]:px-2.5 max-sm:[&_button]:text-[0px]">
                   <ChatHandshake conversationId={selected.id} lang={lang} />

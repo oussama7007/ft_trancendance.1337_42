@@ -85,7 +85,7 @@ export class ChatController {
     const userId = request.user.userId;
     const { conversation, message } = await this.chatService.sendText(conversationId, userId, body.content);
 
-    this.chatGateway.emitNewMessage(conversation, message, await this.chatService.getUserName(userId));
+    await this.chatGateway.emitNewMessage(conversation, message, await this.chatService.getUserName(userId));
     return this.chatService.toPublicMessage(message, userId);
   }
 
@@ -111,7 +111,7 @@ export class ChatController {
       body.duration,
     );
 
-    this.chatGateway.emitNewMessage(conversation, message, await this.chatService.getUserName(userId));
+    await this.chatGateway.emitNewMessage(conversation, message, await this.chatService.getUserName(userId));
     return this.chatService.toPublicMessage(message, userId);
   }
 
@@ -173,6 +173,23 @@ export class ChatController {
     const state = await this.chatService.setBlocked(conversationId, userId, blocked);
     this.chatGateway.emitBlockChanged(state.conversation, userId, state.peerId, state.blockedByMe, state.blockedByPeer);
     return { conversationId, blockedByMe: state.blockedByMe, blockedByPeer: state.blockedByPeer };
+  }
+
+  @Post('conversations/:id/mute')
+  @HttpCode(HttpStatus.OK)
+  muteConversation(@Param('id', ParseIntPipe) conversationId: number, @Req() request: AuthenticatedRequest) {
+    return this.changeMute(conversationId, request.user.userId, true);
+  }
+
+  @Delete('conversations/:id/mute')
+  unmuteConversation(@Param('id', ParseIntPipe) conversationId: number, @Req() request: AuthenticatedRequest) {
+    return this.changeMute(conversationId, request.user.userId, false);
+  }
+
+  private async changeMute(conversationId: number, userId: number, muted: boolean) {
+    const result = await this.chatService.setMuted(conversationId, userId, muted);
+    this.chatGateway.emitMuteChanged(userId, conversationId, muted);
+    return result;
   }
 
   @Delete('messages/:id')

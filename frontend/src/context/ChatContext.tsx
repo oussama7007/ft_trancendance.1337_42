@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { io, type Socket } from "socket.io-client";
 import { ChatContext } from "./chatContextValue";
-import type { ChatContextValue, PermissionState } from "./chatContextValue";
+import type { ChatContextValue, DesktopNotificationState, PermissionState } from "./chatContextValue";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Bell, MessageCircle, X } from "lucide-react";
 import { API_URL, chatService } from "../services/chatService";
@@ -35,6 +35,27 @@ const MAX_TOASTS = 3;
 
 function getPermission(): PermissionState {
   return typeof window !== "undefined" && "Notification" in window ? Notification.permission : "unsupported";
+}
+
+// The user's choice in Settings, kept per browser (the browser permission is per browser too).
+const DESKTOP_PREF_KEY = "irent.desktopNotifications";
+
+function readDesktopPref(): boolean {
+  try {
+    const saved = localStorage.getItem(DESKTOP_PREF_KEY);
+    // Nothing saved yet: keep showing them if the browser already allowed them.
+    return saved === null ? getPermission() === "granted" : saved === "on";
+  } catch {
+    return getPermission() === "granted";
+  }
+}
+
+function saveDesktopPref(enabled: boolean) {
+  try {
+    localStorage.setItem(DESKTOP_PREF_KEY, enabled ? "on" : "off");
+  } catch {
+    // Storage may be unavailable (private mode): the choice then lasts for this visit only.
+  }
 }
 
 function playPing() {
@@ -71,6 +92,8 @@ export function ChatProvider({ currentUserId, lang, children }: ChatProviderProp
   const [unreadTotal, setUnreadTotal] = useState(0);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [notificationPermission, setNotificationPermission] = useState<PermissionState>(getPermission);
+  const [desktopEnabled, setDesktopEnabled] = useState(readDesktopPref);
+  const desktopEnabledRef = useRef(desktopEnabled);
   const [incomingRequests, setIncomingRequests] = useState<InterestRequest[]>([]);
   const [sentRequests, setSentRequests] = useState<InterestRequest[]>([]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -86,6 +109,18 @@ export function ChatProvider({ currentUserId, lang, children }: ChatProviderProp
   const toastIdRef = useRef(0);
 
   useEffect(() => { langRef.current = lang; }, [lang]);
+  useEffect(() => { desktopEnabledRef.current = desktopEnabled; }, [desktopEnabled]);
+
+  // The permission can change in the browser settings at any time: read it again when the user comes back.
+  useEffect(() => {
+    const refresh = () => setNotificationPermission(getPermission());
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
   useEffect(() => { pathRef.current = location.pathname; }, [location.pathname]);
 
   const refreshUnread = useCallback(() => {
@@ -107,7 +142,7 @@ export function ChatProvider({ currentUserId, lang, children }: ChatProviderProp
   }, []);
 
   const showBrowserNotification = useCallback((title: string, body: string, link: string, tag: string) => {
-    if (getPermission() !== "granted" || document.visibilityState === "visible") return;
+    if (!desktopEnabledRef.current || getPermission() !== "granted" || document.visibilityState === "visible") return;
     try {
       const notification = new Notification(title, { body, tag, icon: "/favicon.ico" });
       notification.onclick = () => {
@@ -153,6 +188,8 @@ export function ChatProvider({ currentUserId, lang, children }: ChatProviderProp
       if (isOpenOnScreen) return;
 
       setUnreadTotal((count) => count + 1);
+      // Muted conversation: the message still counts as unread, but no toast, pop-up or sound.
+      if (message.muted) return;
 
       const title = fmt(t().newMessageFrom, { name: message.senderName || "…" });
       const body = messagePreview(message, t()).slice(0, 140);
@@ -253,14 +290,35 @@ export function ChatProvider({ currentUserId, lang, children }: ChatProviderProp
     activeConversationRef.current = conversationId;
   }, []);
 
-  const requestNotificationPermission = useCallback(async () => {
-    if (getPermission() === "unsupported") return;
-    try {
-      setNotificationPermission(await Notification.requestPermission());
-    } catch {
-      setNotificationPermission(getPermission());
+  const setDesktopNotifications = useCallback(async (enabled: boolean) => {
+    if (!enabled) {
+      saveDesktopPref(false);
+      setDesktopEnabled(false);
+      return;
     }
+    if (getPermission() === "unsupported") return;
+
+    let permission = getPermission();
+    if (permission === "default") {
+      try {
+        permission = await Notification.requestPermission();
+      } catch {
+        permission = getPermission();
+      }
+    }
+    setNotificationPermission(permission);
+    saveDesktopPref(permission === "granted");
+    setDesktopEnabled(permission === "granted");
   }, []);
+
+  const desktopNotifications: DesktopNotificationState =
+    notificationPermission === "unsupported"
+      ? "unsupported"
+      : notificationPermission === "denied"
+        ? "blocked"
+        : notificationPermission === "granted" && desktopEnabled
+          ? "on"
+          : "off";
 
   const value = useMemo<ChatContextValue>(
     () => ({
@@ -268,8 +326,8 @@ export function ChatProvider({ currentUserId, lang, children }: ChatProviderProp
       unreadTotal,
       refreshUnread,
       setActiveConversation,
-      notificationPermission,
-      requestNotificationPermission,
+      desktopNotifications,
+      setDesktopNotifications,
       incomingRequests,
       sentRequests,
       notificationCount,
@@ -279,7 +337,7 @@ export function ChatProvider({ currentUserId, lang, children }: ChatProviderProp
       setNotificationsOpen,
       markNotificationsSeen,
     }),
-    [socket, unreadTotal, refreshUnread, setActiveConversation, notificationPermission, requestNotificationPermission,
+    [socket, unreadTotal, refreshUnread, setActiveConversation, desktopNotifications, setDesktopNotifications,
       incomingRequests, sentRequests, notificationCount, acceptInterest, declineInterest, notificationsOpen, markNotificationsSeen],
   );
 

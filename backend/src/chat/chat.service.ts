@@ -190,6 +190,7 @@ export class ChatService implements OnModuleInit {
       );
 
     const blocks = await this.getBlocksWith(userId, rows.map((row) => Number(row.peer_id)));
+    const muted = await this.getMutedIds(userId, ids);
     const lastById = new Map(lastMessages.map((m) => [m.conversationId, m]));
     const unreadById = new Map(unreadRows.map((r) => [Number(r.conversation_id), Number(r.count)]));
 
@@ -214,6 +215,7 @@ export class ChatService implements OnModuleInit {
         unreadCount: unreadById.get(id) ?? 0,
         blockedByMe,
         blockedByPeer,
+        muted: muted.has(id),
       };
     });
   }
@@ -513,6 +515,36 @@ export class ChatService implements OnModuleInit {
 
     const state = await this.getBlockState(userId, peerId);
     return { conversation, peerId, ...state };
+  }
+
+  async setMuted(conversationId: number, userId: number, muted: boolean) {
+    await this.findConversationForUser(conversationId, userId);
+
+    if (muted) {
+      await this.messageRepository.query(
+        `INSERT INTO conversation_mutes (user_id, conversation_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+        [userId, conversationId],
+      );
+    } else {
+      await this.messageRepository.query(
+        `DELETE FROM conversation_mutes WHERE user_id = $1 AND conversation_id = $2`,
+        [userId, conversationId],
+      );
+    }
+    return { conversationId, muted };
+  }
+
+  async isMuted(userId: number, conversationId: number): Promise<boolean> {
+    return (await this.getMutedIds(userId, [conversationId])).has(conversationId);
+  }
+
+  private async getMutedIds(userId: number, conversationIds: number[]): Promise<Set<number>> {
+    if (conversationIds.length === 0) return new Set();
+    const rows: Array<{ conversation_id: number }> = await this.messageRepository.query(
+      `SELECT conversation_id FROM conversation_mutes WHERE user_id = $1 AND conversation_id = ANY($2)`,
+      [userId, conversationIds],
+    );
+    return new Set(rows.map((row) => Number(row.conversation_id)));
   }
 
   private async getBlocksWith(userId: number, peerIds: number[]) {

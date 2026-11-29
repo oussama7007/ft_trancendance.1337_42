@@ -75,6 +75,8 @@ export interface ApiMessage {
   deleted: boolean;
   attachment: ApiAttachment | null;
   senderName?: string;
+  // Only on live "newMessage" events: true when the receiver muted this conversation.
+  muted?: boolean;
 }
 
 export interface ApiPeer {
@@ -92,6 +94,7 @@ export interface ApiConversation {
   unreadCount: number;
   blockedByMe: boolean;
   blockedByPeer: boolean;
+  muted: boolean;
 }
 
 export interface PeerProfile {
@@ -229,6 +232,12 @@ export const chatService = {
     form.append("file", file, fileName);
 
     return uploadWithProgress<ApiMessage>(`/chat/conversations/${conversationId}/attachments`, form, onProgress);
+  },
+
+  setMuted(conversationId: number, muted: boolean) {
+    return request<{ conversationId: number; muted: boolean }>(`/chat/conversations/${conversationId}/mute`, {
+      method: muted ? "POST" : "DELETE",
+    });
   },
 
   markAsRead(conversationId: number) {
