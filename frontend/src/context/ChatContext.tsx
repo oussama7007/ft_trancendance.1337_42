@@ -38,6 +38,9 @@ function getPermission(): PermissionState {
 }
 
 function playPing() {
+  // Browsers refuse to play sound before the user has clicked or typed on the page
+  // (and log a console warning), so stay silent until then.
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
   try {
     const AudioCtx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;

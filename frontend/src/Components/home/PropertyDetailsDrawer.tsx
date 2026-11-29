@@ -75,7 +75,8 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (!item || isMine) {
+    // Visitors have no interest requests: asking would only answer 401.
+    if (!item || isMine || currentUserId === undefined) {
       setRequestStatus('NONE');
       setConversationId(undefined);
       return;
@@ -110,7 +111,7 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [item, isMine]);
+  }, [item, isMine, currentUserId]);
 
   // Count one view each time a signed-in user opens someone else's listing.
   // Visitors are skipped: the endpoint needs a session and would answer 401.
