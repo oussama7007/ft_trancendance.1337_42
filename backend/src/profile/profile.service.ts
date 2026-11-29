@@ -7,7 +7,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import { User } from '../auth/user.entity.js';
-import { isLettersOnlyName } from '../auth/name-rules.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
 
 
@@ -89,15 +88,6 @@ export class ProfileService {
 
         if (!user) {
             throw new NotFoundException('User not found');
-        }
-
-        if (
-            (data.firstName !== undefined && !isLettersOnlyName(data.firstName)) ||
-            (data.lastName !== undefined && !isLettersOnlyName(data.lastName))
-        ) {
-            throw new BadRequestException(
-                'First and last name must contain only letters',
-            );
         }
 
         if (data.firstName !== undefined) {

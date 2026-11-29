@@ -1,28 +1,17 @@
-import { Transform } from 'class-transformer';
 import {
     IsOptional,
     IsString,
     MaxLength,
-    MinLength,
 } from 'class-validator';
+import { IsPersonName } from '../../auth/name-rules.js';
 
 export class UpdateProfileDto {
     @IsOptional()
-    @Transform(({ value }) =>
-        typeof value === 'string' ? value.trim() : value,
-    )
-    @IsString()
-    @MinLength(1)
-    @MaxLength(20)
+    @IsPersonName()
     firstName?: string;
 
     @IsOptional()
-    @Transform(({ value }) =>
-        typeof value === 'string' ? value.trim() : value,
-    )
-    @IsString()
-    @MinLength(1)
-    @MaxLength(20)
+    @IsPersonName()
     lastName?: string;
 
     @IsOptional()
