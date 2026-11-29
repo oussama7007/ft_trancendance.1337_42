@@ -99,7 +99,7 @@ export const HomeFilterFields: React.FC<HomeFilterFieldsProps> = ({
                     />
                 </div>
                 {isCityOpen && citySuggestions.length > 0 && (
-                    <div className="absolute top-full left-0 right-0 mt-2 max-h-60 overflow-y-auto bg-white rounded-2xl shadow-2xl border border-gray-100 z-50">
+                    <div className="absolute top-full left-0 right-0 mt-2 max-h-60 overflow-y-auto bg-white rounded-2xl shadow-2xl border border-gray-100 z-40">
                         {citySuggestions.map((suggestion) => (
                             <button
                                 type="button"
@@ -147,7 +147,7 @@ export const HomeFilterFields: React.FC<HomeFilterFieldsProps> = ({
                     />
                 </button>
                 {isPropTypeOpen && (
-                    <div className="absolute top-full left-0 right-0 mt-2 bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden z-50">
+                    <div className="absolute top-full left-0 right-0 mt-2 bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden z-40">
                         {propertyOptions.map((option) => {
                             const Icon = option.icon;
                             return (
@@ -194,7 +194,7 @@ export const HomeFilterFields: React.FC<HomeFilterFieldsProps> = ({
                     />
                 </button>
                 {isPriceOpen && (
-                    <div className="absolute top-full left-0 right-0 mt-2 bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden z-50">
+                    <div className="absolute top-full left-0 right-0 mt-2 bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden z-40">
                         {priceOptions.map((option, index) => (
                             <button
                                 type="button"

@@ -158,7 +158,7 @@ export const ListingsPage: React.FC<ListingsPageProps> = ({ lang, currentUserId 
 
                     {/* Dropdown menu */}
                     {isSortOpen && (
-                        <div className="absolute top-full end-0 mt-2 w-56 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden z-50">
+                        <div className="absolute top-full end-0 mt-2 w-56 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden z-40">
                             {SORT_OPTIONS.map((value) => (
                                 <button
                                     type="button"
