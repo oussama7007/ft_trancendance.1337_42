@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, ClipboardEvent, KeyboardEvent } from "react";
-import { FileText, Loader2, Mic, Paperclip, Send, Smile, Square, Trash2, X } from "lucide-react";
+import { FileText, Loader2, Mic, Paperclip, Send, Smile, Trash2, X } from "lucide-react";
 import { translations } from "../../translations";
 import type { Language } from "../../types";
 import {
@@ -39,6 +39,7 @@ interface PendingFile {
 const MAX_TEXTAREA_HEIGHT = 128;
 const TYPING_SEND_EVERY_MS = 2500;
 const TYPING_STOP_AFTER_MS = 3500;
+const LIVE_BARS = 36;
 
 const TYPE_BY_EXTENSION: Record<string, string> = {
   jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp",
@@ -72,6 +73,8 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
+  // Microphone loudness while recording (newest last), drawn as moving bars.
+  const [levels, setLevels] = useState<number[]>([]);
   const [emojiOpen, setEmojiOpen] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -253,6 +256,7 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
     recorder.start(1000);
     setRecording(true);
     setElapsed(0);
+    setLevels([]);
 
     timerRef.current = window.setInterval(() => {
       const seconds = (Date.now() - startedAtRef.current) / 1000;
@@ -263,6 +267,55 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
       }
     }, 250);
   }
+
+  // Keyboard while recording, like for text: Enter sends the voice message, Escape cancels it.
+  useEffect(() => {
+    if (!recording) return;
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.isComposing || event.repeat) return;
+      if (event.key !== "Enter" && event.key !== "Escape") return;
+      event.preventDefault();
+      sendOnStopRef.current = event.key === "Enter";
+      const recorder = recorderRef.current;
+      if (recorder && recorder.state === "recording") recorder.stop();
+      else releaseMicrophone();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [recording, releaseMicrophone]);
+
+  // Back to the text box when recording ends, so the user can keep typing.
+  const wasRecording = useRef(false);
+  useEffect(() => {
+    if (wasRecording.current && !recording) textareaRef.current?.focus();
+    wasRecording.current = recording;
+  }, [recording]);
+
+  // Live microphone meter. Created after the user clicked "record", so the browser allows the AudioContext.
+  useEffect(() => {
+    const stream = streamRef.current;
+    if (!recording || !stream || typeof AudioContext === "undefined") return;
+
+    const context = new AudioContext();
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 512;
+    context.createMediaStreamSource(stream).connect(analyser);
+    const samples = new Uint8Array(analyser.fftSize);
+
+    const timer = window.setInterval(() => {
+      analyser.getByteTimeDomainData(samples);
+      let sum = 0;
+      for (const sample of samples) sum += ((sample - 128) / 128) ** 2;
+      // Square root = closer to how loud it sounds, so a normal voice fills the bars.
+      const level = Math.min(1, Math.sqrt(Math.sqrt(sum / samples.length)) * 1.6);
+      setLevels((previous) => [...previous.slice(-(LIVE_BARS - 1)), level]);
+    }, 90);
+
+    return () => {
+      window.clearInterval(timer);
+      void context.close();
+    };
+  }, [recording]);
 
   function finishRecording(send: boolean) {
     const recorder = recorderRef.current;
@@ -316,24 +369,40 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
     "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--color-muted)] transition hover:bg-[var(--color-background)] hover:text-[var(--color-text)] disabled:opacity-50";
 
   if (recording) {
+    const bars = [...Array.from({ length: LIVE_BARS - levels.length }, () => 0), ...levels];
     return (
       <div className="flex w-full min-w-0 items-center gap-2 border-t border-[var(--color-border)] bg-[var(--color-surface)] p-2 sm:gap-3 sm:p-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <button type="button" onClick={() => finishRecording(false)} aria-label={t.cancelRecording} title={t.cancelRecording}
-          className={`${iconButton} hover:text-red-600`}>
+        <button type="button" onClick={() => finishRecording(false)} aria-label={t.cancelRecording} title={`${t.cancelRecording} (Esc)`}
+          aria-keyshortcuts="Escape" className={`${iconButton} hover:bg-red-50 hover:text-red-600`}>
           <Trash2 size={20} />
         </button>
 
-        <div className="flex min-w-0 flex-1 items-center gap-3 rounded-xl bg-[var(--color-background)] px-4 py-2.5" role="status">
-          <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
-          <span className="truncate text-sm text-[var(--color-text)]">{t.recording}</span>
-          <span dir="ltr" className="ms-auto shrink-0 text-sm tabular-nums text-[var(--color-muted)]">
-            {formatDuration(elapsed)} / {formatDuration(CHAT_LIMITS.maxAudioSeconds)}
+        <div className="flex min-w-0 flex-1 items-center gap-3 rounded-full bg-[var(--color-accent-soft)] px-4 py-2" role="status" aria-live="off">
+          <span className="relative flex h-3 w-3 shrink-0" aria-hidden="true">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
+            <span className="relative inline-flex h-3 w-3 rounded-full bg-red-500" />
+          </span>
+          <span dir="ltr" className="w-10 shrink-0 text-sm font-semibold tabular-nums text-[var(--color-text)]">
+            {formatDuration(elapsed)}
+          </span>
+          <span className="sr-only">{t.recording}</span>
+          <div className="flex h-8 min-w-0 flex-1 items-center gap-[2px] overflow-hidden" aria-hidden="true">
+            {bars.map((level, index) => (
+              <span
+                key={index}
+                className="min-w-[2px] flex-1 rounded-full bg-[var(--color-accent)] transition-[height] duration-100"
+                style={{ height: `${Math.max(8, Math.round(level * 100))}%`, opacity: level > 0 ? 1 : 0.3 }}
+              />
+            ))}
+          </div>
+          <span dir="ltr" className="hidden shrink-0 text-xs tabular-nums text-[var(--color-muted)] sm:inline">
+            {formatDuration(CHAT_LIMITS.maxAudioSeconds)}
           </span>
         </div>
 
-        <button type="button" onClick={() => finishRecording(true)} aria-label={t.stopAndSend} title={t.stopAndSend}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--color-accent)] text-white transition hover:bg-[var(--color-accent-dark)]">
-          <Square size={16} className="fill-white" />
+        <button type="button" onClick={() => finishRecording(true)} aria-label={t.stopAndSend} title={`${t.stopAndSend} (Enter)`}
+          aria-keyshortcuts="Enter" autoFocus className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-white shadow-md transition hover:bg-[var(--color-accent-dark)] active:scale-95">
+          <Send size={18} className={lang === "ar" ? "-scale-x-100" : undefined} />
         </button>
       </div>
     );
