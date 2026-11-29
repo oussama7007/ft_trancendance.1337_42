@@ -4,15 +4,10 @@ import type { Roommate } from '../types/roommate';
 export function roomsToMarkers(rooms: Roommate[]): MapMarker[] {
   return rooms.map((room) => ({
     id: `roommate-${room.id}`,
-    city: room.listing.city,
     lat: room.listing.lat,
     lng: room.listing.lng,
-    title: room.listing.title,
     price: room.monthlyShare,
     category: 'roommate',
-    type: room.listing.type,
-    description: room.listing.description,
-    image: room.listing.imageUrl,
   }));
 }
 

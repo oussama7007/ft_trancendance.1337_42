@@ -7,30 +7,10 @@ import { Home as HomeIcon } from 'lucide-react';
 
 export interface MapMarker{
     id: string;
-    city: {
-        ar: string;
-        fr: string;
-        en: string
-    };
     lat: number;
     lng: number;
-
-    title :{
-        ar: string;
-        fr: string;
-        en: string;
-    };
     price: number;
     category: 'home' | 'roommate';
-    type: 'apartment' | 'house' | 'studio' | 'riad' | 'villa';
-
-    description: {
-        ar: string;
-        fr: string;
-        en: string;
-    };
-
-    image?: string;
 }
 
 export interface MapCameraProps{

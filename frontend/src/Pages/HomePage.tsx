@@ -44,28 +44,8 @@ const DEFAULT_CAMERA : MapCameraProps = {
 
 };
 
-const findCityCoords = (cityObj?: Record<Language, string>) =>{
-  if (!cityObj){
-    return CITIES.find((city) => city.en === 'Khouribga') || CITIES[0];
-  }
-    const match = CITIES.find((city)=> {
-      const matchesArabic = cityObj.ar && (
-            city.ar === cityObj.ar || city.ar.includes(cityObj.ar) || cityObj.ar.includes(city.ar)
-        );
-
-        const matchesLatin =
-            cityObj.fr && city.fr.toLowerCase() === cityObj.fr.toLowerCase() ||
-            cityObj.en && city.en.toLowerCase() === cityObj.en.toLowerCase();
-
-        return matchesArabic || matchesLatin;
-    });
-
-    return (match
-       ||
-       CITIES.find((city) => city.en === 'Khouribga')
-       ||
-        CITIES[0]);
-};
+// The map falls back to Khouribga when the typed city is unknown.
+const DEFAULT_CITY = CITIES.find((city) => city.en === 'Khouribga') ?? CITIES[0];
 
 const detectNearestCity= (lat: number, lng: number)=>{
     let nearest = CITIES[0];
@@ -119,12 +99,12 @@ export const HomePage: React.FC<HomePageProps> = ({
         initialCity
         ? {
         center: {
-        lat: initialCity.lat,
-        lng: initialCity.lng,
+          lat: initialCity.lat,
+          lng: initialCity.lng,
         },
-        zoom: 17.5,
-        tilt: 55,
-        heading: 45,
+          zoom: 17.5,
+          tilt: 55,
+          heading: 45,
         }
         : DEFAULT_CAMERA
     );
@@ -135,7 +115,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
 // The city the map shows: the typed one, or Khouribga when it is unknown.
 const searchCity = searchQuery.trim()
-    ? findCity(searchQuery) ?? findCityCoords()
+    ? findCity(searchQuery) ?? DEFAULT_CITY
     : undefined;
 const searchCityName = searchCity?.en ?? '';
 
@@ -171,35 +151,13 @@ useEffect(() => {
 }, [searchCityName, propertyType, priceRange]);
 
   const mapMarkers = useMemo<MapMarker[]>(()=>{
-      return (listings || []).map((item) => {
-
-      const cityMatch = findCityCoords(item.city);
-  
-      const district = item.district;
-      const districtEnFr = item.districtEnFr;
-
-      return {
+      return (listings || []).map((item) => ({
         id: `listing-${item.id}`,
-        city:{
-          ar:cityMatch.ar,
-          fr:cityMatch.fr,
-          en:cityMatch.en,
-        },
-
         lat: item.lat,
         lng: item.lng,
-        title: item.title,
         price: Number(item.price),
         category: 'home',
-        type: item.type,
-        image: item.imageUrl,
-        description: {
-          ar: district ? `${district} - ${cityMatch.ar}` : cityMatch.ar,
-          fr: districtEnFr ? `${districtEnFr} - ${cityMatch.fr}` : cityMatch.fr,
-          en: districtEnFr ? `${districtEnFr} - ${cityMatch.en}` : cityMatch.en,
-        },
-      };
-    });
+      }));
   }, [listings]);
 
   useEffect(()=>{
@@ -239,8 +197,7 @@ useEffect(() => {
       return ;
     }
     const foundCity = findCity(value);
-    // Unknown city: fall back to Khouribga.
-    const targetCity = foundCity ?? findCityCoords();
+    const targetCity = foundCity ?? DEFAULT_CITY;
     setCameraProps((prev) => ({
         ...prev,
         center:{
