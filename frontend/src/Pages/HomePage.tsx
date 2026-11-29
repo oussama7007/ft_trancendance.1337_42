@@ -133,6 +133,12 @@ export const HomePage: React.FC<HomePageProps> = ({
 
     const hasDetectedLocation = useRef(false);
 
+// The city the map shows: the typed one, or Khouribga when it is unknown.
+const searchCity = searchQuery.trim()
+    ? findCity(searchQuery) ?? findCityCoords()
+    : undefined;
+const searchCityName = searchCity?.en ?? '';
+
 const [listings, setListings] = useState<Listing[]>([]);
 
 useEffect(() => {
@@ -148,7 +154,7 @@ useEffect(() => {
 
     try {
       const {data} = await fetchListings(
-        { city: searchQuery, type: propertyType, minPrice, maxPrice, limit:50 },
+        { city: searchCityName, type: propertyType, minPrice, maxPrice, limit:50 },
         controller.signal,
       );
       setListings(data);
@@ -162,7 +168,7 @@ useEffect(() => {
     clearTimeout(timeoutId);
     controller.abort();
   };
-}, [searchQuery, propertyType, priceRange]);
+}, [searchCityName, propertyType, priceRange]);
 
   const mapMarkers = useMemo<MapMarker[]>(()=>{
       return (listings || []).map((item) => {
@@ -300,7 +306,11 @@ useEffect(() => {
       return;
     }
 
-    const homeFilters: SearchFilters = { city: searchQuery, type: propertyType, priceRange };
+    const homeFilters: SearchFilters = {
+      city: searchCity ? searchCity[lang] : '',
+      type: propertyType,
+      priceRange,
+    };
 
     navigate({ pathname: '/', search: filtersToParams(homeFilters).toString() }, { replace: true });
     navigate({ pathname: '/listings', search: filtersToParams(homeFilters).toString() });
