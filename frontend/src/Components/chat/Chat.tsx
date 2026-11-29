@@ -364,11 +364,17 @@ function Chat({ lang }: ChatProps) {
     }
   }
 
-  async function handleSendAttachment(file: Blob, fileName: string, caption: string, duration?: number): Promise<boolean> {
+  async function handleSendAttachment(
+    file: Blob,
+    fileName: string,
+    caption: string,
+    duration?: number,
+    onProgress?: (percent: number) => void,
+  ): Promise<boolean> {
     if (!selected) return false;
     setError(null);
     try {
-      addMessage(await chatService.sendAttachment(selected.id, file, fileName, caption, duration));
+      addMessage(await chatService.sendAttachment(selected.id, file, fileName, caption, duration, onProgress));
       return true;
     } catch (err) {
       setError(() => chatError(err, "sendError"));

@@ -18,7 +18,13 @@ import type { ChatErrorMessage } from "./chatErrorFormatter";
 interface MessageInputProps {
   lang: Language;
   onSendText: (text: string) => Promise<boolean>;
-  onSendAttachment: (file: Blob, fileName: string, caption: string, duration?: number) => Promise<boolean>;
+  onSendAttachment: (
+    file: Blob,
+    fileName: string,
+    caption: string,
+    duration?: number,
+    onProgress?: (percent: number) => void,
+  ) => Promise<boolean>;
   onTyping: (isTyping: boolean) => void;
   onError: (message: ChatErrorMessage) => void;
 }
@@ -60,6 +66,8 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
   const [text, setText] = useState("");
   const [pending, setPending] = useState<PendingFile | null>(null);
   const [sending, setSending] = useState(false);
+  // Upload progress in percent while a file or voice message is being sent, null otherwise.
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -223,7 +231,11 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
 
       const fileName = `voice-${new Date().toISOString().replace(/[:.]/g, "-")}.${extensionFor(blob.type)}`;
       setSending(true);
-      void onSendAttachment(blob, fileName, "", duration).finally(() => setSending(false));
+      setUploadProgress(0);
+      void onSendAttachment(blob, fileName, "", duration, setUploadProgress).finally(() => {
+        setSending(false);
+        setUploadProgress(null);
+      });
     };
 
     startedAtRef.current = Date.now();
@@ -254,9 +266,17 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
 
     if (pending) {
       setSending(true);
+      setUploadProgress(0);
       stopTyping();
-      const ok = await onSendAttachment(pending.file, pending.file.name, message.slice(0, CHAT_LIMITS.maxCaptionLength));
+      const ok = await onSendAttachment(
+        pending.file,
+        pending.file.name,
+        message.slice(0, CHAT_LIMITS.maxCaptionLength),
+        undefined,
+        setUploadProgress,
+      );
       setSending(false);
+      setUploadProgress(null);
       if (ok) {
         clearPending();
         setText("");
@@ -328,6 +348,27 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
           <button type="button" onClick={clearPending} disabled={sending} aria-label={t.removeAttachment} className={iconButton}>
             <X size={18} />
           </button>
+        </div>
+      )}
+
+      {uploadProgress !== null && (
+        <div className="flex min-w-0 items-center gap-3 border-b border-[var(--color-border)] px-3 py-2 sm:px-4">
+          <div
+            role="progressbar"
+            aria-label={t.uploading}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={uploadProgress}
+            className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--color-border)]"
+          >
+            <div
+              className="h-full rounded-full bg-[var(--color-accent)] transition-[width] duration-200"
+              style={{ width: `${uploadProgress}%` }}
+            />
+          </div>
+          <span className="shrink-0 text-xs font-semibold tabular-nums text-[var(--color-muted)]">
+            {fmt(t.uploadProgress, { percent: uploadProgress })}
+          </span>
         </div>
       )}
 
