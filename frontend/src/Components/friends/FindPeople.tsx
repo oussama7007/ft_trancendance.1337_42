@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Clock, Search, UserCheck, UserPlus } from 'lucide-react';
 import { searchUsers } from '../../services/friendService';
-import type { FriendshipStatus, SearchResult } from '../../services/friendService';
+import type { FriendRequests, FriendshipStatus, SearchResult } from '../../services/friendService';
 import type { FriendsTranslations } from '../../translations';
 import { FriendRow } from './FriendRow';
 
@@ -9,6 +9,7 @@ type Action = (userId: number) => Promise<FriendshipStatus | null>;
 
 interface FindPeopleProps {
   t: FriendsTranslations;
+  requests: FriendRequests;
   onAdd: Action;
   onCancel: Action;
   onAccept: Action;
@@ -17,7 +18,7 @@ interface FindPeopleProps {
 const buttonClass = 'flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-bold';
 
 // search users by name
-export function FindPeople({ t, onAdd, onCancel, onAccept }: FindPeopleProps) {
+export function FindPeople({ t, requests, onAdd, onCancel, onAccept }: FindPeopleProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const text = query.trim();
@@ -41,7 +42,7 @@ export function FindPeople({ t, onAdd, onCancel, onAccept }: FindPeopleProps) {
       ignore = true;
       clearTimeout(timer);
     };
-  }, [text]);
+  }, [text, requests]);
 
   // runs the action and updates that person
   async function handle(action: Action, userId: number) {

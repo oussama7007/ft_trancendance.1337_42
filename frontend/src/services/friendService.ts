@@ -9,12 +9,14 @@ export interface FriendUser
   id: number;
   firstName: string;
   lastName: string;
+  avatarUrl: string | null;
 }
 
 export interface Friend
 {
   user: FriendUser;
   since: string;
+  online: boolean;
 }
 
 export interface FriendRequest
