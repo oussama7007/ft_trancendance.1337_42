@@ -28,7 +28,6 @@ import { Repository } from 'typeorm';
 
 import * as bcrypt from 'bcrypt';
 import { LoginDto } from './dto/login.dto.js';
-import { isLettersOnlyName } from './name-rules.js';
 
 import { RegistrationSession } from './registration-session-entity.js';
 import { User } from './user.entity.js';
@@ -51,7 +50,7 @@ import { OAuth2Client } from 'google-auth-library';
 
 import { MailService } from '../mail/mail.service.js';
 
-const VERIFICATION_RESEND_COOLDOWN_MS = 2 * 60 * 1000;
+const VERIFICATION_RESEND_COOLDOWN_MS = 2 * 60 * 1000; //
 const TOTP_LOGIN_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const TOTP_MAX_ATTEMPTS = 5;
 const RECOVERY_CODE_COUNT = 8;
@@ -298,11 +297,14 @@ export class AuthService {
         data.newPassword,
         12,
     );
+    user.sessionVersion = (user.sessionVersion || 0) + 1;
 
-    await this.userRepository.save(user);
+    const savedUser = await this.userRepository.save(user);
+    const { accessToken } = await this.issueAuthenticatedSession(savedUser);
 
     return {
         message: 'Password updated successfully',
+        accessToken,
     };
   }
 
@@ -488,46 +490,7 @@ export class AuthService {
     };
   }
 
-  private validateDateOfBirth(dateOfBirth: string): void {
-        const birthDate = new Date(dateOfBirth);
-
-        if (isNaN(birthDate.getTime())) {
-            throw new BadRequestException('Invalid date of birth');
-        }
-
-        const today = new Date(
-            new Intl.DateTimeFormat('en-CA', {
-                timeZone: 'Africa/Casablanca',
-            }).format(new Date()),
-        );
-
-        const minimumDate = new Date(today);
-        minimumDate.setFullYear(today.getFullYear() - 18);
-
-        if (birthDate > minimumDate) {
-            throw new BadRequestException(
-                'You must be at least 18 years old',
-            );
-        }
-  }
-
   async startRegistration(data: StartRegistrationDto) {
-
-    if (!isLettersOnlyName(data.firstName)) {
-      throw new BadRequestException('First and last name must contain only letters');
-    }
-
-    if (!isLettersOnlyName(data.lastName)) {
-      throw new BadRequestException('First and last name must contain only letters');
-    }
-
-    if (data.firstName.length > 20 || data.lastName.length > 20) {
-      throw new BadRequestException('Name is too long. Maximum 20 characters.');
-    }
-
-    this.validateDateOfBirth(data.dateOfBirth);
-
-
     const session = this.registrationSessionRepository.create({
       ...data,
       token: randomUUID(),

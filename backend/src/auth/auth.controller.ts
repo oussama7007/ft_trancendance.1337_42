@@ -277,16 +277,27 @@ getSecuritySettings(
 
   @Patch('password')
 @UseGuards(JwtAuthGuard)
-changePassword(
+async changePassword(
     @Req() request: AuthenticatedRequest,
     @Body() data: ChangePasswordDto,
+    @Res({ passthrough: true }) response: Response,
 ) {
-    return this.expected(() =>
+    const result = await this.expected(() =>
         this.authService.changePassword(
             request.user!.sub,
             data,
         ),
     );
+
+    if (isExpectedFailure(result)) {
+        return result;
+    }
+
+    this.setAccessCookie(response, result.accessToken);
+
+    return {
+        message: result.message,
+    };
 }
 
 @HttpCode(HttpStatus.OK)
