@@ -1,3 +1,4 @@
+import { Check, CheckCheck } from "lucide-react";
 import type { ApiConversation } from "../../services/chatService";
 import type { ChatTranslations } from "../../translations";
 import type { Language } from "../../types";
@@ -59,8 +60,13 @@ function ConversationItem({ conversation, isSelected, isTyping, lang, t, onClick
           {isTyping ? (
             <p className="min-w-0 flex-1 truncate text-sm italic text-[var(--color-accent-dark)]">{t.typing}</p>
           ) : (
-            <p className={`min-w-0 flex-1 truncate text-start text-sm ${unread > 0 ? "font-semibold text-[var(--color-text)]" : "text-[var(--color-muted)]"}`}>
-              {youPrefix}<bdi>{preview}</bdi>
+            <p className={`flex min-w-0 flex-1 items-center gap-1 text-start text-sm ${unread > 0 ? "font-semibold text-[var(--color-text)]" : "text-[var(--color-muted)]"}`}>
+              {last?.isMine && !last.deleted && (
+                last.readAt
+                  ? <CheckCheck size={14} className="shrink-0 text-sky-500" aria-label={t.read} />
+                  : <Check size={14} className="shrink-0" aria-label={t.sent} />
+              )}
+              <span className="min-w-0 truncate">{youPrefix}<bdi>{preview}</bdi></span>
             </p>
           )}
           {conversation.blockedByMe && (

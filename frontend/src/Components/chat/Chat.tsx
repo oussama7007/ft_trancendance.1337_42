@@ -29,9 +29,15 @@ interface ChatProps {
 
 const TYPING_TIMEOUT_MS = 5000;
 
+// A read receipt can arrive before an older copy of the same message
+// (the HTTP answer or the socket echo), so a message never goes back from read to unread.
+function keepReadAt(incoming: ApiMessage, known: ApiMessage | null | undefined): ApiMessage {
+  return known?.id === incoming.id && known.readAt && !incoming.readAt ? { ...incoming, readAt: known.readAt } : incoming;
+}
+
 function mergeMessages(current: ApiMessage[], incoming: ApiMessage[]): ApiMessage[] {
   const byId = new Map(current.map((message) => [message.id, message]));
-  for (const message of incoming) byId.set(message.id, message);
+  for (const message of incoming) byId.set(message.id, keepReadAt(message, byId.get(message.id)));
   return Array.from(byId.values()).sort((a, b) => a.id - b.id);
 }
 
@@ -58,6 +64,7 @@ function Chat({ lang }: ChatProps) {
   const conversationsRef = useRef<ApiConversation[]>([]);
   const threadsRef = useRef<Record<number, Thread>>({});
   const typingTimers = useRef(new Map<number, number>());
+  const peerReadAt = useRef(new Map<number, string>());
 
   useEffect(() => { conversationsRef.current = conversations; }, [conversations]);
   useEffect(() => { threadsRef.current = threads; }, [threads]);
@@ -171,7 +178,12 @@ function Chat({ lang }: ChatProps) {
     }
   }
 
-  const addMessage = useCallback((message: ApiMessage) => {
+  const addMessage = useCallback((incoming: ApiMessage) => {
+    const readAt = peerReadAt.current.get(incoming.conversationId);
+    const message =
+      incoming.isMine && !incoming.readAt && readAt && new Date(incoming.createdAt) <= new Date(readAt)
+        ? { ...incoming, readAt }
+        : incoming;
     const id = message.conversationId;
 
     setThreads((previous) =>
@@ -187,7 +199,7 @@ function Chat({ lang }: ChatProps) {
       const countsAsUnread = !message.isMine && !isOnScreen(id) && isNewer && !message.deleted;
       const updated: ApiConversation = {
         ...existing,
-        lastMessage: isNewer ? message : existing.lastMessage,
+        lastMessage: isNewer ? keepReadAt(message, existing.lastMessage) : existing.lastMessage,
         updatedAt: isNewer ? message.createdAt : existing.updatedAt,
         unreadCount: countsAsUnread ? existing.unreadCount + 1 : existing.unreadCount,
       };
@@ -276,6 +288,7 @@ function Chat({ lang }: ChatProps) {
     };
 
     const handleRead = ({ conversationId, readAt }: { conversationId: number; readAt: string }) => {
+      peerReadAt.current.set(conversationId, readAt);
       setThreads((previous) => {
         const current = previous[conversationId];
         if (!current) return previous;
