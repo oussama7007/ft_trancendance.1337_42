@@ -116,8 +116,10 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.server.to(userRoom(userId)).emit('muteChanged', { conversationId, muted });
   }
 
-  emitMessageDeleted(conversation: Conversation, message: Message) {
+  async emitMessageDeleted(conversation: Conversation, message: Message) {
     for (const viewerId of [conversation.participantOneId, conversation.participantTwoId]) {
+      // Someone who already deleted it "for me" must not see "This message was deleted" appear.
+      if (await this.chatService.isHiddenFor(message.id, viewerId)) continue;
       this.server
         .to(userRoom(viewerId))
         .emit('messageDeleted', this.chatService.toPublicMessage(message, viewerId));

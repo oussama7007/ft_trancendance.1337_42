@@ -269,7 +269,25 @@ function Chat({ lang }: ChatProps) {
       }
     };
 
-    const handleDeleted = (message: ApiMessage) => addMessage(message);
+    // Only replace a message that is already shown: one hidden with "delete for me" must not come back.
+    const handleDeleted = (message: ApiMessage) => {
+      setThreads((previous) => {
+        const thread = previous[message.conversationId];
+        if (!thread || !thread.messages.some((m) => m.id === message.id)) return previous;
+        return {
+          ...previous,
+          [message.conversationId]: {
+            ...thread,
+            messages: thread.messages.map((m) => (m.id === message.id ? message : m)),
+          },
+        };
+      });
+      setConversations((previous) =>
+        previous.map((c) =>
+          c.id === message.conversationId && c.lastMessage?.id === message.id ? { ...c, lastMessage: message } : c,
+        ),
+      );
+    };
 
     const handlePeerUpdated = ({ conversationId, name, avatarUrl }: { conversationId: number; name: string | null; avatarUrl: string | null }) => {
       setConversations((previous) =>

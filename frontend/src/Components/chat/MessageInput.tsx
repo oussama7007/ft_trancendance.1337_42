@@ -7,6 +7,7 @@ import {
   ACCEPT_ATTRIBUTE,
   ALLOWED_ATTACHMENTS,
   CHAT_LIMITS,
+  chatService,
   maxSizeFor,
   normalizeMime,
 } from "../../services/chatService";
@@ -45,7 +46,8 @@ const TYPE_BY_EXTENSION: Record<string, string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  mp3: "audio/mpeg", m4a: "audio/mp4", ogg: "audio/ogg", wav: "audio/wav", webm: "audio/webm",
+  mp3: "audio/mpeg", m4a: "audio/mp4", ogg: "audio/ogg", wav: "audio/wav",
+  mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm",
 };
 
 function pickRecordingType(): string | undefined {
@@ -152,7 +154,7 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
     });
   }
 
-  function acceptFile(file: File) {
+  async function acceptFile(file: File) {
     const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
     const mime = normalizeMime(file.type || TYPE_BY_EXTENSION[extension] || "");
     const kind = ALLOWED_ATTACHMENTS[mime];
@@ -166,23 +168,32 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
       return;
     }
 
+    // Check the storage quota before uploading, so a big video is not sent for nothing.
+    // If the check itself fails, the server still checks the quota.
+    const storage = await chatService.getStorage().catch(() => null);
+    if (storage && storage.used + file.size > storage.limit) {
+      onError((l) => translations[l].chat.errors.quota);
+      return;
+    }
+
     const typed = file.type === mime ? file : new File([file], file.name, { type: mime });
     clearPending();
-    setPending({ file: typed, kind, previewUrl: kind === "image" ? URL.createObjectURL(typed) : null });
+    const hasPreview = kind === "image" || kind === "video";
+    setPending({ file: typed, kind, previewUrl: hasPreview ? URL.createObjectURL(typed) : null });
     requestAnimationFrame(() => textareaRef.current?.focus());
   }
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (file) acceptFile(file);
+    if (file) void acceptFile(file);
   }
 
   function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
     const file = event.clipboardData.files?.[0];
     if (file) {
       event.preventDefault();
-      acceptFile(file);
+      void acceptFile(file);
     }
   }
 
@@ -334,7 +345,9 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
 
       {pending && (
         <div className="flex min-w-0 items-center gap-3 border-b border-[var(--color-border)] px-3 py-2 sm:px-4">
-          {pending.previewUrl ? (
+          {pending.previewUrl && pending.kind === "video" ? (
+            <video src={pending.previewUrl} muted playsInline preload="metadata" aria-hidden="true" className="h-14 w-20 shrink-0 rounded-lg bg-black object-cover" />
+          ) : pending.previewUrl ? (
             <img src={pending.previewUrl} alt="" className="h-14 w-14 shrink-0 rounded-lg object-cover" />
           ) : pending.kind === "audio" ? (
             <Mic size={28} className="shrink-0 text-[var(--color-muted)]" />

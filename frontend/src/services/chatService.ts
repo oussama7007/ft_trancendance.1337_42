@@ -6,16 +6,20 @@ export const CHAT_LIMITS = {
   maxImageSize: 5 * 1024 * 1024,
   maxFileSize: 10 * 1024 * 1024,
   maxAudioSize: 3 * 1024 * 1024,
+  maxVideoSize: 25 * 1024 * 1024,
   maxAudioSeconds: 120,
 };
 
-export type AttachmentKind = "image" | "audio" | "file";
+export type AttachmentKind = "image" | "video" | "audio" | "file";
 
 export const ALLOWED_ATTACHMENTS: Record<string, AttachmentKind> = {
   "image/jpeg": "image",
   "image/png": "image",
   "image/gif": "image",
   "image/webp": "image",
+  "video/mp4": "video",
+  "video/webm": "video",
+  "video/quicktime": "video",
   "audio/webm": "audio",
   "audio/ogg": "audio",
   "audio/mp4": "audio",
@@ -31,7 +35,7 @@ export const ALLOWED_ATTACHMENTS: Record<string, AttachmentKind> = {
 
 export const ACCEPT_ATTRIBUTE = [
   ...Object.keys(ALLOWED_ATTACHMENTS),
-  ".jpg", ".jpeg", ".png", ".gif", ".webp", ".pdf", ".txt", ".zip", ".docx", ".xlsx", ".pptx", ".mp3", ".m4a", ".ogg", ".wav", ".webm",
+  ".jpg", ".jpeg", ".png", ".gif", ".webp", ".pdf", ".txt", ".zip", ".docx", ".xlsx", ".pptx", ".mp3", ".m4a", ".ogg", ".wav", ".webm", ".mp4", ".mov",
 ].join(",");
 
 export function normalizeMime(type: string): string {
@@ -50,6 +54,7 @@ export function normalizeMime(type: string): string {
 
 export function maxSizeFor(kind: AttachmentKind): number {
   if (kind === "image") return CHAT_LIMITS.maxImageSize;
+  if (kind === "video") return CHAT_LIMITS.maxVideoSize;
   if (kind === "audio") return CHAT_LIMITS.maxAudioSize;
   return CHAT_LIMITS.maxFileSize;
 }
@@ -95,6 +100,28 @@ export interface ApiConversation {
   blockedByMe: boolean;
   blockedByPeer: boolean;
   muted: boolean;
+}
+
+export interface StorageKindUsage {
+  count: number;
+  size: number;
+}
+
+export interface StorageFile {
+  messageId: number;
+  conversationId: number;
+  type: AttachmentKind;
+  name: string;
+  size: number;
+  createdAt: string;
+  peerName: string | null;
+}
+
+export interface ChatStorage {
+  used: number;
+  limit: number;
+  byKind: Record<AttachmentKind, StorageKindUsage>;
+  files: StorageFile[];
 }
 
 export interface PeerProfile {
@@ -232,6 +259,10 @@ export const chatService = {
     form.append("file", file, fileName);
 
     return uploadWithProgress<ApiMessage>(`/chat/conversations/${conversationId}/attachments`, form, onProgress);
+  },
+
+  getStorage() {
+    return request<ChatStorage>("/chat/storage");
   },
 
   setMuted(conversationId: number, muted: boolean) {

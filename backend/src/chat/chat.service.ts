@@ -36,6 +36,7 @@ import {
   TEXT_RATE_LIMIT,
   UPLOAD_RATE_LIMIT,
   USER_STORAGE_QUOTA,
+  STORAGE_FILES_LIST_SIZE,
 } from './chat.constants.js';
 
 export interface PublicMessage {
@@ -534,6 +535,14 @@ export class ChatService implements OnModuleInit {
     return { conversationId, muted };
   }
 
+  async isHiddenFor(messageId: number, userId: number): Promise<boolean> {
+    const rows: Array<{ found: number }> = await this.messageRepository.query(
+      `SELECT 1 AS found FROM hidden_messages WHERE message_id = $1 AND user_id = $2 LIMIT 1`,
+      [messageId, userId],
+    );
+    return rows.length > 0;
+  }
+
   async isMuted(userId: number, conversationId: number): Promise<boolean> {
     return (await this.getMutedIds(userId, [conversationId])).has(conversationId);
   }
@@ -620,6 +629,54 @@ export class ChatService implements OnModuleInit {
             url: `/chat/messages/${message.id}/attachment`,
           }
         : null,
+    };
+  }
+
+  // How much of their quota a user has used, per type, and their largest files (to free space).
+  async getStorage(userId: number) {
+    this.validateId(userId, 'userId');
+
+    const byKind: Array<{ type: string; count: number; size: string }> = await this.messageRepository.query(
+      `SELECT type, COUNT(*)::int AS count, COALESCE(SUM(attachment_size), 0) AS size
+         FROM messages
+        WHERE sender_id = $1 AND attachment_size IS NOT NULL AND deleted_at IS NULL
+        GROUP BY type`,
+      [userId],
+    );
+
+    const files: Array<{
+      id: number; conversation_id: number; type: string; attachment_name: string | null;
+      attachment_size: number; created_at: Date; first_name: string | null; last_name: string | null;
+    }> = await this.messageRepository.query(
+      `SELECT m.id, m.conversation_id, m.type, m.attachment_name, m.attachment_size, m.created_at,
+              u."firstName" AS first_name, u."lastName" AS last_name
+         FROM messages m
+         JOIN conversations c ON c.id = m.conversation_id
+         JOIN "user" u ON u.id = CASE WHEN c.participant_one_id = $1 THEN c.participant_two_id ELSE c.participant_one_id END
+        WHERE m.sender_id = $1 AND m.attachment_size IS NOT NULL AND m.deleted_at IS NULL
+        ORDER BY m.attachment_size DESC, m.id DESC
+        LIMIT $2`,
+      [userId, STORAGE_FILES_LIST_SIZE],
+    );
+
+    const kinds = { image: { count: 0, size: 0 }, video: { count: 0, size: 0 }, audio: { count: 0, size: 0 }, file: { count: 0, size: 0 } };
+    for (const row of byKind) {
+      if (row.type in kinds) kinds[row.type as keyof typeof kinds] = { count: Number(row.count), size: Number(row.size) };
+    }
+
+    return {
+      used: Object.values(kinds).reduce((sum, kind) => sum + kind.size, 0),
+      limit: USER_STORAGE_QUOTA,
+      byKind: kinds,
+      files: files.map((row) => ({
+        messageId: Number(row.id),
+        conversationId: Number(row.conversation_id),
+        type: row.type,
+        name: row.attachment_name ?? 'file',
+        size: Number(row.attachment_size),
+        createdAt: row.created_at,
+        peerName: fullNameOf(row.first_name, row.last_name) || null,
+      })),
     };
   }
 

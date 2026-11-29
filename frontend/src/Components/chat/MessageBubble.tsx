@@ -59,6 +59,18 @@ export default function MessageBubble({ message, lang, t, onDelete, onMediaLoad 
           </a>
         )}
 
+        {attachment && message.type === "video" && (
+          <video
+            controls
+            playsInline
+            preload="metadata"
+            src={attachmentUrl(attachment)}
+            onLoadedMetadata={onMediaLoad}
+            aria-label={caption || attachment.name || t.video}
+            className="max-h-80 w-full max-w-sm rounded-xl bg-black"
+          />
+        )}
+
         {attachment && message.type === "audio" && (
           <div className="flex min-w-0 items-center gap-2 py-1">
             <Mic size={18} className="shrink-0" aria-hidden="true" />

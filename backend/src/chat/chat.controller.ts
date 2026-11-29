@@ -57,6 +57,11 @@ export class ChatController {
     return this.chatService.getConversations(request.user.userId, query.search);
   }
 
+  @Get('storage')
+  getStorage(@Req() request: AuthenticatedRequest) {
+    return this.chatService.getStorage(request.user.userId);
+  }
+
   @Get('unread-count')
   async getUnreadCount(@Req() request: AuthenticatedRequest) {
     return { count: await this.chatService.getUnreadTotal(request.user.userId) };
@@ -132,7 +137,7 @@ export class ChatController {
     @Res() response: Response,
   ) {
     const file = await this.chatService.getAttachment(messageId, request.user.userId);
-    const inline = file.mime.startsWith('image/') || file.mime.startsWith('audio/');
+    const inline = file.mime.startsWith('image/') || file.mime.startsWith('audio/') || file.mime.startsWith('video/');
 
     response.setHeader('Content-Type', file.mime);
     response.setHeader('Content-Disposition', contentDisposition(inline ? 'inline' : 'attachment', file.name));
@@ -197,7 +202,7 @@ export class ChatController {
     const userId = request.user.userId;
     const { conversation, message } = await this.chatService.deleteMessage(messageId, userId);
 
-    this.chatGateway.emitMessageDeleted(conversation, message);
+    await this.chatGateway.emitMessageDeleted(conversation, message);
     return this.chatService.toPublicMessage(message, userId);
   }
 
