@@ -102,6 +102,20 @@ export function SecuritySettings({ lang }: Props) {
     const [totpCode, setTotpCode] = useState('');
     const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
 
+    // The backend answers in English. Show our translated text, never its raw message.
+    function translateError(error: unknown): string {
+        const known: Record<string, string> = {
+            'Current password is incorrect': t.currentPasswordError,
+            'currentPassword should not be empty': t.currentPasswordRequired,
+            'code should not be empty': t.totpCodeRequired,
+            'tooManyTOTPAttempts': t.totpTooManyAttempts,
+            'Invalid TOTP verification code': authT.invalidCode,
+            'Invalid verification code': authT.invalidCode,
+        };
+
+        return (error instanceof Error && known[error.message]) || t.requestFailed;
+    }
+
     const loadSecurity = useCallback(async () => {
         const data = await request<SecurityInfo>('/auth/security');
 
@@ -109,10 +123,10 @@ export function SecuritySettings({ lang }: Props) {
     }, []);
 
     useEffect(() => {
-        loadSecurity().catch((error: Error) => {
-            setSecurityError(error.message);
+        loadSecurity().catch(() => {
+            setSecurityError(t.requestFailed);
         });
-    }, [loadSecurity]);
+    }, [loadSecurity, t.requestFailed]);
 
     useEffect(() => {
         setSecurityError('');
@@ -195,12 +209,7 @@ export function SecuritySettings({ lang }: Props) {
             setTotpSetupStep('showQr');
             setTotpCurrentPassword('');
         } catch (error) {
-            const message = error instanceof Error ? error.message : '';
-            if (message === 'Current password is incorrect') {
-                setSecurityError(t.currentPasswordError);
-            } else {
-                setSecurityError(message || t.requestFailed);
-            }
+            setSecurityError(translateError(error));
         } finally {
             setIsTotpLoading(false);
         }
@@ -232,14 +241,7 @@ export function SecuritySettings({ lang }: Props) {
             setTotpCode('');
             await loadSecurity();
         } catch (error) {
-            const message = error instanceof Error ? error.message : '';
-            if (message === 'Current password is incorrect') {
-                setSecurityError(t.currentPasswordError);
-            } else if (message === 'tooManyTOTPAttempts') {
-                setSecurityError(t.totpTooManyAttempts);
-            } else {
-                setSecurityError(message || t.requestFailed);
-            }
+            setSecurityError(translateError(error));
         } finally {
             setIsTotpLoading(false);
         }
@@ -272,16 +274,7 @@ export function SecuritySettings({ lang }: Props) {
             await loadSecurity();
             setSecurityMessage(t.totpDisabled);
         } catch (error) {
-            const message = error instanceof Error ? error.message : '';
-            if (message === 'Current password is incorrect') {
-                setSecurityError(t.currentPasswordError);
-            } else if (message === 'currentPassword should not be empty') {
-                setSecurityError(t.currentPasswordRequired);
-            } else if (message === 'code should not be empty') {
-                setSecurityError(t.totpCodeRequired);
-            } else {
-                setSecurityError(message || t.requestFailed);
-            }
+            setSecurityError(translateError(error));
         } finally {
             setIsTotpLoading(false);
         }
@@ -312,12 +305,7 @@ export function SecuritySettings({ lang }: Props) {
             setSecurityMessage(t.recoveryRegenerated);
             await loadSecurity();
         } catch (error) {
-            const message = error instanceof Error ? error.message : '';
-            if (message === 'Current password is incorrect') {
-                setSecurityError(t.currentPasswordError);
-            } else {
-                setSecurityError(message || t.requestFailed);
-            }
+            setSecurityError(translateError(error));
         } finally {
             setIsTotpLoading(false);
         }
