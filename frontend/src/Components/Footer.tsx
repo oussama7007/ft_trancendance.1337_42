@@ -22,7 +22,7 @@ export const Footer: React.FC<FooterProps> = ({
       dir={isRTL ? 'rtl' : 'ltr'}
       className="mt-12 border-t border-gray-100 bg-white px-6 py-12"
     >
-      <div className="mx-auto grid max-w-[1600px] grid-cols-1 gap-8 md:grid-cols-3">
+      <div className="mx-auto grid grid-cols-1 gap-8 md:grid-cols-3">
 
         <div>
           <h3 className="mb-2 text-xl font-black tracking-wide text-gray-900">
@@ -93,7 +93,7 @@ export const Footer: React.FC<FooterProps> = ({
         </div>
       </div>
 
-      <div className="mx-auto mt-8 max-w-[1600px] border-t border-gray-100 pt-5 text-center text-xs text-gray-400">
+      <div className="mx-auto mt-8 border-t border-gray-100 pt-5 text-center text-xs text-gray-400">
         <p>{t.footer.footerRights}</p>
       </div>
     </footer>

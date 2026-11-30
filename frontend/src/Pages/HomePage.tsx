@@ -280,7 +280,7 @@ const visibleMarkers = activeTab === 'roommate'
             </div>
         </div>
 
-      <main className='flex flex-col px-4 md:px-8 pb-8 pt-6 md:pt-8 max-w-[1600px] mx-auto'>
+      <main className='flex flex-col w-full px-4 md:px-8 pb-8 pt-6 md:pt-8 mx-auto'>
 
         <section className='text-center pb-4 px-2 max-w-2xl mx-auto'>
           <h1 className='text-lg md:text-xl font-black text-gray-900 tracking-tight'>
