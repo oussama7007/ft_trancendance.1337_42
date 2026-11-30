@@ -23,9 +23,9 @@ export default function StarRating({ value, size = 18, lang = 'en', onChange }: 
 
         const icon = (
           <span className="relative inline-block" style={{ width: size, height: size }}>
-            <Star size={size} className="absolute start-0 top-0 text-[#D9DCE1]" fill="currentColor" strokeWidth={0} />
+            <Star size={size} className="absolute start-0 top-0 text-irent-border" fill="currentColor" strokeWidth={0} />
             <span className="absolute start-0 top-0 overflow-hidden" style={{ width: `${fill}%`, height: size }}>
-              <Star size={size} className="text-[#EE7F4D]" fill="currentColor" strokeWidth={0} />
+              <Star size={size} className="text-irent-accent" fill="currentColor" strokeWidth={0} />
             </span>
           </span>
         );

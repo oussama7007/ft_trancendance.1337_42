@@ -48,33 +48,33 @@ export default function ReviewModal({ profileName, role, lang, onSubmit, onClose
   }
 
   return (
-    <div onClick={onClose} className="fixed inset-0 z-50 flex items-center justify-center bg-[#17315C]/35 p-4">
+    <div onClick={onClose} className="fixed inset-0 z-50 flex items-center justify-center bg-irent-primary/35 p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="review-modal-title"
         onClick={(e) => e.stopPropagation()}
-        className="max-h-full w-full max-w-140 overflow-y-auto rounded-[28px] bg-white p-6 shadow-[0_24px_60px_rgba(23,49,92,0.25)] sm:rounded-4xl sm:p-9"
+        className="max-h-full w-full max-w-140 overflow-y-auto rounded-[28px] bg-irent-surface p-6 shadow-2xl shadow-irent-primary/25 sm:rounded-4xl sm:p-9"
       >
         <div className="flex items-center justify-between gap-4">
-          <h2 id="review-modal-title" className="text-2xl font-extrabold text-[#1F2328] sm:text-[28px]">{t.leaveReview}</h2>
+          <h2 id="review-modal-title" className="text-2xl font-extrabold text-irent-text sm:text-[28px]">{t.leaveReview}</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label={t.close}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F3F4F6] text-[#1F2328] hover:bg-[#E9EBEE]"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-irent-background text-irent-text hover:bg-irent-border"
           >
             <X size={18} />
           </button>
         </div>
 
-        <div className="mt-6 flex items-center gap-4 rounded-[20px] bg-[#F6F7F9] p-4 sm:mt-7 sm:p-5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#E5E7EB] text-xl font-bold text-[#1F2328] sm:h-14 sm:w-14">
+        <div className="mt-6 flex items-center gap-4 rounded-[20px] bg-irent-background p-4 sm:mt-7 sm:p-5">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-irent-border text-xl font-bold text-irent-text sm:h-14 sm:w-14">
             {profileName.charAt(0).toUpperCase()}
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="text-lg font-bold text-[#1F2328] sm:text-xl">{t.rateName.replace('{name}', profileName)}</span>
-            <span className="rounded-full bg-[#FDEDE5] px-3 py-1 text-[13px] font-bold text-[#C2562A]">
+            <span className="text-lg font-bold text-irent-text sm:text-xl">{t.rateName.replace('{name}', profileName)}</span>
+            <span className="rounded-full bg-irent-accent-soft px-3 py-1 text-[13px] font-bold text-irent-accent-dark">
               {isOwner ? t.asOwner : t.asRoommate}
             </span>
           </div>
@@ -82,10 +82,10 @@ export default function ReviewModal({ profileName, role, lang, onSubmit, onClose
 
         <div className="mt-8 flex flex-col items-center gap-3 sm:mt-9">
           <StarRating value={rating} size={40} lang={lang} onChange={setRating} />
-          <p className="text-[15px] text-[#4B5563]">{t.tapToRate}</p>
+          <p className="text-[15px] text-irent-muted">{t.tapToRate}</p>
         </div>
 
-        <label htmlFor="review-comment" className="mt-7 block text-[17px] font-bold text-[#1F2328] sm:mt-8">{t.yourFeedback}</label>
+        <label htmlFor="review-comment" className="mt-7 block text-[17px] font-bold text-irent-text sm:mt-8">{t.yourFeedback}</label>
         <textarea
           id="review-comment"
           value={comment}
@@ -93,18 +93,18 @@ export default function ReviewModal({ profileName, role, lang, onSubmit, onClose
           maxLength={500}
           rows={4}
           placeholder={placeholder}
-          className="mt-3 w-full resize-none rounded-[18px] border border-[#E5E7EB] bg-[#F6F7F9] p-4 text-[16px] text-[#1F2328] outline-none placeholder:text-[#9CA3AF] focus:border-[#EE7F4D]"
+          className="mt-3 w-full resize-none rounded-[18px] border border-irent-border bg-irent-background p-4 text-[16px] text-irent-text outline-none placeholder:text-irent-muted focus:border-irent-accent"
         />
-        <p className="mt-2 text-end text-[13px] text-[#6B7280]"><span dir="ltr">{comment.length} / 500</span></p>
+        <p className="mt-2 text-end text-[13px] text-irent-muted"><span dir="ltr">{comment.length} / 500</span></p>
 
-        <p className="mt-5 text-[13px] text-[#4B5563] sm:mt-6">{willAppear}</p>
+        <p className="mt-5 text-[13px] text-irent-muted sm:mt-6">{willAppear}</p>
         {error && <p role="alert" className="mt-2 text-sm text-red-600">{t.submitError}</p>}
 
         <div className="mt-4 flex gap-3">
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 rounded-[18px] border border-[#EEF0F3] px-7 py-4 text-[17px] font-bold text-[#1F2328] hover:bg-[#F6F7F9] sm:flex-none"
+            className="flex-1 rounded-[18px] border border-irent-border px-7 py-4 text-[17px] font-bold text-irent-text hover:bg-irent-background sm:flex-none"
           >
             {t.cancel}
           </button>
@@ -112,7 +112,7 @@ export default function ReviewModal({ profileName, role, lang, onSubmit, onClose
             type="button"
             onClick={handleSubmit}
             disabled={!canSend}
-            className="flex-1 rounded-[18px] bg-[#EE7F4D] px-7 py-4 text-[17px] font-bold text-white shadow-[0_8px_18px_rgba(238,127,77,0.35)] transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
+            className="flex-1 rounded-[18px] bg-irent-accent px-7 py-4 text-[17px] font-bold text-irent-surface shadow-lg shadow-irent-accent/35 transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
           >
             {sending ? t.sending : t.submit}
           </button>

@@ -11,7 +11,6 @@ interface ReviewsSectionProps
   profileUserId: number;
   profileName: string;
   lang: Language;
-  // TODO: use the real logged in user
   currentUserId?: number;
 }
 
@@ -25,12 +24,12 @@ export default function ReviewsSection({ profileUserId, profileName, lang, curre
     <div className="flex min-w-0 flex-col gap-5">
       {result && <RatingSummary average={result.summary.average} count={result.summary.count} lang={lang} />}
 
-      <section className="min-w-0 rounded-[28px] bg-white shadow-[0_2px_12px_rgba(23,49,92,0.06)]">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#EEF0F3] px-5 py-6 sm:px-10 sm:py-8">
+      <section className="min-w-0 rounded-[28px] bg-irent-surface shadow-sm shadow-irent-primary/10">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-irent-border px-5 py-6 sm:px-10 sm:py-8">
           <div className="flex items-center gap-4">
-            <h2 className="text-[28px] font-extrabold text-[#1F2328] sm:text-[34px]">{t.title}</h2>
+            <h2 className="text-[28px] font-extrabold text-irent-text sm:text-[34px]">{t.title}</h2>
             {result && (
-              <span className="flex h-8 min-w-8 items-center justify-center rounded-full bg-[#F3F4F6] px-2 text-sm font-bold text-[#1F2328]">
+              <span className="flex h-8 min-w-8 items-center justify-center rounded-full bg-irent-background px-2 text-sm font-bold text-irent-text">
                 {result.counts.all}
               </span>
             )}
@@ -42,8 +41,8 @@ export default function ReviewsSection({ profileUserId, profileName, lang, curre
           {result && <ReviewTabs tab={tab} counts={result.counts} lang={lang} onChange={setTab} />}
 
           {error && <p role="alert" className="text-red-600">{t.loadError}</p>}
-          {!result && !error && <p className="text-[#6B7280]">{t.loading}</p>}
-          {result && result.reviews.length === 0 && <p className="py-6 text-center text-[#6B7280]">{t.empty}</p>}
+          {!result && !error && <p className="text-irent-muted">{t.loading}</p>}
+          {result && result.reviews.length === 0 && <p className="py-6 text-center text-irent-muted">{t.empty}</p>}
 
           {result?.reviews.map((review) => <ReviewCard key={review.id} review={review} lang={lang} />)}
         </div>

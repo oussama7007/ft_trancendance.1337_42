@@ -29,10 +29,10 @@ export default function ReviewTabs({ tab, counts, lang, onChange }: ReviewTabsPr
             key={id}
             type="button"
             onClick={() => onChange(id)}
-            className={`flex items-center gap-2 rounded-full px-4 py-2.5 text-[15px] font-bold transition sm:gap-3 sm:px-6 sm:py-3 sm:text-[17px] ${active ? 'bg-[#EE7F4D] text-white' : 'bg-[#F3F4F6] text-[#1F2328] hover:bg-[#E9EBEE]'}`}
+            className={`flex items-center gap-2 rounded-full px-4 py-2.5 text-[15px] font-bold transition sm:gap-3 sm:px-6 sm:py-3 sm:text-[17px] ${active ? 'bg-irent-accent text-irent-surface' : 'bg-irent-background text-irent-text hover:bg-irent-border'}`}
           >
             {labels[id]}
-            <span className={`rounded-full px-2 text-xs font-bold leading-5 ${active ? 'bg-white/25' : 'bg-[#E3E5E8]'}`}>
+            <span className={`rounded-full px-2 text-xs font-bold leading-5 ${active ? 'bg-irent-surface/25' : 'bg-irent-border'}`}>
               {counts[id]}
             </span>
           </button>
