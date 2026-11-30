@@ -8,6 +8,7 @@ import { chatService } from '../../services/chatService';
 import type { AttachmentKind, ChatStorage, StorageFile } from '../../services/chatService';
 import { fmt, formatBytes, getLocale } from '../chat/chatUtils';
 import { chatError, type ChatErrorMessage } from '../chat/chatErrorFormatter';
+import { useVisibleItemsLimit } from '../../hooks/useVisibleItemsLimit';
 
 interface Props {
     lang: Language;
@@ -34,6 +35,7 @@ export function ChatStorageManager({ lang, onStorageChange }: Props) {
     const [error, setError] = useState<ChatErrorMessage | null>(null);
     const [toRemove, setToRemove] = useState<StorageFile | null>(null);
     const [removingId, setRemovingId] = useState<number | null>(null);
+    const filesRef = useVisibleItemsLimit<HTMLUListElement>(4);
 
     const load = useCallback(() => {
         chatService
@@ -121,7 +123,7 @@ export function ChatStorageManager({ lang, onStorageChange }: Props) {
                     {storage.files.length === 0 ? (
                         <p className="mt-2 text-sm text-irent-muted">{t.empty}</p>
                     ) : (
-                        <ul className="mt-2 divide-y divide-gray-100">
+                        <ul ref={filesRef} className="mt-2 divide-y divide-gray-100 overflow-y-auto overscroll-contain pe-1">
                             {storage.files.map((file) => {
                                 const Icon = KIND_ICONS[file.type] ?? FileText;
                                 const peer = file.peerName ?? tChat.conversation;
