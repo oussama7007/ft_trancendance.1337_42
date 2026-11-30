@@ -104,7 +104,6 @@ export const HomeFilterFields: React.FC<HomeFilterFieldsProps> = ({
                             <button
                                 type="button"
                                 key={suggestion.en}
-                                // Keep the input focused so the click lands before blur closes the list.
                                 onMouseDown={(event) => event.preventDefault()}
                                 onClick={() => {
                                     onCityChange(suggestion[lang]);

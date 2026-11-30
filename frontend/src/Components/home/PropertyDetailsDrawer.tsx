@@ -36,7 +36,7 @@ interface PropertyDetailsDrawerProps {
   closeLabel: string;
 
   onClose: () => void;
-  onContact: (item: Listing, conversationId?: number) => void;
+  onContact: (conversationId?: number) => void;
 }
 
 export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
@@ -133,7 +133,7 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
     if (requestStatus === 'ACCEPTED') {
       const targetConversationId = conversationId;
       onClose();
-      onContact(item, targetConversationId);
+      onContact(targetConversationId);
       return;
     }
 

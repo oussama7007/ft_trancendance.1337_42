@@ -171,7 +171,7 @@ export const HomeSearchPanel: React.FC<HomeSearchPanelProps> = ({
                         onPriceRangeChange={onPriceRangeChange}
                         labels={labels}
                     />
-                        </>
+                </>
                 )}
                 {/*=======================Roommate search*/}
                 {activeTab === 'roommate' && (

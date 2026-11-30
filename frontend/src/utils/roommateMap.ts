@@ -7,7 +7,6 @@ export function roomsToMarkers(rooms: Roommate[]): MapMarker[] {
     lat: room.listing.lat,
     lng: room.listing.lng,
     price: room.monthlyShare,
-    category: 'roommate',
   }));
 }
 

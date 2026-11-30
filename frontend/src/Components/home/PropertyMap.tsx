@@ -10,7 +10,6 @@ export interface MapMarker{
     lat: number;
     lng: number;
     price: number;
-    category: 'home' | 'roommate';
 }
 
 export interface MapCameraProps{
