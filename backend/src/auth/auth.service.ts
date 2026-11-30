@@ -252,16 +252,12 @@ export class AuthService {
     };
   }
 
-  private async prepareLogin(user: User) {
-    return this.issueAuthenticatedSession(user);
-  }
-
   private async completeLogin(user: User) {
     if (user.totpEnabled) {
         return this.createTotpLoginChallenge(user.id);
     }
 
-    return this.prepareLogin(user);
+    return this.issueAuthenticatedSession(user);
   }
 
   async changePassword(

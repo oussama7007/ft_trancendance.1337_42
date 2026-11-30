@@ -1,7 +1,4 @@
-import {
-    Injectable,
-    Logger,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import * as crypto from 'node:crypto';
 
 const ENCRYPTION_ALGORITHM = 'aes-256-gcm';
@@ -124,7 +121,6 @@ function getCurrentTimeStep(): number {
 
 @Injectable()
 export class TotpService {
-    private readonly logger = new Logger(TotpService.name);
     private readonly issuer = 'iRent';
 
     generateSecret(length = 20): string {
@@ -169,17 +165,5 @@ export class TotpService {
             codes.push(crypto.randomBytes(16).toString('hex').toUpperCase());
         }
         return codes;
-    }
-
-    validateEncryptionKey(): void {
-        try {
-            getEncryptionKey();
-        } catch (error) {
-            this.logger.error(
-                'TOTP_ENCRYPTION_KEY is not configured correctly. ' +
-                'Set it to a 64-character hex string (32 bytes).',
-            );
-            throw error;
-        }
     }
 }
