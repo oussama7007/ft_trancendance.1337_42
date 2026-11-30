@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { GoogleSignInButton } from '../auth/GoogleSignInButton';
+import { PasswordField } from '../auth/PasswordField';
 import { AccountSection } from '../shared/AccountSection';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Link2 } from 'lucide-react';
 import type { Language } from '../../types';
 import { translations } from '../../translations';
@@ -16,6 +19,7 @@ interface Props {
 
 interface SecurityData {
     googleEmail: string | null;
+    totp2faEnabled: boolean;
 }
 
 async function request<T>(
@@ -40,9 +44,13 @@ async function request<T>(
             ? 'googleNotConfigured'
             : status === 409
                 ? 'googleAlreadyLinked'
-                : status === 401
-                    ? 'googleAuthFailed'
-                    : 'requestFailed';
+                : data?.message === 'Current password is incorrect'
+                    ? 'currentPasswordError'
+                    : data?.message === 'Invalid verification code'
+                        ? 'invalidCode'
+                        : status === 401
+                            ? 'googleAuthFailed'
+                            : 'requestFailed';
 
         throw new Error(message);
     }
@@ -53,8 +61,12 @@ async function request<T>(
 
 export function GoogleAccountSettings({ lang }: Props) {
     const t = translations[lang].settings.security;
+    const authT = translations[lang].auth;
     const [googleEmail, setGoogleEmail] =
         useState<string | null>(null);
+    const [totpEnabled, setTotpEnabled] = useState(false);
+    const [currentPassword, setCurrentPassword] = useState('');
+    const [code, setCode] = useState('');
 
     const [error, setError] = useState('');
     const [message, setMessage] = useState('');
@@ -73,6 +85,14 @@ export function GoogleAccountSettings({ lang }: Props) {
             if (error.message === 'googleAlreadyLinked') {
                 return t.googleAlreadyLinked;
             }
+
+            if (error.message === 'currentPasswordError') {
+                return t.currentPasswordError;
+            }
+
+            if (error.message === 'invalidCode') {
+                return authT.invalidCode;
+            }
         }
 
         return t.requestFailed;
@@ -84,6 +104,7 @@ export function GoogleAccountSettings({ lang }: Props) {
         );
 
         setGoogleEmail(data.googleEmail);
+        setTotpEnabled(data.totp2faEnabled);
     }
 
     useEffect(() => {
@@ -102,9 +123,15 @@ export function GoogleAccountSettings({ lang }: Props) {
             await request(
                 '/auth/google/link',
                 'POST',
-                { credential },
+                {
+                    credential,
+                    currentPassword,
+                    code: code || undefined,
+                },
             );
 
+            setCurrentPassword('');
+            setCode('');
             await loadSecurity();
 
             setMessage(t.googleConnectSuccess);
@@ -145,10 +172,38 @@ export function GoogleAccountSettings({ lang }: Props) {
                                         {t.sending}
                                     </p>
                                 ) : (
-                                    <div className="max-w-sm">
+                                    <div className="max-w-sm space-y-3">
+                                        <PasswordField
+                                            id="googleLinkPassword"
+                                            label={t.currentPassword}
+                                            value={currentPassword}
+                                            onChange={setCurrentPassword}
+                                            autoComplete="current-password"
+                                            showPasswordText={authT.showPassword}
+                                            hidePasswordText={authT.hidePassword}
+                                            textDirection={lang === 'ar' ? 'rtl' : 'ltr'}
+                                        />
+
+                                        {totpEnabled && (
+                                            <div className="space-y-2">
+                                                <Label htmlFor="googleLinkCode">
+                                                    {t.totpCode}
+                                                </Label>
+                                                <Input
+                                                    id="googleLinkCode"
+                                                    value={code}
+                                                    onChange={(event) => setCode(event.target.value)}
+                                                    dir="ltr"
+                                                    autoComplete="one-time-code"
+                                                    maxLength={64}
+                                                />
+                                            </div>
+                                        )}
+
                                         <GoogleSignInButton
                                             lang={lang}
                                             text="continue_with"
+                                            disabled={!currentPassword || (totpEnabled && !code)}
                                             onCredential={(credential) => {
                                                 void linkGoogle(credential);
                                             }}
