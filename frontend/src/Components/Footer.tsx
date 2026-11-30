@@ -59,11 +59,11 @@ export const Footer: React.FC<FooterProps> = ({
 
             <li>
                 <a
-                    href="tel:+212600000000"
+                    href="tel:+212649953010"
                     className="flex items-center gap-2 transition-colors duration-200 hover:text-(--color-accent)"
                 >
                     <Phone className="h-4 w-4 shrink-0 text-(--color-accent)" />
-                    <span>+212 600-000000</span>
+                    <span dir="ltr">+212 649-953010</span>
                 </a>
             </li>
 
