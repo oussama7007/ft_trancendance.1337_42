@@ -1,5 +1,6 @@
-import { Body, Controller, Patch, Post, Res, HttpStatus, HttpCode, HttpException, Get, Req, UseGuards, NotFoundException } from '@nestjs/common';
+import { Body, Controller, Patch, Post, Res, HttpStatus, HttpCode, HttpException, Get, Req, UseGuards, UseFilters, NotFoundException } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
+import { ValidationFailureFilter } from './validation-failure.filter.js';
 
 import { StartEmailChangeDto } from './dto/start-email-change.dto.js';
 import { VerifyEmailChangeDto } from './dto/verify-email-change.dto.js';
@@ -133,8 +134,9 @@ linkGoogle(
 
   @HttpCode(HttpStatus.OK)
   @Post('register/start')
+  @UseFilters(ValidationFailureFilter)
   startRegistration(@Body() data: StartRegistrationDto) {
-    return this.expected(() => this.authService.startRegistration(data));
+    return this.authService.startRegistration(data);
   }
 
   @HttpCode(HttpStatus.OK)
