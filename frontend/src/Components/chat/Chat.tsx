@@ -443,7 +443,15 @@ function Chat({ lang }: ChatProps) {
   }
 
   function handleDelete(message: ApiMessage) {
-    const actions: ConfirmAction[] = [];
+    // "Delete for me" comes first: it frees the user's storage while the other person keeps the message.
+    const actions: ConfirmAction[] = [{
+      label: t.chat.deleteForMe,
+      tone: "primary",
+      onSelect: () => void runAction(async () => {
+        await chatService.hideMessage(message.id);
+        removeMessage(message.conversationId, message.id);
+      }),
+    }];
     if (message.isMine && !message.deleted) {
       actions.push({
         label: t.chat.deleteForEveryone,
@@ -451,14 +459,6 @@ function Chat({ lang }: ChatProps) {
         onSelect: () => void runAction(async () => addMessage(await chatService.deleteMessage(message.id))),
       });
     }
-    actions.push({
-      label: t.chat.deleteForMe,
-      tone: actions.length ? "neutral" : "danger",
-      onSelect: () => void runAction(async () => {
-        await chatService.hideMessage(message.id);
-        removeMessage(message.conversationId, message.id);
-      }),
-    });
     setDialog({ title: t.chat.deleteTitle, description: t.chat.deleteForMeHint, actions });
   }
 
