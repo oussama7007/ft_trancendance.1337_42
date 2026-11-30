@@ -7,7 +7,7 @@ import MessageInput from "./MessageInput";
 import ChatAvatar from "./ChatAvatar";
 import PeerProfilePanel from "./PeerProfilePanel";
 import type { Language } from "../../types";
-import { chatService } from "../../services/chatService";
+import { ChatApiError, chatService } from "../../services/chatService";
 import type { ApiConversation, ApiMessage } from "../../services/chatService";
 import { translations } from "../../translations";
 import { chatError, type ChatErrorMessage } from "./chatErrorFormatter";
@@ -16,6 +16,7 @@ import ChatHandshake from "../handshakes/ChatHandshake";
 import { useChat } from "../../context/chatContextValue";
 import ConfirmDialog from "./ConfirmDialog";
 import type { ConfirmAction } from "./ConfirmDialog";
+import StorageFullDialog from "./StorageFullDialog";
 
 interface Thread {
   messages: ApiMessage[];
@@ -56,6 +57,8 @@ function Chat({ lang }: ChatProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [dialog, setDialog] = useState<{ title: string; description?: string; actions: ConfirmAction[] } | null>(null);
+  // Open while a file waits for the user to free storage; resolve(true) sends it, resolve(false) cancels.
+  const [storagePrompt, setStoragePrompt] = useState<{ needed: number; resolve: (send: boolean) => void } | null>(null);
 
   const [searchParams] = useSearchParams();
   const requestedId = Number(searchParams.get("conversationId")) || null;
@@ -395,14 +398,39 @@ function Chat({ lang }: ChatProps) {
     onProgress?: (percent: number) => void,
   ): Promise<boolean> {
     if (!selected) return false;
+    const conversationId = selected.id;
     setError(null);
-    try {
-      addMessage(await chatService.sendAttachment(selected.id, file, fileName, caption, duration, onProgress));
-      return true;
-    } catch (err) {
-      setError(() => chatError(err, "sendError"));
+
+    // Check the storage before every upload, so a big video is not uploaded for nothing.
+    // If the check itself fails, the server still checks the quota below.
+    const storage = await chatService.getStorage().catch(() => null);
+    if (storage && storage.used + file.size > storage.limit && !(await waitForFreeSpace(file.size))) {
       return false;
     }
+
+    for (;;) {
+      try {
+        addMessage(await chatService.sendAttachment(conversationId, file, fileName, caption, duration, onProgress));
+        return true;
+      } catch (err) {
+        // Storage filled up meanwhile (another tab, a race): ask again instead of just failing.
+        if (err instanceof ChatApiError && err.code === "QUOTA") {
+          if (await waitForFreeSpace(file.size)) continue;
+          return false;
+        }
+        setError(() => chatError(err, "sendError"));
+        return false;
+      }
+    }
+  }
+
+  function waitForFreeSpace(needed: number): Promise<boolean> {
+    return new Promise((resolve) => setStoragePrompt({ needed, resolve }));
+  }
+
+  function closeStoragePrompt(send: boolean) {
+    storagePrompt?.resolve(send);
+    setStoragePrompt(null);
   }
 
   async function runAction(action: () => Promise<void>) {
@@ -686,6 +714,14 @@ function Chat({ lang }: ChatProps) {
           actions={dialog.actions}
           cancelLabel={t.chat.cancel}
           onCancel={() => setDialog(null)}
+        />
+      )}
+      {storagePrompt && (
+        <StorageFullDialog
+          lang={lang}
+          needed={storagePrompt.needed}
+          onSend={() => closeStoragePrompt(true)}
+          onCancel={() => closeStoragePrompt(false)}
         />
       )}
     </div>

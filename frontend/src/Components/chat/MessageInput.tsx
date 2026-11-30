@@ -7,7 +7,6 @@ import {
   ACCEPT_ATTRIBUTE,
   ALLOWED_ATTACHMENTS,
   CHAT_LIMITS,
-  chatService,
   maxSizeFor,
   normalizeMime,
 } from "../../services/chatService";
@@ -157,7 +156,7 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
     });
   }
 
-  async function acceptFile(file: File) {
+  function acceptFile(file: File) {
     const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
     const mime = normalizeMime(file.type || TYPE_BY_EXTENSION[extension] || "");
     const kind = ALLOWED_ATTACHMENTS[mime];
@@ -171,14 +170,6 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
       return;
     }
 
-    // Check the storage quota before uploading, so a big video is not sent for nothing.
-    // If the check itself fails, the server still checks the quota.
-    const storage = await chatService.getStorage().catch(() => null);
-    if (storage && storage.used + file.size > storage.limit) {
-      onError((l) => translations[l].chat.errors.quota);
-      return;
-    }
-
     const typed = file.type === mime ? file : new File([file], file.name, { type: mime });
     clearPending();
     const hasPreview = kind === "image" || kind === "video";
@@ -189,14 +180,14 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (file) void acceptFile(file);
+    if (file) acceptFile(file);
   }
 
   function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
     const file = event.clipboardData.files?.[0];
     if (file) {
       event.preventDefault();
-      void acceptFile(file);
+      acceptFile(file);
     }
   }
 

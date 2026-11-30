@@ -64,6 +64,8 @@ export function formatChatError(
     switch (err.code) {
       case "QUOTA":
         return errorStrings.quota;
+      case "SERVER_STORAGE_FULL":
+        return errorStrings.serverFull;
       case "BLOCKED":
         return errorStrings.blocked;
       case "RATE_LIMIT":

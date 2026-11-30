@@ -111,6 +111,8 @@ export interface StorageFile {
   messageId: number;
   conversationId: number;
   type: AttachmentKind;
+  /** true when the user sent this file, false when they received it. */
+  isMine: boolean;
   name: string;
   size: number;
   createdAt: string;
