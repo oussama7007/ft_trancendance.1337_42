@@ -34,20 +34,8 @@ export function AvatarUpload({ avatar, fullName, onAvatarChange, t }: AvatarUplo
             return;
         }
 
-        const reader = new FileReader();
-
-        reader.onload = () => {
-            if (typeof reader.result === 'string') {
-                onAvatarChange(file);
-                setError('');
-            }
-        };
-
-        reader.onerror = () => {
-            setError(t.readError);
-        };
-
-        reader.readAsDataURL(file);
+        onAvatarChange(file);
+        setError('');
         event.target.value = '';
     }
 

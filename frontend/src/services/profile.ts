@@ -67,28 +67,6 @@ export async function uploadMyAvatar(file: File) {
     return handleResponse(response);
 }
 
-export async function changeMyPassword(
-    currentPassword: string,
-    newPassword: string,
-) {
-    const response = await fetch(
-        `${API_URL}/auth/password`,
-        {
-            method: 'PATCH',
-            credentials: 'include',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-                currentPassword,
-                newPassword,
-            }),
-        },
-    );
-
-    return handleResponse(response);
-}
-
 export function getAvatarUrl(
     avatarUrl?: string | null,
 ) {
