@@ -6,15 +6,19 @@ import {
   Res,
   HttpStatus,
   HttpCode,
-  HttpException,
   Get,
   Req,
   UseGuards,
   UseFilters,
   NotFoundException,
 } from '@nestjs/common';
+import type { CookieOptions, Response } from 'express';
+
 import { AuthService } from './auth.service.js';
-import { ValidationFailureFilter } from './validation-failure.filter.js';
+import { ExpectedFailureFilter } from './expected-failure.filter.js';
+import { JwtAuthGuard, OptionalJwtAuthGuard } from './jwt-auth.guard.js';
+import type { AuthenticatedRequest } from './jwt-auth.guard.js';
+import { CurrentUserId } from '../handshake/decorators/current-user-id.decorator.js';
 
 import { StartEmailChangeDto } from './dto/start-email-change.dto.js';
 import { VerifyEmailChangeDto } from './dto/verify-email-change.dto.js';
@@ -35,109 +39,53 @@ import { DisableTotpDto } from './dto/disable-totp.dto.js';
 import { RegenerateRecoveryCodesDto } from './dto/regenerate-recovery-codes.dto.js';
 
 import { ChangePasswordDto } from './dto/change-password.dto.js';
-
 import { LoginDto } from './dto/login.dto.js';
-import { JwtAuthGuard, OptionalJwtAuthGuard } from './jwt-auth.guard.js';
-import type { AuthenticatedRequest } from './jwt-auth.guard.js';
 
-import type { Response } from 'express';
-
-const EXPECTED_FAILURE_STATUSES = new Set<number>([
-  HttpStatus.BAD_REQUEST,
-  HttpStatus.UNAUTHORIZED,
-  HttpStatus.CONFLICT,
-  HttpStatus.TOO_MANY_REQUESTS,
-]);
-
-const DEFAULT_FAILURE_CODES: Record<number, string> = {
-  [HttpStatus.BAD_REQUEST]: 'INVALID_REQUEST',
-  [HttpStatus.UNAUTHORIZED]: 'UNAUTHORIZED',
-  [HttpStatus.CONFLICT]: 'CONFLICT',
-  [HttpStatus.TOO_MANY_REQUESTS]: 'TOO_MANY_REQUESTS',
+const COOKIE_OPTIONS: CookieOptions = {
+  httpOnly: true,
+  secure: true,
+  sameSite: 'lax',
+  path: '/',
 };
-
-export type ExpectedFailure = {
-  ok: false;
-  status: number;
-  code: string;
-  message: string;
-};
-
-function isExpectedFailure(value: unknown): value is ExpectedFailure {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'ok' in value &&
-    value.ok === false
-  );
-}
+const COOKIE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
 @Controller('auth')
+@UseFilters(ExpectedFailureFilter)
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
-  private setAccessCookie(response: Response, accessToken: string) {
-    response.cookie('access_token', accessToken, {
-      httpOnly: true,
-      secure: true,
-      sameSite: 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-      path: '/',
-    });
-  }
-
-  private async expected<T>(
-    action: () => Promise<T>,
-    fallbackCode?: string,
-  ): Promise<T | ExpectedFailure> {
-    try {
-      return await action();
-    } catch (error) {
-      if (
-        !(error instanceof HttpException) ||
-        !EXPECTED_FAILURE_STATUSES.has(error.getStatus())
-      ) {
-        throw error;
-      }
-
-      const status = error.getStatus();
-      const body = error.getResponse();
-      const details: { code?: unknown; message?: unknown } =
-        typeof body === 'object' && body !== null ? body : {};
-
-      return {
-        ok: false,
-        status,
-        code:
-          typeof details.code === 'string'
-            ? details.code
-            : (fallbackCode ?? DEFAULT_FAILURE_CODES[status]),
-        message:
-          typeof details.message === 'string' ? details.message : error.message,
-      };
+  // Moves the token from the answer into the cookie.
+  // A 2FA challenge has no token yet, so it goes back unchanged.
+  private startSession<T extends object>(response: Response, result: T) {
+    if (!('accessToken' in result)) {
+      return result;
     }
+
+    const { accessToken, ...body } = result;
+    response.cookie('access_token', accessToken, {
+      ...COOKIE_OPTIONS,
+      maxAge: COOKIE_MAX_AGE,
+    });
+    return body;
   }
 
   @HttpCode(HttpStatus.OK)
   @Post('google/link')
   @UseGuards(JwtAuthGuard)
   linkGoogle(
-    @Req() request: AuthenticatedRequest,
+    @CurrentUserId() userId: number,
     @Body() data: GoogleCredentialDto,
   ) {
-    return this.expected(() =>
-      this.authService.linkGoogleAccount(
-        request.user!.sub,
-        data.credential,
-        data.currentPassword,
-        data.code,
-      ),
+    return this.authService.linkGoogleAccount(
+      userId,
+      data.credential,
+      data.currentPassword,
+      data.code,
     );
   }
 
   @HttpCode(HttpStatus.OK)
   @Post('register/start')
-  @UseFilters(ValidationFailureFilter)
   startRegistration(@Body() data: StartRegistrationDto) {
     return this.authService.startRegistration(data);
   }
@@ -145,13 +93,13 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @Post('register/contact')
   requestVerification(@Body() data: RequestVerificationDto) {
-    return this.expected(() => this.authService.requestVerification(data));
+    return this.authService.requestVerification(data);
   }
 
   @HttpCode(HttpStatus.OK)
   @Post('register/verify')
   verifyRegistration(@Body() data: VerifyRegistrationDto) {
-    return this.expected(() => this.authService.verifyRegistration(data));
+    return this.authService.verifyRegistration(data);
   }
 
   @HttpCode(HttpStatus.OK)
@@ -160,26 +108,10 @@ export class AuthController {
     @Body() data: FinishRegistrationDto,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const result = await this.expected(() =>
-      this.authService.finishRegistration(data),
+    return this.startSession(
+      response,
+      await this.authService.finishRegistration(data),
     );
-
-    if (isExpectedFailure(result)) {
-      return result;
-    }
-
-    response.cookie('access_token', result.accessToken, {
-      httpOnly: true,
-      secure: true,
-      sameSite: 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-      path: '/',
-    });
-
-    return {
-      user: result.user,
-      message: result.message,
-    };
   }
 
   @HttpCode(HttpStatus.OK)
@@ -188,32 +120,16 @@ export class AuthController {
     @Body() data: LoginDto,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const result = await this.expected(
-      () => this.authService.validateCredentials(data),
-      'INVALID_CREDENTIALS',
+    return this.startSession(
+      response,
+      await this.authService.validateCredentials(data),
     );
-
-    if ('accessToken' in result) {
-      this.setAccessCookie(response, result.accessToken);
-
-      return {
-        requiresTwoFactor: false,
-        user: result.user,
-      };
-    }
-
-    return result;
   }
 
   @HttpCode(HttpStatus.OK)
   @Post('logout')
   logout(@Res({ passthrough: true }) response: Response) {
-    response.clearCookie('access_token', {
-      httpOnly: true,
-      secure: true,
-      sameSite: 'lax',
-      path: '/',
-    });
+    response.clearCookie('access_token', COOKIE_OPTIONS);
 
     return {
       message: 'Logged out successfully',
@@ -239,89 +155,56 @@ export class AuthController {
     @Body() data: GoogleCredentialDto,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const result = await this.expected(
-      () => this.authService.loginWithGoogle(data.credential),
-      'GOOGLE_LOGIN_FAILED',
+    return this.startSession(
+      response,
+      await this.authService.loginWithGoogle(data.credential),
     );
-
-    if ('accessToken' in result) {
-      this.setAccessCookie(response, result.accessToken);
-
-      return {
-        requiresTwoFactor: false,
-        user: result.user,
-      };
-    }
-
-    return result;
   }
 
   @Get('security')
   @UseGuards(JwtAuthGuard)
-  getSecuritySettings(@Req() request: AuthenticatedRequest) {
-    return this.authService.getSecuritySettings(request.user!.sub);
+  getSecuritySettings(@CurrentUserId() userId: number) {
+    return this.authService.getSecuritySettings(userId);
   }
 
   @Patch('password')
   @UseGuards(JwtAuthGuard)
   async changePassword(
-    @Req() request: AuthenticatedRequest,
+    @CurrentUserId() userId: number,
     @Body() data: ChangePasswordDto,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const result = await this.expected(() =>
-      this.authService.changePassword(request.user!.sub, data),
+    return this.startSession(
+      response,
+      await this.authService.changePassword(userId, data),
     );
-
-    if (isExpectedFailure(result)) {
-      return result;
-    }
-
-    this.setAccessCookie(response, result.accessToken);
-
-    return {
-      message: result.message,
-    };
   }
 
   @HttpCode(HttpStatus.OK)
   @Post('2fa/totp/setup')
   @UseGuards(JwtAuthGuard)
-  setupTotp(@Req() request: AuthenticatedRequest, @Body() data: SetupTotpDto) {
-    return this.expected(() =>
-      this.authService.setupTotp(request.user!.sub, data.currentPassword),
-    );
+  setupTotp(@CurrentUserId() userId: number, @Body() data: SetupTotpDto) {
+    return this.authService.setupTotp(userId, data.currentPassword);
   }
 
   @HttpCode(HttpStatus.OK)
   @Post('2fa/totp/verify-setup')
   @UseGuards(JwtAuthGuard)
   verifyTotpSetup(
-    @Req() request: AuthenticatedRequest,
+    @CurrentUserId() userId: number,
     @Body() data: VerifyTotpSetupDto,
   ) {
-    return this.expected(() =>
-      this.authService.verifyTotpSetup(
-        request.user!.sub,
-        data.token,
-        data.code,
-      ),
-    );
+    return this.authService.verifyTotpSetup(userId, data.token, data.code);
   }
 
   @HttpCode(HttpStatus.OK)
   @Post('2fa/totp/disable')
   @UseGuards(JwtAuthGuard)
-  disableTotp(
-    @Req() request: AuthenticatedRequest,
-    @Body() data: DisableTotpDto,
-  ) {
-    return this.expected(() =>
-      this.authService.disableTotp(
-        request.user!.sub,
-        data.currentPassword,
-        data.code,
-      ),
+  disableTotp(@CurrentUserId() userId: number, @Body() data: DisableTotpDto) {
+    return this.authService.disableTotp(
+      userId,
+      data.currentPassword,
+      data.code,
     );
   }
 
@@ -329,14 +212,12 @@ export class AuthController {
   @Post('2fa/totp/regenerate-recovery')
   @UseGuards(JwtAuthGuard)
   regenerateRecoveryCodes(
-    @Req() request: AuthenticatedRequest,
+    @CurrentUserId() userId: number,
     @Body() data: RegenerateRecoveryCodesDto,
   ) {
-    return this.expected(() =>
-      this.authService.regenerateRecoveryCodes(
-        request.user!.sub,
-        data.currentPassword,
-      ),
+    return this.authService.regenerateRecoveryCodes(
+      userId,
+      data.currentPassword,
     );
   }
 
@@ -346,35 +227,23 @@ export class AuthController {
     @Body() data: VerifyTotpLoginDto,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const result = await this.expected(
-      () => this.authService.verifyTotpLogin(data.challengeToken, data.code),
-      'TOTP_VERIFICATION_FAILED',
+    return this.startSession(
+      response,
+      await this.authService.verifyTotpLogin(data.challengeToken, data.code),
     );
-
-    if (isExpectedFailure(result)) {
-      return result;
-    }
-
-    this.setAccessCookie(response, result.accessToken);
-
-    return {
-      user: result.user,
-    };
   }
 
   @HttpCode(HttpStatus.OK)
   @Post('email/change/start')
   @UseGuards(JwtAuthGuard)
   startEmailChange(
-    @Req() request: AuthenticatedRequest,
+    @CurrentUserId() userId: number,
     @Body() data: StartEmailChangeDto,
   ) {
-    return this.expected(() =>
-      this.authService.startEmailChange(
-        request.user!.sub,
-        data.email,
-        data.currentPassword,
-      ),
+    return this.authService.startEmailChange(
+      userId,
+      data.email,
+      data.currentPassword,
     );
   }
 
@@ -382,29 +251,27 @@ export class AuthController {
   @Post('email/change/verify')
   @UseGuards(JwtAuthGuard)
   verifyEmailChange(
-    @Req() request: AuthenticatedRequest,
+    @CurrentUserId() userId: number,
     @Body() data: VerifyEmailChangeDto,
   ) {
-    return this.expected(() =>
-      this.authService.verifyEmailChange(request.user!.sub, data.code),
-    );
+    return this.authService.verifyEmailChange(userId, data.code);
   }
 
   @HttpCode(HttpStatus.OK)
   @Post('password/reset/request')
   requestPasswordReset(@Body() data: RequestPasswordResetDto) {
-    return this.expected(() => this.authService.requestPasswordReset(data));
+    return this.authService.requestPasswordReset(data);
   }
 
   @HttpCode(HttpStatus.OK)
   @Post('password/reset/verify')
   verifyPasswordReset(@Body() data: VerifyPasswordResetDto) {
-    return this.expected(() => this.authService.verifyPasswordReset(data));
+    return this.authService.verifyPasswordReset(data);
   }
 
   @HttpCode(HttpStatus.OK)
   @Post('password/reset')
   resetPassword(@Body() data: ResetPasswordDto) {
-    return this.expected(() => this.authService.resetPassword(data));
+    return this.authService.resetPassword(data);
   }
 }
