@@ -5,6 +5,8 @@ import RatingSummary from './RatingSummary';
 import ReviewTabs from './ReviewTabs';
 import ReviewCard from './ReviewCard';
 import LeaveReviewButton from './LeaveReviewButton';
+import { Alert } from '@/components/ui/alert';
+import { Card } from '@/components/ui/card';
 
 interface ReviewsSectionProps
 {
@@ -24,7 +26,7 @@ export default function ReviewsSection({ profileUserId, profileName, lang, curre
     <div className="flex min-w-0 flex-col gap-5">
       {result && <RatingSummary average={result.summary.average} count={result.summary.count} lang={lang} />}
 
-      <section className="min-w-0 rounded-[28px] bg-irent-surface shadow-sm shadow-irent-primary/10">
+      <Card className="min-w-0 gap-0 rounded-[28px] border-0 p-0 shadow-irent-primary/10">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-irent-border px-5 py-6 sm:px-10 sm:py-8">
           <div className="flex items-center gap-4">
             <h2 className="text-[28px] font-extrabold text-irent-text sm:text-[34px]">{t.title}</h2>
@@ -40,13 +42,13 @@ export default function ReviewsSection({ profileUserId, profileName, lang, curre
         <div className="flex flex-col gap-4 px-4 py-5 sm:gap-6 sm:px-10 sm:py-7">
           {result && <ReviewTabs tab={tab} counts={result.counts} lang={lang} onChange={setTab} />}
 
-          {error && <p role="alert" className="text-red-600">{t.loadError}</p>}
+          {error && <Alert variant="danger">{t.loadError}</Alert>}
           {!result && !error && <p className="text-irent-muted">{t.loading}</p>}
           {result && result.reviews.length === 0 && <p className="py-6 text-center text-irent-muted">{t.empty}</p>}
 
           {result?.reviews.map((review) => <ReviewCard key={review.id} review={review} lang={lang} />)}
         </div>
-      </section>
+      </Card>
     </div>
   );
 }

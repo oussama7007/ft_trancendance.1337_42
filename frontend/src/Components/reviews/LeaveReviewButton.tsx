@@ -3,6 +3,7 @@ import ReviewModal from './ReviewModal';
 import { translations } from '../../translations';
 import type { Language } from '../../types';
 import type { ReviewRole } from '../../services/reviewService';
+import { Button } from '@/components/ui/button';
 
 interface LeaveReviewButtonProps
 {
@@ -19,13 +20,12 @@ export default function LeaveReviewButton({ profileName, role, lang, onSubmit }:
 
   return (
     <>
-      <button
-        type="button"
+      <Button
         onClick={() => setOpen(true)}
-        className="w-full rounded-[18px] bg-irent-accent px-7 py-4 text-[17px] font-bold text-irent-surface shadow-lg shadow-irent-accent/35 transition hover:brightness-95 sm:w-auto"
+        className="h-14 w-full rounded-[18px] px-7 text-[17px] font-bold shadow-lg shadow-irent-accent/35 sm:w-auto"
       >
         {translations[lang].reviews.leaveReview}
-      </button>
+      </Button>
       {open && (<ReviewModal profileName={profileName} role={role} lang={lang} onSubmit={onSubmit} onClose={() => setOpen(false)} />)}
     </>
   );

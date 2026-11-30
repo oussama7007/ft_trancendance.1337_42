@@ -2,6 +2,7 @@ import { Check, Handshake as HandshakeIcon } from 'lucide-react';
 import { useHandshake } from '../../hooks/useHandshake';
 import type { Handshake } from '../../services/handshakeService';
 import type { HandshakeTranslations } from '../../translations';
+import { Button } from '@/components/ui/button';
 
 interface HandshakeButtonProps
 {
@@ -30,12 +31,12 @@ function getButtonText(handshake: Handshake | null, loading: boolean, t: Handsha
 function getButtonLook(handshake: Handshake | null, disabled: boolean): string
 {
   if (handshake?.status === 'confirmed')
-    return 'cursor-default bg-irent-success-soft text-irent-success';
+    return 'bg-irent-success-soft text-irent-success';
   if (disabled)
-    return 'cursor-not-allowed bg-irent-background text-irent-muted';
+    return 'bg-irent-background text-irent-muted';
   if (handshake?.status === 'pending')
-    return 'bg-irent-primary text-white shadow-sm hover:bg-irent-primary-dark';
-  return 'bg-irent-accent text-white shadow-sm hover:bg-irent-accent-dark';
+    return 'bg-irent-primary shadow-sm hover:bg-irent-primary-dark';
+  return 'shadow-sm';
 }
 
 // the handshake button
@@ -48,15 +49,14 @@ export default function HandshakeButton({ listingId, clientId, t }: HandshakeBut
 
   return (
     <div className="flex flex-col items-end gap-1">
-      <button
-        type="button"
+      <Button
         onClick={approve}
         disabled={disabled}
-        className={`flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold whitespace-nowrap transition ${look}`}
+        className={`font-bold whitespace-nowrap disabled:opacity-100 ${look}`}
       >
         {confirmed ? <Check size={18} aria-hidden="true" /> : <HandshakeIcon size={18} aria-hidden="true" />}
         {getButtonText(handshake, loading, t)}
-      </button>
+      </Button>
       {error && (
         <p role="alert" className="text-xs text-irent-danger">
           {t.error}

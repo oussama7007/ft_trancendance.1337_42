@@ -2,6 +2,9 @@ import StarRating from './StarRating';
 import { translations } from '../../translations';
 import type { Language } from '../../types';
 import type { Review } from '../../services/reviewService';
+import { Avatar } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
+import { Card } from '@/components/ui/card';
 
 const locales = { ar: 'ar-MA', fr: 'fr-FR', en: 'en-US' };
 
@@ -17,18 +20,20 @@ export default function ReviewCard({ review, lang }: { review: Review; lang: Lan
   const t = translations[lang].reviews;
 
   return (
-    <article className="flex gap-3 rounded-[24px] border border-irent-border bg-irent-surface p-4 shadow-sm shadow-irent-primary/5 sm:gap-5 sm:p-7">
-      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-irent-border text-lg font-bold text-irent-text sm:h-15 sm:w-15 sm:text-xl">
-        {review.reviewer.name.charAt(0).toUpperCase()}
-      </div>
+    <Card className="flex-row gap-3 rounded-[24px] p-4 shadow-irent-primary/5 sm:gap-5 sm:p-7">
+      <Avatar
+        alt={review.reviewer.name}
+        fallback={review.reviewer.name.charAt(0).toUpperCase()}
+        className="h-11 w-11 bg-irent-border text-lg text-irent-text sm:h-15 sm:w-15 sm:text-xl"
+      />
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="text-lg font-bold text-irent-text sm:text-xl"><bdi>{review.reviewer.name}</bdi></span>
-            <span className="rounded-full bg-irent-accent-soft px-3 py-0.5 text-[13px] font-bold text-irent-accent-dark">
+            <Badge className="rounded-full py-0.5 text-[13px] font-bold text-irent-accent-dark">
               {review.role === 'owner' ? t.owner : t.roommate}
-            </span>
+            </Badge>
           </div>
           <span className="shrink-0 text-sm text-irent-muted sm:text-[16px]">{formatDate(review.createdAt, lang)}</span>
         </div>
@@ -42,6 +47,6 @@ export default function ReviewCard({ review, lang }: { review: Review; lang: Lan
 
         <p dir="auto" className="mt-4 break-words text-[15px] leading-relaxed text-irent-text sm:text-[17px]">{review.comment}</p>
       </div>
-    </article>
+    </Card>
   );
 }

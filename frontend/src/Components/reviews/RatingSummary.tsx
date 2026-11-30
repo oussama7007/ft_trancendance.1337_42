@@ -1,6 +1,7 @@
 import StarRating from './StarRating';
 import { translations } from '../../translations';
 import type { Language } from '../../types';
+import { Card } from '@/components/ui/card';
 
 interface RatingSummaryProps
 {
@@ -15,9 +16,9 @@ export default function RatingSummary({ average, count, lang }: RatingSummaryPro
   const t = translations[lang].reviews;
 
   return (
-    <div className="rounded-[28px] bg-irent-surface p-6 shadow-sm shadow-irent-primary/10 sm:p-9">
+    <Card className="rounded-[28px] border-0 p-6 shadow-irent-primary/10 sm:p-9">
       <h3 className="text-lg font-bold text-irent-text sm:text-xl">{t.overallRating}</h3>
-      <div className="mt-4 flex items-center gap-4">
+      <div className="flex items-center gap-4">
         <span className="text-5xl font-extrabold tracking-tight text-irent-text sm:text-6xl">{average.toFixed(1)}</span>
         <div>
           <StarRating value={average} size={20} />
@@ -26,6 +27,6 @@ export default function RatingSummary({ average, count, lang }: RatingSummaryPro
           </p>
         </div>
       </div>
-    </div>
+    </Card>
   );
 }

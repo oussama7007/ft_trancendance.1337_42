@@ -1,6 +1,7 @@
 import { translations } from '../../translations';
 import type { Language } from '../../types';
 import type { ReviewTab, ReviewsResult } from '../../services/reviewService';
+import { Button } from '@/components/ui/button';
 
 interface ReviewTabsProps
 {
@@ -25,17 +26,18 @@ export default function ReviewTabs({ tab, counts, lang, onChange }: ReviewTabsPr
         const active = id === tab;
 
         return (
-          <button
+          <Button
             key={id}
-            type="button"
+            variant={active ? 'default' : 'ghost'}
+            size="lg"
             onClick={() => onChange(id)}
-            className={`flex items-center gap-2 rounded-full px-4 py-2.5 text-[15px] font-bold transition sm:gap-3 sm:px-6 sm:py-3 sm:text-[17px] ${active ? 'bg-irent-accent text-irent-surface' : 'bg-irent-background text-irent-text hover:bg-irent-border'}`}
+            className={`rounded-full px-4 text-[15px] font-bold sm:h-12 sm:gap-3 sm:px-6 sm:text-[17px] ${active ? '' : 'bg-irent-background text-irent-text hover:bg-irent-border'}`}
           >
             {labels[id]}
             <span className={`rounded-full px-2 text-xs font-bold leading-5 ${active ? 'bg-irent-surface/25' : 'bg-irent-border'}`}>
               {counts[id]}
             </span>
-          </button>
+          </Button>
         );
       })}
     </div>
