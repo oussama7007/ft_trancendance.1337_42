@@ -68,6 +68,14 @@ function chatError(status: HttpStatus, code: string, message: string): HttpExcep
   return new HttpException({ statusCode: status, code, message }, status);
 }
 
+// Files a user keeps: attachments in their conversations, sent or received, that they did not remove.
+// $1 is the user id; the query aliases are m (messages) and c (conversations).
+const KEPT_FILES_FROM = `FROM messages m
+         JOIN conversations c ON c.id = m.conversation_id`;
+const KEPT_FILES_WHERE = `WHERE (c.participant_one_id = $1 OR c.participant_two_id = $1)
+          AND m.attachment_size IS NOT NULL AND m.deleted_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM hidden_messages h WHERE h.message_id = m.id AND h.user_id = $1)`;
+
 export function safeAvatarUrl(url: string | null | undefined): string | null {
   if (!url) return null;
   return /^https?:\/\//i.test(url) || url.startsWith('/') ? url : null;
@@ -104,6 +112,8 @@ export class ChatService implements OnModuleInit {
 
   async onModuleInit() {
     await mkdir(this.uploadsFolder, { recursive: true });
+    // Files both people removed before this cleanup existed are still on disk: free them now.
+    await this.releaseUnusedAttachments().catch(() => undefined);
   }
 
   async findOrCreateConversation(userA: number, userB: number): Promise<Conversation> {
@@ -478,7 +488,38 @@ export class ChatService implements OnModuleInit {
       `INSERT INTO hidden_messages (message_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
       [messageId, userId],
     );
+    // "Delete for me" keeps the file for the other person; it only leaves the server once both removed it.
+    await this.releaseUnusedAttachments(message.id);
     return { conversationId: message.conversationId, messageId: message.id };
+  }
+
+  // Deletes the files of messages that both participants removed from their storage ("delete for me").
+  // With a messageId only that message is checked, otherwise every message is.
+  private async releaseUnusedAttachments(messageId?: number) {
+    const result: unknown = await this.messageRepository.query(
+      `WITH unused AS (
+         SELECT m.id, m.attachment_path
+           FROM messages m
+           JOIN conversations c ON c.id = m.conversation_id
+          WHERE m.attachment_path IS NOT NULL
+            AND ($1::int IS NULL OR m.id = $1)
+            AND EXISTS (SELECT 1 FROM hidden_messages h WHERE h.message_id = m.id AND h.user_id = c.participant_one_id)
+            AND EXISTS (SELECT 1 FROM hidden_messages h WHERE h.message_id = m.id AND h.user_id = c.participant_two_id)
+          FOR UPDATE OF m
+       )
+       UPDATE messages
+          SET attachment_path = NULL, attachment_name = NULL, attachment_mime = NULL,
+              attachment_size = NULL, audio_duration = NULL
+         FROM unused
+        WHERE messages.id = unused.id
+       RETURNING unused.attachment_path AS path`,
+      [messageId ?? null],
+    );
+    // The Postgres driver returns [rows, affectedCount] for UPDATE queries.
+    const rows = (Array.isArray(result) && Array.isArray(result[0]) ? result[0] : result) as Array<{ path: string | null }>;
+    for (const row of rows) {
+      if (row.path) await unlink(join(this.uploadsFolder, basename(row.path))).catch(() => undefined);
+    }
   }
 
   async getBlockState(userId: number, peerId: number) {
@@ -633,27 +674,27 @@ export class ChatService implements OnModuleInit {
   }
 
   // How much of their quota a user has used, per type, and their largest files (to free space).
+  // A user's storage is every file in their conversations (sent or received) they have not removed.
   async getStorage(userId: number) {
     this.validateId(userId, 'userId');
 
     const byKind: Array<{ type: string; count: number; size: string }> = await this.messageRepository.query(
-      `SELECT type, COUNT(*)::int AS count, COALESCE(SUM(attachment_size), 0) AS size
-         FROM messages
-        WHERE sender_id = $1 AND attachment_size IS NOT NULL AND deleted_at IS NULL
-        GROUP BY type`,
+      `SELECT m.type, COUNT(*)::int AS count, COALESCE(SUM(m.attachment_size), 0) AS size
+         ${KEPT_FILES_FROM}
+         ${KEPT_FILES_WHERE}
+        GROUP BY m.type`,
       [userId],
     );
 
     const files: Array<{
-      id: number; conversation_id: number; type: string; attachment_name: string | null;
+      id: number; conversation_id: number; sender_id: number; type: string; attachment_name: string | null;
       attachment_size: number; created_at: Date; first_name: string | null; last_name: string | null;
     }> = await this.messageRepository.query(
-      `SELECT m.id, m.conversation_id, m.type, m.attachment_name, m.attachment_size, m.created_at,
+      `SELECT m.id, m.conversation_id, m.sender_id, m.type, m.attachment_name, m.attachment_size, m.created_at,
               u."firstName" AS first_name, u."lastName" AS last_name
-         FROM messages m
-         JOIN conversations c ON c.id = m.conversation_id
+         ${KEPT_FILES_FROM}
          JOIN "user" u ON u.id = CASE WHEN c.participant_one_id = $1 THEN c.participant_two_id ELSE c.participant_one_id END
-        WHERE m.sender_id = $1 AND m.attachment_size IS NOT NULL AND m.deleted_at IS NULL
+         ${KEPT_FILES_WHERE}
         ORDER BY m.attachment_size DESC, m.id DESC
         LIMIT $2`,
       [userId, STORAGE_FILES_LIST_SIZE],
@@ -672,6 +713,7 @@ export class ChatService implements OnModuleInit {
         messageId: Number(row.id),
         conversationId: Number(row.conversation_id),
         type: row.type,
+        isMine: Number(row.sender_id) === userId,
         name: row.attachment_name ?? 'file',
         size: Number(row.attachment_size),
         createdAt: row.created_at,
@@ -681,20 +723,22 @@ export class ChatService implements OnModuleInit {
   }
 
   private async assertStorageQuota(senderId: number, newSize: number) {
-    const [row]: Array<{ mine: string | null; total: string | null }> =
-      await this.messageRepository.query(
-        `SELECT COALESCE(SUM(attachment_size) FILTER (WHERE sender_id = $1), 0) AS mine,
-                COALESCE(SUM(attachment_size), 0) AS total
-           FROM messages
-          WHERE attachment_size IS NOT NULL AND deleted_at IS NULL`,
-        [senderId],
-      );
-
-    if (Number(row?.mine ?? 0) + newSize > USER_STORAGE_QUOTA) {
-      throw chatError(HttpStatus.PAYLOAD_TOO_LARGE, 'QUOTA', 'You have used all your storage space');
+    const [mine]: Array<{ size: string | null }> = await this.messageRepository.query(
+      `SELECT COALESCE(SUM(m.attachment_size), 0) AS size
+         ${KEPT_FILES_FROM}
+         ${KEPT_FILES_WHERE}`,
+      [senderId],
+    );
+    if (Number(mine?.size ?? 0) + newSize > USER_STORAGE_QUOTA) {
+      throw chatError(HttpStatus.PAYLOAD_TOO_LARGE, 'QUOTA', 'You do not have enough storage space');
     }
-    if (Number(row?.total ?? 0) + newSize > GLOBAL_STORAGE_QUOTA) {
-      throw chatError(HttpStatus.INSUFFICIENT_STORAGE, 'QUOTA', 'The server storage is full');
+
+    // Files released by both people have attachment_size NULL, so only files still on disk count.
+    const [total]: Array<{ size: string | null }> = await this.messageRepository.query(
+      `SELECT COALESCE(SUM(attachment_size), 0) AS size FROM messages WHERE attachment_size IS NOT NULL AND deleted_at IS NULL`,
+    );
+    if (Number(total?.size ?? 0) + newSize > GLOBAL_STORAGE_QUOTA) {
+      throw chatError(HttpStatus.INSUFFICIENT_STORAGE, 'SERVER_STORAGE_FULL', 'The server storage is full');
     }
   }
 
