@@ -64,6 +64,7 @@ export class HandshakeService {
   {
     const ownerId = await this.getListingOwnerId(listingId);
     this.assertParticipant(userId, ownerId, clientId);
+    await this.assertAccepted(listingId, clientId);
 
     await this.handshakeRepository
       .createQueryBuilder()
@@ -100,6 +101,18 @@ export class HandshakeService {
     if (userId !== ownerId && userId !== clientId) {
       throw new ForbiddenException('You are not part of this handshake');
     }
+  }
+
+  // the owner must have accepted the client interest first
+  private async assertAccepted(listingId: number, clientId: number): Promise<void>
+  {
+    const accepted = await this.interestRequestRepository.existsBy({
+      listingId,
+      tenantId: clientId,
+      status: InterestRequestStatus.ACCEPTED,
+    });
+    if (!accepted)
+      throw new ForbiddenException('The owner has not accepted this client yet');
   }
 
   // gets the owner of the listing
