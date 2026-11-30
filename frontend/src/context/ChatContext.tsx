@@ -144,7 +144,7 @@ export function ChatProvider({ currentUserId, lang, children }: ChatProviderProp
   const showBrowserNotification = useCallback((title: string, body: string, link: string, tag: string) => {
     if (!desktopEnabledRef.current || getPermission() !== "granted" || document.visibilityState === "visible") return;
     try {
-      const notification = new Notification(title, { body, tag, icon: "/favicon.ico" });
+      const notification = new Notification(title, { body, tag, icon: "/favicon.png" });
       notification.onclick = () => {
         window.focus();
         navigate(link);
