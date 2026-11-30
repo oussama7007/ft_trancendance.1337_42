@@ -1,8 +1,7 @@
 import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
 
 @Entity()
-export class RegistrationSession
-{
+export class RegistrationSession {
   @PrimaryGeneratedColumn()
   id: number;
 
@@ -20,8 +19,6 @@ export class RegistrationSession
 
   @Column()
   gender: string;
-
-
 
   @Column({ nullable: true })
   email: string;

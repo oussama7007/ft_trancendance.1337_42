@@ -7,17 +7,9 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { User } from '../auth/user.entity.js';
 import { AuthModule } from '../auth/auth.module.js';
 
-
-
 @Module({
-      imports: [
-        TypeOrmModule.forFeature([User]),
-        AuthModule,
-    ],
+  imports: [TypeOrmModule.forFeature([User]), AuthModule],
   controllers: [ProfileController],
-  providers: [ProfileService]
+  providers: [ProfileService],
 })
-
-
-
 export class ProfileModule {}

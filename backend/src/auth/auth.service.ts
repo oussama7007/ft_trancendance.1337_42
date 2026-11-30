@@ -1,14 +1,12 @@
-
-
 import {
-    BadRequestException,
-    ConflictException,
-    Injectable,
-    NotFoundException,
-    HttpException,
-    UnauthorizedException,
-    HttpStatus,
-    ServiceUnavailableException,
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  HttpException,
+  UnauthorizedException,
+  HttpStatus,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 
 import { EmailChangeChallenge } from './email-change-challenge.entity.js';
@@ -37,16 +35,14 @@ import { VerifyRegistrationDto } from './dto/verify-registration.dto.js';
 import { FinishRegistrationDto } from './dto/finish-registration.dto.js';
 
 import {
-    createHash,
-    randomBytes,
-    randomInt,
-    randomUUID,
-    timingSafeEqual,
+  createHash,
+  randomBytes,
+  randomInt,
+  randomUUID,
+  timingSafeEqual,
 } from 'node:crypto';
 
-
 import { OAuth2Client } from 'google-auth-library';
-
 
 import { MailService } from '../mail/mail.service.js';
 
@@ -63,12 +59,10 @@ export class AuthService {
     private readonly registrationSessionRepository: Repository<RegistrationSession>,
 
     @InjectRepository(EmailChangeChallenge)
-    private readonly emailChangeChallengeRepository:
-        Repository<EmailChangeChallenge>,
+    private readonly emailChangeChallengeRepository: Repository<EmailChangeChallenge>,
 
     @InjectRepository(PasswordResetToken)
-    private readonly passwordResetTokenRepository:
-        Repository<PasswordResetToken>,
+    private readonly passwordResetTokenRepository: Repository<PasswordResetToken>,
 
     @InjectRepository(TotpEnrollment)
     private readonly totpEnrollmentRepository: Repository<TotpEnrollment>,
@@ -88,100 +82,94 @@ export class AuthService {
 
     private readonly totpService: TotpService,
   ) {}
-  private async verifyGoogleCredential(
-    credential?: string,
-  ) {
+  private async verifyGoogleCredential(credential?: string) {
     const clientId = process.env.GOOGLE_CLIENT_ID;
 
     if (!clientId) {
-        throw new ServiceUnavailableException(
-            'Google authentication is not configured',
-        );
+      throw new ServiceUnavailableException(
+        'Google authentication is not configured',
+      );
     }
 
     try {
-        const client = new OAuth2Client(clientId);
-        let payload;
+      const client = new OAuth2Client(clientId);
+      let payload;
 
-        if (credential) {
-            const ticket = await client.verifyIdToken({
-                idToken: credential,
-                audience: clientId,
-            });
-            payload = ticket.getPayload();
-        } else {
-            throw new BadRequestException('Google credential is missing');
-        }
+      if (credential) {
+        const ticket = await client.verifyIdToken({
+          idToken: credential,
+          audience: clientId,
+        });
+        payload = ticket.getPayload();
+      } else {
+        throw new BadRequestException('Google credential is missing');
+      }
 
-        if (
-            !payload ||
-            !payload.sub ||
-            !payload.email ||
-            payload.email_verified !== true
-        ) {
-            throw new UnauthorizedException(
-                'Google account could not be verified',
-            );
-        }
+      if (
+        !payload ||
+        !payload.sub ||
+        !payload.email ||
+        payload.email_verified !== true
+      ) {
+        throw new UnauthorizedException('Google account could not be verified');
+      }
 
-        return {
-            googleId: payload.sub,
-            googleEmail: payload.email,
-        };
+      return {
+        googleId: payload.sub,
+        googleEmail: payload.email,
+      };
     } catch (error) {
-        if (error instanceof HttpException) {
-            throw error;
-        }
-        console.error('Google verification error:', error);
-        throw new UnauthorizedException(
-            'Invalid Google credential',
-        );
+      if (error instanceof HttpException) {
+        throw error;
+      }
+      console.error('Google verification error:', error);
+      throw new UnauthorizedException('Invalid Google credential');
     }
   }
 
   async linkGoogleAccount(
-      userId: number,
-      credential?: string,
-      currentPassword?: string,
-      code?: string,
+    userId: number,
+    credential?: string,
+    currentPassword?: string,
+    code?: string,
   ) {
     const user = await this.userRepository.findOne({
-        where: { id: userId },
+      where: { id: userId },
     });
 
     if (!user) {
-        throw new NotFoundException('User not found');
+      throw new NotFoundException('User not found');
     }
 
     if (user.passwordHash) {
-        const passwordMatches = await bcrypt.compare(
-            currentPassword ?? '',
-            user.passwordHash,
-        );
+      const passwordMatches = await bcrypt.compare(
+        currentPassword ?? '',
+        user.passwordHash,
+      );
 
-        if (!passwordMatches) {
-            throw new UnauthorizedException('Current password is incorrect');
-        }
+      if (!passwordMatches) {
+        throw new UnauthorizedException('Current password is incorrect');
+      }
     }
 
     if (user.totpEnabled) {
-        const validTotp = await this.verifyTotpCodeForReauth(user, code);
+      const validTotp = await this.verifyTotpCodeForReauth(user, code);
 
-        if (!validTotp) {
-            throw new UnauthorizedException('Invalid verification code');
-        }
+      if (!validTotp) {
+        throw new UnauthorizedException('Invalid verification code');
+      }
     }
 
     const identity = await this.verifyGoogleCredential(credential);
 
     const existingUser = await this.userRepository.findOne({
-        where: { googleId: identity.googleId },
+      where: { googleId: identity.googleId },
     });
 
     if (existingUser && existingUser.id !== userId) {
-        throw new ConflictException(
-            'This Google account is already connected to another user',
-        );
+      throw new ConflictException(
+        'This Google account is already connected to another user',
+      );
     }
 
     user.googleId = identity.googleId;
@@ -190,38 +178,48 @@ export class AuthService {
     await this.userRepository.save(user);
 
     return {
-        message: 'Google account connected successfully',
+      message: 'Google account connected successfully',
     };
   }
 
-  private async verifyTotpCodeForReauth(user: { totpEnabled: boolean; totpSecretEncrypted: string | null; id: number }, code?: string): Promise<boolean> {
+  private async verifyTotpCodeForReauth(
+    user: {
+      totpEnabled: boolean;
+      totpSecretEncrypted: string | null;
+      id: number;
+    },
+    code?: string,
+  ): Promise<boolean> {
     if (!user.totpEnabled || !user.totpSecretEncrypted || !code) {
-        return false;
+      return false;
     }
 
     const secret = this.totpService.decryptSecret(user.totpSecretEncrypted);
 
     if (this.totpService.verifyToken(secret, code)) {
-        return true;
+      return true;
     }
 
     return this.consumeRecoveryCode(user.id, code);
   }
 
-  private async consumeRecoveryCode(userId: number, code: string): Promise<boolean> {
+  private async consumeRecoveryCode(
+    userId: number,
+    code: string,
+  ): Promise<boolean> {
     const normalized = code.trim().replace(/\s+/g, '').toUpperCase();
 
     if (!/^[0-9A-F]{32}$/.test(normalized)) {
-        return false;
+      return false;
     }
 
     const result = await this.totpRecoveryCodeRepository.update(
-        {
-            userId,
-            codeHash: this.totpService.hashToken(normalized),
-            used: false,
-        },
-        { used: true, usedAt: new Date() },
+      {
+        userId,
+        codeHash: this.totpService.hashToken(normalized),
+        used: false,
+      },
+      { used: true, usedAt: new Date() },
     );
 
     return (result.affected ?? 0) > 0;
@@ -229,158 +227,142 @@ export class AuthService {
 
   private toAuthUser(user: User) {
     return {
-        id: user.id,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        dateOfBirth: user.dateOfBirth,
-        gender: user.gender,
-        email: user.email,
-        avatarUrl: user.avatarUrl,
+      id: user.id,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      dateOfBirth: user.dateOfBirth,
+      gender: user.gender,
+      email: user.email,
+      avatarUrl: user.avatarUrl,
     };
   }
 
   private async issueAuthenticatedSession(user: User) {
     const accessToken = await this.jwtService.signAsync({
-        sub: user.id,
-        sessionVersion: user.sessionVersion || 0,
+      sub: user.id,
+      sessionVersion: user.sessionVersion || 0,
     });
 
     return {
-        requiresTwoFactor: false,
-        accessToken,
-        user: this.toAuthUser(user),
+      requiresTwoFactor: false,
+      accessToken,
+      user: this.toAuthUser(user),
     };
   }
 
   private async completeLogin(user: User) {
     if (user.totpEnabled) {
-        return this.createTotpLoginChallenge(user.id);
+      return this.createTotpLoginChallenge(user.id);
     }
 
     return this.issueAuthenticatedSession(user);
   }
 
-  async changePassword(
-    userId: number,
-    data: ChangePasswordDto,
-  ) {
+  async changePassword(userId: number, data: ChangePasswordDto) {
     const user = await this.userRepository.findOne({
-        where: { id: userId },
+      where: { id: userId },
     });
 
     if (!user) {
-        throw new NotFoundException('User not found');
+      throw new NotFoundException('User not found');
     }
 
     const passwordMatches = await bcrypt.compare(
-        data.currentPassword,
-        user.passwordHash,
+      data.currentPassword,
+      user.passwordHash,
     );
 
     if (!passwordMatches) {
-        throw new UnauthorizedException(
-            'Current password is incorrect',
-        );
+      throw new UnauthorizedException('Current password is incorrect');
     }
 
     if (data.currentPassword === data.newPassword) {
-        throw new BadRequestException(
-            'New password must be different',
-        );
+      throw new BadRequestException('New password must be different');
     }
 
-    user.passwordHash = await bcrypt.hash(
-        data.newPassword,
-        12,
-    );
+    user.passwordHash = await bcrypt.hash(data.newPassword, 12);
     user.sessionVersion = (user.sessionVersion || 0) + 1;
 
     const savedUser = await this.userRepository.save(user);
     const { accessToken } = await this.issueAuthenticatedSession(savedUser);
 
     return {
-        message: 'Password updated successfully',
-        accessToken,
+      message: 'Password updated successfully',
+      accessToken,
     };
   }
 
-  private hashEmailChangeCode(
-    userId: number,
-    code: string,
-  ): string {
-    return createHash('sha256')
-        .update(`${userId}:${code}`)
-        .digest('hex');
+  private hashEmailChangeCode(userId: number, code: string): string {
+    return createHash('sha256').update(`${userId}:${code}`).digest('hex');
   }
 
   async startEmailChange(
-      userId: number,
-      newEmail: string,
-      currentPassword: string,
+    userId: number,
+    newEmail: string,
+    currentPassword: string,
   ) {
     const user = await this.userRepository.findOne({
-        where: { id: userId },
+      where: { id: userId },
     });
 
     if (!user) {
-        throw new NotFoundException('User not found');
+      throw new NotFoundException('User not found');
     }
 
     const passwordMatches = await bcrypt.compare(
-        currentPassword,
-        user.passwordHash,
+      currentPassword,
+      user.passwordHash,
     );
 
     if (!passwordMatches) {
-        throw new UnauthorizedException('Current password is incorrect');
+      throw new UnauthorizedException('Current password is incorrect');
     }
 
     const normalizedCurrentEmail = user.email.trim().toLowerCase();
     const normalizedPendingEmail = newEmail.trim().toLowerCase();
 
     if (normalizedPendingEmail === normalizedCurrentEmail) {
-        throw new BadRequestException(
-            'This is already your current email',
-        );
+      throw new BadRequestException('This is already your current email');
     }
 
     const existingUser = await this.userRepository.findOne({
-        where: { email: normalizedPendingEmail },
+      where: { email: normalizedPendingEmail },
     });
 
     if (existingUser) {
-        throw new ConflictException(
-            'This email is already used by another account',
-        );
+      throw new ConflictException(
+        'This email is already used by another account',
+      );
     }
 
     const now = Date.now();
     let challenge = await this.emailChangeChallengeRepository.findOne({
-        where: { userId },
+      where: { userId },
     });
 
     if (
-        challenge &&
-        challenge.expiresAt.getTime() > now &&
-        now - (challenge.expiresAt.getTime() - 5 * 60 * 1000) < VERIFICATION_RESEND_COOLDOWN_MS
+      challenge &&
+      challenge.expiresAt.getTime() > now &&
+      now - (challenge.expiresAt.getTime() - 5 * 60 * 1000) <
+        VERIFICATION_RESEND_COOLDOWN_MS
     ) {
-        throw new HttpException(
-            'Please wait before requesting another code',
-            HttpStatus.TOO_MANY_REQUESTS,
-        );
+      throw new HttpException(
+        'Please wait before requesting another code',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
     }
 
     const code = randomInt(10000000, 100000000).toString();
     const expiresAt = new Date(now + 5 * 60 * 1000);
 
     if (!challenge) {
-        challenge = this.emailChangeChallengeRepository.create({
-            userId,
-            pendingEmail: normalizedPendingEmail,
-            codeHash: '',
-            expiresAt,
-            attempts: 0,
-        });
+      challenge = this.emailChangeChallengeRepository.create({
+        userId,
+        pendingEmail: normalizedPendingEmail,
+        codeHash: '',
+        expiresAt,
+        attempts: 0,
+      });
     }
 
     challenge.pendingEmail = normalizedPendingEmail;
@@ -391,83 +373,75 @@ export class AuthService {
     await this.emailChangeChallengeRepository.save(challenge);
 
     try {
-        await this.mailService.sendEmailChangeCode(
-            normalizedPendingEmail,
-            code,
-        );
+      await this.mailService.sendEmailChangeCode(normalizedPendingEmail, code);
     } catch {
-        await this.emailChangeChallengeRepository.delete({ userId });
-        throw new ServiceUnavailableException(
-            'Could not send verification email',
-        );
+      await this.emailChangeChallengeRepository.delete({ userId });
+      throw new ServiceUnavailableException(
+        'Could not send verification email',
+      );
     }
 
     return {
-        message: 'Verification code sent',
-        expiresInSeconds: 300,
+      message: 'Verification code sent',
+      expiresInSeconds: 300,
     };
   }
 
-  async verifyEmailChange(
-      userId: number,
-      code: string,
-  ) {
+  async verifyEmailChange(userId: number, code: string) {
     const challenge = await this.emailChangeChallengeRepository.findOne({
-        where: { userId },
+      where: { userId },
     });
 
     if (!challenge) {
-        throw new BadRequestException(
-            'No email change request was found',
-        );
+      throw new BadRequestException('No email change request was found');
     }
 
     if (challenge.expiresAt.getTime() < Date.now()) {
-        await this.emailChangeChallengeRepository.delete(challenge.id);
-        throw new BadRequestException('Verification code has expired');
+      await this.emailChangeChallengeRepository.delete(challenge.id);
+      throw new BadRequestException('Verification code has expired');
     }
 
     if (challenge.attempts >= 5) {
-        await this.emailChangeChallengeRepository.delete(challenge.id);
-        throw new BadRequestException(
-            'Too many incorrect attempts. Request a new code.',
-        );
+      await this.emailChangeChallengeRepository.delete(challenge.id);
+      throw new BadRequestException(
+        'Too many incorrect attempts. Request a new code.',
+      );
     }
 
     const providedHash = this.hashEmailChangeCode(userId, code);
     const storedBuffer = Buffer.from(challenge.codeHash, 'hex');
     const providedBuffer = Buffer.from(providedHash, 'hex');
     const isValid =
-        storedBuffer.length === providedBuffer.length &&
-        timingSafeEqual(storedBuffer, providedBuffer);
+      storedBuffer.length === providedBuffer.length &&
+      timingSafeEqual(storedBuffer, providedBuffer);
 
     if (!isValid) {
-        challenge.attempts += 1;
+      challenge.attempts += 1;
 
-        if (challenge.attempts >= 5) {
-            await this.emailChangeChallengeRepository.delete(challenge.id);
-        } else {
-            await this.emailChangeChallengeRepository.save(challenge);
-        }
+      if (challenge.attempts >= 5) {
+        await this.emailChangeChallengeRepository.delete(challenge.id);
+      } else {
+        await this.emailChangeChallengeRepository.save(challenge);
+      }
 
-        throw new BadRequestException('Invalid verification code');
+      throw new BadRequestException('Invalid verification code');
     }
 
     const user = await this.userRepository.findOne({
-        where: { id: userId },
+      where: { id: userId },
     });
 
     if (!user) {
-        throw new NotFoundException('User not found');
+      throw new NotFoundException('User not found');
     }
 
     const existingUser = await this.userRepository.findOne({
-        where: { email: challenge.pendingEmail },
+      where: { email: challenge.pendingEmail },
     });
 
     if (existingUser && existingUser.id !== userId) {
-        await this.emailChangeChallengeRepository.delete(challenge.id);
-        throw new ConflictException('This email is already used');
+      await this.emailChangeChallengeRepository.delete(challenge.id);
+      throw new ConflictException('This email is already used');
     }
 
     const oldEmail = user.email;
@@ -476,13 +450,12 @@ export class AuthService {
     await this.emailChangeChallengeRepository.delete(challenge.id);
 
     try {
-        await this.mailService.sendEmailChangeCompleted(oldEmail, user.email);
-    } catch {
-    }
+      await this.mailService.sendEmailChangeCompleted(oldEmail, user.email);
+    } catch {}
 
     return {
-        email: user.email,
-        message: 'Email updated successfully',
+      email: user.email,
+      message: 'Email updated successfully',
     };
   }
 
@@ -505,11 +478,9 @@ export class AuthService {
       where: { token: data.sessionId },
     });
 
-    if (!session)
-      throw new NotFoundException('Registration session not found');
+    if (!session) throw new NotFoundException('Registration session not found');
 
     const email = data.email.trim().toLowerCase();
-
 
     const existingUser = await this.userRepository.findOne({
       where: { email },
@@ -534,8 +505,7 @@ export class AuthService {
 
     session.email = email;
     session.verificationCode = this.hashRegistrationCode(session.token, code);
-    session.verificationCodeExpiresAt =
-      new Date(Date.now() + 5 * 60 * 1000);
+    session.verificationCodeExpiresAt = new Date(Date.now() + 5 * 60 * 1000);
     session.verificationAttempts = 0;
     session.isVerified = false;
 
@@ -554,8 +524,7 @@ export class AuthService {
       where: { token: data.sessionId },
     });
 
-    if (!session)
-      throw new NotFoundException('Registration session not found');
+    if (!session) throw new NotFoundException('Registration session not found');
 
     if (!session.verificationCode || !session.verificationCodeExpiresAt)
       throw new BadRequestException('Request a verification code first');
@@ -606,8 +575,7 @@ export class AuthService {
       where: { token: data.sessionId },
     });
 
-    if (!session)
-      throw new NotFoundException('Registration session not found');
+    if (!session) throw new NotFoundException('Registration session not found');
 
     if (!session.isVerified || !session.email)
       throw new BadRequestException('Verify your email first');
@@ -633,33 +601,31 @@ export class AuthService {
 
     const savedUser = await this.userRepository.save(user);
     const accessToken = await this.jwtService.signAsync({
-        sub: savedUser.id,
-        sessionVersion: savedUser.sessionVersion || 0,
+      sub: savedUser.id,
+      sessionVersion: savedUser.sessionVersion || 0,
     });
     await this.registrationSessionRepository.delete(session.id);
 
-
-      return {
-          accessToken,
-          user: {
-              id: savedUser.id,
-              firstName: savedUser.firstName,
-              lastName: savedUser.lastName,
-              dateOfBirth: savedUser.dateOfBirth,
-              gender: savedUser.gender,
-              email: savedUser.email,
-          },
-          message: 'Registration completed successfully',
-      }
-  };
+    return {
+      accessToken,
+      user: {
+        id: savedUser.id,
+        firstName: savedUser.firstName,
+        lastName: savedUser.lastName,
+        dateOfBirth: savedUser.dateOfBirth,
+        gender: savedUser.gender,
+        email: savedUser.email,
+      },
+      message: 'Registration completed successfully',
+    };
+  }
 
   async getCurrentUser(userId: number) {
     const user = await this.userRepository.findOne({
       where: { id: userId },
     });
 
-    if (!user)
-      throw new NotFoundException('User not found');
+    if (!user) throw new NotFoundException('User not found');
 
     return {
       id: user.id,
@@ -676,33 +642,29 @@ export class AuthService {
     };
   }
 
-  async loginWithGoogle(
-    credential?: string,
-  ) {
-    const identity = await this.verifyGoogleCredential(
-        credential,
-    );
+  async loginWithGoogle(credential?: string) {
+    const identity = await this.verifyGoogleCredential(credential);
 
     const user = await this.userRepository.findOne({
-        where: { googleId: identity.googleId },
+      where: { googleId: identity.googleId },
     });
 
     if (!user) {
-        const emailUser = await this.userRepository.findOne({
-            where: { email: identity.googleEmail.trim().toLowerCase() },
-        });
+      const emailUser = await this.userRepository.findOne({
+        where: { email: identity.googleEmail.trim().toLowerCase() },
+      });
 
-        if (!emailUser) {
-            throw new UnauthorizedException({
-                code: 'GOOGLE_ACCOUNT_NOT_REGISTERED',
-                message: 'This Google email is not registered in iRent',
-            });
-        }
-
+      if (!emailUser) {
         throw new UnauthorizedException({
-            code: 'GOOGLE_ACCOUNT_NOT_LINKED',
-            message: 'This Google account is not linked to your iRent account',
+          code: 'GOOGLE_ACCOUNT_NOT_REGISTERED',
+          message: 'This Google email is not registered in iRent',
         });
+      }
+
+      throw new UnauthorizedException({
+        code: 'GOOGLE_ACCOUNT_NOT_LINKED',
+        message: 'This Google account is not linked to your iRent account',
+      });
     }
 
     return this.completeLogin(user);
@@ -784,9 +746,7 @@ export class AuthService {
     });
 
     if (!challenge) {
-      throw new BadRequestException(
-        'No password reset request was found',
-      );
+      throw new BadRequestException('No password reset request was found');
     }
 
     if (challenge.expiresAt.getTime() < Date.now()) {
@@ -796,9 +756,7 @@ export class AuthService {
 
     if (challenge.used) {
       await this.passwordResetTokenRepository.delete(challenge.id);
-      throw new BadRequestException(
-        'This reset link has already been used',
-      );
+      throw new BadRequestException('This reset link has already been used');
     }
 
     const providedHash = this.hashPasswordResetCode(user.id, data.code);
@@ -843,15 +801,11 @@ export class AuthService {
     });
 
     if (!challenge) {
-      throw new BadRequestException(
-        'No password reset request was found',
-      );
+      throw new BadRequestException('No password reset request was found');
     }
 
     if (!challenge.used) {
-      throw new BadRequestException(
-        'You must verify the code first',
-      );
+      throw new BadRequestException('You must verify the code first');
     }
 
     if (challenge.expiresAt.getTime() < Date.now()) {
@@ -884,8 +838,7 @@ export class AuthService {
 
     try {
       await this.mailService.sendPasswordResetCompleted(user.email);
-    } catch {
-    }
+    } catch {}
 
     return {
       message: 'Password has been reset successfully',
@@ -894,19 +847,13 @@ export class AuthService {
 
   private hashRegistrationCode(sessionToken: string, code: string): string {
     return createHash('sha256')
-        .update(`registration:${sessionToken}:${code}`)
-        .digest('hex');
+      .update(`registration:${sessionToken}:${code}`)
+      .digest('hex');
   }
 
-  private hashPasswordResetCode(
-    userId: number,
-    code: string,
-  ): string {
-    return createHash('sha256')
-        .update(`${userId}:${code}`)
-        .digest('hex');
+  private hashPasswordResetCode(userId: number, code: string): string {
+    return createHash('sha256').update(`${userId}:${code}`).digest('hex');
   }
-
 
   async setupTotp(userId: number, currentPassword: string) {
     const user = await this.userRepository.findOne({
@@ -979,9 +926,7 @@ export class AuthService {
 
     if (enrollment.attempts >= TOTP_MAX_ATTEMPTS) {
       await this.totpEnrollmentRepository.delete(enrollment.id);
-      throw new BadRequestException(
-        'tooManyTOTPAttempts',
-      );
+      throw new BadRequestException('tooManyTOTPAttempts');
     }
 
     const providedHash = this.totpService.hashToken(token);
@@ -1011,9 +956,8 @@ export class AuthService {
       throw new BadRequestException('Invalid TOTP verification code');
     }
 
-    const recoveryCodes = this.totpService.generateRecoveryCodes(
-      RECOVERY_CODE_COUNT,
-    );
+    const recoveryCodes =
+      this.totpService.generateRecoveryCodes(RECOVERY_CODE_COUNT);
     const codeHashes = recoveryCodes.map((code) => ({
       userId,
       codeHash: this.totpService.hashToken(code),
@@ -1035,7 +979,6 @@ export class AuthService {
       message: 'TOTP two-factor authentication enabled successfully',
     };
   }
-
 
   private async createTotpLoginChallenge(userId: number) {
     await this.totpLoginChallengeRepository.delete({ userId });
@@ -1088,9 +1031,7 @@ export class AuthService {
 
     if (!user || !user.totpEnabled || !user.totpSecretEncrypted) {
       await this.totpLoginChallengeRepository.delete(challenge.id);
-      throw new UnauthorizedException(
-        'Login challenge is no longer valid',
-      );
+      throw new UnauthorizedException('Login challenge is no longer valid');
     }
 
     const secret = this.totpService.decryptSecret(user.totpSecretEncrypted);
@@ -1103,7 +1044,7 @@ export class AuthService {
     }
 
     let recoveryCodeUsed = false;
-    if (!isValid && await this.consumeRecoveryCode(user.id, code)) {
+    if (!isValid && (await this.consumeRecoveryCode(user.id, code))) {
       isValid = true;
       recoveryCodeUsed = true;
     }
@@ -1122,17 +1063,15 @@ export class AuthService {
 
     await this.totpLoginChallengeRepository.delete({ id: challenge.id });
 
-    await this.userRepository.update({ id: user.id }, { totpLastUsedStep: user.totpLastUsedStep });
+    await this.userRepository.update(
+      { id: user.id },
+      { totpLastUsedStep: user.totpLastUsedStep },
+    );
 
     return this.issueAuthenticatedSession(user);
   }
 
-
-  async disableTotp(
-    userId: number,
-    currentPassword: string,
-    code: string,
-  ) {
+  async disableTotp(userId: number, currentPassword: string, code: string) {
     const user = await this.userRepository.findOne({
       where: { id: userId },
     });
@@ -1160,7 +1099,7 @@ export class AuthService {
       isValid = true;
     }
 
-    if (!isValid && await this.consumeRecoveryCode(userId, code)) {
+    if (!isValid && (await this.consumeRecoveryCode(userId, code))) {
       isValid = true;
     }
 
@@ -1202,9 +1141,8 @@ export class AuthService {
 
     await this.totpRecoveryCodeRepository.delete({ userId });
 
-    const recoveryCodes = this.totpService.generateRecoveryCodes(
-      RECOVERY_CODE_COUNT,
-    );
+    const recoveryCodes =
+      this.totpService.generateRecoveryCodes(RECOVERY_CODE_COUNT);
     const codeHashes = recoveryCodes.map((code) => ({
       userId,
       codeHash: this.totpService.hashToken(code),
@@ -1219,17 +1157,18 @@ export class AuthService {
     };
   }
 
-  async validateCredentials(data : LoginDto){
+  async validateCredentials(data: LoginDto) {
     const user = await this.userRepository.findOne({
-      where: {email: data.email.trim().toLowerCase()  },
+      where: { email: data.email.trim().toLowerCase() },
     });
-    if (!user)
-        throw new UnauthorizedException('Invalid contact or password');
+    if (!user) throw new UnauthorizedException('Invalid contact or password');
 
-    const passwordMatches = await  bcrypt.compare(data.password, user.passwordHash,
+    const passwordMatches = await bcrypt.compare(
+      data.password,
+      user.passwordHash,
     );
-    if(!passwordMatches)
-        throw new UnauthorizedException('invalid contact or password');
+    if (!passwordMatches)
+      throw new UnauthorizedException('invalid contact or password');
 
     return this.completeLogin(user);
   }
@@ -1249,5 +1188,4 @@ export class AuthService {
       googleLinked: Boolean(user.googleId),
     };
   }
-
 }
