@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
-import { User } from '../auth/user.entity.js';
+import { User, toPublicUser } from '../auth/user.entity.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
 
 @Injectable()
@@ -49,7 +49,7 @@ export class ProfileService {
       }
     }
 
-    return this.toResponse(updatedUser);
+    return toPublicUser(updatedUser);
   }
 
   async getMyProfile(userId: number) {
@@ -61,7 +61,7 @@ export class ProfileService {
       throw new NotFoundException('User not found');
     }
 
-    return this.toResponse(user);
+    return toPublicUser(user);
   }
 
   async updateMyProfile(userId: number, data: UpdateProfileDto) {
@@ -99,7 +99,7 @@ export class ProfileService {
 
     const updatedUser = await this.userRepository.save(user);
 
-    return this.toResponse(updatedUser);
+    return toPublicUser(updatedUser);
   }
 
   private validateSocialUrl(
@@ -129,22 +129,5 @@ export class ProfileService {
     } catch {
       throw new BadRequestException(`Invalid ${domain} URL`);
     }
-  }
-
-  private toResponse(user: User) {
-    return {
-      id: user.id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      fullName: `${user.firstName} ${user.lastName}`,
-      dateOfBirth: user.dateOfBirth,
-      gender: user.gender,
-      email: user.email,
-      bio: user.bio,
-      avatarUrl: user.avatarUrl,
-      linkedin: user.linkedin,
-      instagram: user.instagram,
-      facebook: user.facebook,
-    };
   }
 }

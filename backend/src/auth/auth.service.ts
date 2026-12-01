@@ -28,7 +28,7 @@ import * as bcrypt from 'bcrypt';
 import { LoginDto } from './dto/login.dto.js';
 
 import { RegistrationSession } from './registration-session-entity.js';
-import { User } from './user.entity.js';
+import { User, toPublicUser } from './user.entity.js';
 import { StartRegistrationDto } from './dto/start-registration.dto.js';
 import { RequestVerificationDto } from './dto/request-verification.dto.js';
 import { VerifyRegistrationDto } from './dto/verify-registration.dto.js';
@@ -225,18 +225,6 @@ export class AuthService {
     return (result.affected ?? 0) > 0;
   }
 
-  private toAuthUser(user: User) {
-    return {
-      id: user.id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      dateOfBirth: user.dateOfBirth,
-      gender: user.gender,
-      email: user.email,
-      avatarUrl: user.avatarUrl,
-    };
-  }
-
   private async issueAuthenticatedSession(user: User) {
     const accessToken = await this.jwtService.signAsync({
       sub: user.id,
@@ -246,7 +234,7 @@ export class AuthService {
     return {
       requiresTwoFactor: false,
       accessToken,
-      user: this.toAuthUser(user),
+      user: toPublicUser(user),
     };
   }
 
@@ -551,42 +539,14 @@ export class AuthService {
     });
 
     const savedUser = await this.userRepository.save(user);
-    const accessToken = await this.jwtService.signAsync({
-      sub: savedUser.id,
-      sessionVersion: savedUser.sessionVersion || 0,
-    });
+    const login = await this.issueAuthenticatedSession(savedUser);
     await this.registrationSessionRepository.delete(session.id);
 
-    return {
-      accessToken,
-      user: {
-        id: savedUser.id,
-        firstName: savedUser.firstName,
-        lastName: savedUser.lastName,
-        dateOfBirth: savedUser.dateOfBirth,
-        gender: savedUser.gender,
-        email: savedUser.email,
-      },
-      message: 'Registration completed successfully',
-    };
+    return { ...login, message: 'Registration completed successfully' };
   }
 
   async getCurrentUser(userId: number) {
-    const user = await this.requireUser(userId);
-
-    return {
-      id: user.id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      bio: user.bio,
-      avatarUrl: user.avatarUrl,
-      linkedin: user.linkedin,
-      instagram: user.instagram,
-      facebook: user.facebook,
-      dateOfBirth: user.dateOfBirth,
-      gender: user.gender,
-      email: user.email,
-    };
+    return toPublicUser(await this.requireUser(userId));
   }
 
   async loginWithGoogle(credential?: string) {
