@@ -24,6 +24,7 @@ export function toFriendUser(user: User): FriendUserDto {
     id: user.id,
     firstName: user.firstName,
     lastName: user.lastName,
+    avatarUrl: user.avatarUrl ?? null,
   };
 }
 

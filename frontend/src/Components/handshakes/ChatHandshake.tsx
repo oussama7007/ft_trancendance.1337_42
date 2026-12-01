@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useChat } from '../../context/chatContextValue';
 import { handshakeService } from '../../services/handshakeService';
 import type { ChatListing } from '../../services/handshakeService';
 import { translations } from '../../translations';
@@ -16,6 +17,7 @@ export default function ChatHandshake({ conversationId, lang }: ChatHandshakePro
 {
   const t = translations[lang].handshake;
   const [listing, setListing] = useState<ChatListing | null>(null);
+  const { incomingRequests, sentRequests } = useChat();
 
   useEffect(() =>
   {
@@ -26,7 +28,7 @@ export default function ChatHandshake({ conversationId, lang }: ChatHandshakePro
       .catch(() => { if (!ignore) setListing(null); });
 
     return () => { ignore = true; };
-  }, [conversationId]);
+  }, [conversationId, incomingRequests, sentRequests]);
 
   if (!listing)
     return null;

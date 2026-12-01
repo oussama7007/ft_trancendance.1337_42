@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useChat } from '../context/chatContextValue';
 import * as friendService from '../services/friendService';
 import type { Friend, FriendRequests, FriendshipStatus } from '../services/friendService';
 
@@ -11,6 +12,7 @@ export function useFriends()
   const [requests, setRequests] = useState<FriendRequests>({ incoming: [], outgoing: [] });
   const [failed, setFailed] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const { socket } = useChat();
 
   useEffect(() =>
 {
@@ -32,6 +34,35 @@ export function useFriends()
       ignore = true;
     };
   }, [refresh]);
+
+  useEffect(() =>
+  {
+    if (!socket)
+      return;
+
+    // reloads when the other person sends accepts or removes
+    function onChange()
+    {
+      setRefresh((count) => count + 1);
+    }
+
+    // turns the dot of one friend on or off
+    function onPresence(data: { userId: number; online: boolean })
+    {
+      setFriends((list) => list.map((friend) =>
+        friend.user.id === data.userId ? { ...friend, online: data.online } : friend));
+    }
+
+    socket.on('connect', onChange);
+    socket.on('friendsChanged', onChange);
+    socket.on('friendPresence', onPresence);
+    return () =>
+    {
+      socket.off('connect', onChange);
+      socket.off('friendsChanged', onChange);
+      socket.off('friendPresence', onPresence);
+    };
+  }, [socket]);
 
   // runs an action then reloads the lists
   async function run(action: Action, userId: number)
