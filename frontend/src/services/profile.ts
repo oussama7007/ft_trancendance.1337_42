@@ -1,5 +1,4 @@
-const API_URL =
-    import.meta.env.VITE_API_URL || 'http://localhost:3000';
+import { API_URL } from '../config';
 
 export interface ProfileUpdate {
     firstName?: string;
@@ -62,28 +61,6 @@ export async function uploadMyAvatar(file: File) {
             method: 'POST',
             credentials: 'include',
             body: formData,
-        },
-    );
-
-    return handleResponse(response);
-}
-
-export async function changeMyPassword(
-    currentPassword: string,
-    newPassword: string,
-) {
-    const response = await fetch(
-        `${API_URL}/auth/password`,
-        {
-            method: 'PATCH',
-            credentials: 'include',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-                currentPassword,
-                newPassword,
-            }),
         },
     );
 

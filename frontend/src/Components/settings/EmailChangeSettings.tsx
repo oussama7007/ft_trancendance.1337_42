@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Mail } from 'lucide-react';
+import validator from 'validator';
 
 import type { Language } from '../../types';
 import { translations } from '../../translations';
@@ -9,8 +10,7 @@ import { PasswordField } from '../auth/PasswordField';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
-const API_URL =
-    import.meta.env.VITE_API_URL || 'http://localhost:3000';
+import { API_URL } from '../../config';
 
 interface Props {
     lang: Language;
@@ -72,8 +72,10 @@ export function EmailChangeSettings({
 
         const data = await response.json().catch(() => ({}));
 
-        if (!response.ok) {
-            throw new Error(errorKeyForStatus(response.status, badRequestKey));
+        if (!response.ok || data?.ok === false) {
+            const status = response.ok ? Number(data.status) : response.status;
+
+            throw new Error(errorKeyForStatus(status, badRequestKey));
         }
 
         return data;
@@ -103,6 +105,11 @@ export function EmailChangeSettings({
         setMessageKey('');
 
         if (!newEmail.trim()) {
+            setErrorKey('invalidEmail');
+            return;
+        }
+
+        if (!validator.isEmail(newEmail.trim())) {
             setErrorKey('invalidEmail');
             return;
         }
@@ -197,7 +204,8 @@ export function EmailChangeSettings({
                         <Label htmlFor="newEmail">{t.newEmail}</Label>
                         <Input
                             id="newEmail"
-                            type="email"
+                            type="text"
+                            inputMode="email"
                             dir={direction}
                             autoComplete="email"
                             value={newEmail}
