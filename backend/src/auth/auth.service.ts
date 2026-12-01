@@ -82,6 +82,28 @@ export class AuthService {
 
     private readonly totpService: TotpService,
   ) {}
+
+  // Finds the logged-in user. When a password is given, also checks it:
+  // sensitive actions ask for the current password again.
+  private async requireUser(userId: number, currentPassword?: string) {
+    const user = await this.userRepository.findOne({
+      where: { id: userId },
+    });
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    if (
+      currentPassword !== undefined &&
+      !(await bcrypt.compare(currentPassword, user.passwordHash))
+    ) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+
+    return user;
+  }
+
   private async verifyGoogleCredential(credential?: string) {
     const clientId = process.env.GOOGLE_CLIENT_ID;
 
@@ -133,24 +155,7 @@ export class AuthService {
     currentPassword?: string,
     code?: string,
   ) {
-    const user = await this.userRepository.findOne({
-      where: { id: userId },
-    });
-
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
-
-    if (user.passwordHash) {
-      const passwordMatches = await bcrypt.compare(
-        currentPassword ?? '',
-        user.passwordHash,
-      );
-
-      if (!passwordMatches) {
-        throw new UnauthorizedException('Current password is incorrect');
-      }
-    }
+    const user = await this.requireUser(userId, currentPassword ?? '');
 
     if (user.totpEnabled) {
       const validTotp = await this.verifyTotpCodeForReauth(user, code);
@@ -259,22 +264,7 @@ export class AuthService {
   }
 
   async changePassword(userId: number, data: ChangePasswordDto) {
-    const user = await this.userRepository.findOne({
-      where: { id: userId },
-    });
-
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
-
-    const passwordMatches = await bcrypt.compare(
-      data.currentPassword,
-      user.passwordHash,
-    );
-
-    if (!passwordMatches) {
-      throw new UnauthorizedException('Current password is incorrect');
-    }
+    const user = await this.requireUser(userId, data.currentPassword);
 
     if (data.currentPassword === data.newPassword) {
       throw new BadRequestException('New password must be different');
@@ -301,22 +291,7 @@ export class AuthService {
     newEmail: string,
     currentPassword: string,
   ) {
-    const user = await this.userRepository.findOne({
-      where: { id: userId },
-    });
-
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
-
-    const passwordMatches = await bcrypt.compare(
-      currentPassword,
-      user.passwordHash,
-    );
-
-    if (!passwordMatches) {
-      throw new UnauthorizedException('Current password is incorrect');
-    }
+    const user = await this.requireUser(userId, currentPassword);
 
     const normalizedCurrentEmail = user.email.trim().toLowerCase();
     const normalizedPendingEmail = newEmail.trim().toLowerCase();
@@ -427,13 +402,7 @@ export class AuthService {
       throw new BadRequestException('Invalid verification code');
     }
 
-    const user = await this.userRepository.findOne({
-      where: { id: userId },
-    });
-
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
+    const user = await this.requireUser(userId);
 
     const existingUser = await this.userRepository.findOne({
       where: { email: challenge.pendingEmail },
@@ -621,11 +590,7 @@ export class AuthService {
   }
 
   async getCurrentUser(userId: number) {
-    const user = await this.userRepository.findOne({
-      where: { id: userId },
-    });
-
-    if (!user) throw new NotFoundException('User not found');
+    const user = await this.requireUser(userId);
 
     return {
       id: user.id,
@@ -856,22 +821,7 @@ export class AuthService {
   }
 
   async setupTotp(userId: number, currentPassword: string) {
-    const user = await this.userRepository.findOne({
-      where: { id: userId },
-    });
-
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
-
-    const validPassword = await bcrypt.compare(
-      currentPassword,
-      user.passwordHash,
-    );
-
-    if (!validPassword) {
-      throw new UnauthorizedException('Current password is incorrect');
-    }
+    const user = await this.requireUser(userId, currentPassword);
 
     await this.totpEnrollmentRepository.delete({ userId });
 
@@ -903,13 +853,7 @@ export class AuthService {
   }
 
   async verifyTotpSetup(userId: number, token: string, code: string) {
-    const user = await this.userRepository.findOne({
-      where: { id: userId },
-    });
-
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
+    const user = await this.requireUser(userId);
 
     const enrollment = await this.totpEnrollmentRepository.findOne({
       where: { userId },
@@ -1072,22 +1016,7 @@ export class AuthService {
   }
 
   async disableTotp(userId: number, currentPassword: string, code: string) {
-    const user = await this.userRepository.findOne({
-      where: { id: userId },
-    });
-
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
-
-    const validPassword = await bcrypt.compare(
-      currentPassword,
-      user.passwordHash,
-    );
-
-    if (!validPassword) {
-      throw new UnauthorizedException('Current password is incorrect');
-    }
+    const user = await this.requireUser(userId, currentPassword);
 
     const secret = user.totpSecretEncrypted
       ? this.totpService.decryptSecret(user.totpSecretEncrypted)
@@ -1118,22 +1047,7 @@ export class AuthService {
   }
 
   async regenerateRecoveryCodes(userId: number, currentPassword: string) {
-    const user = await this.userRepository.findOne({
-      where: { id: userId },
-    });
-
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
-
-    const validPassword = await bcrypt.compare(
-      currentPassword,
-      user.passwordHash,
-    );
-
-    if (!validPassword) {
-      throw new UnauthorizedException('Current password is incorrect');
-    }
+    const user = await this.requireUser(userId, currentPassword);
 
     if (!user.totpEnabled) {
       throw new BadRequestException('TOTP is not enabled');
@@ -1174,13 +1088,7 @@ export class AuthService {
   }
 
   async getSecuritySettings(userId: number) {
-    const user = await this.userRepository.findOne({
-      where: { id: userId },
-    });
-
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
+    const user = await this.requireUser(userId);
 
     return {
       totp2faEnabled: user.totpEnabled,
