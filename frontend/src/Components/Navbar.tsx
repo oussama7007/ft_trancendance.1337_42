@@ -121,15 +121,13 @@ const languages: Language[] = ['en', 'fr', 'ar'];
         <nav dir={lang === 'ar' ? 'rtl' : 'ltr'}
             className="sticky top-0 z-50 w-full border-b border-gray-100 bg-white/95 backdrop-blur-md"
         >
-            <div className="mx-auto flex h-20 max-w-[1600px] items-center justify-between px-4 md:px-8">
+            <div className="mx-auto flex h-20 items-center justify-between px-4 md:px-8">
 
                 <button type="button" onClick={ () => goToPage('/')} className="flex shrink-0 items-center gap-3">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-(--color-accent) shadow-md">
-                        <span className="text-lg font-black text-white">iR</span>
-                    </div>
+                    <img src="/favicon.svg" alt="" className="h-11 w-11 shrink-0" />
                     <div className="hidden text-start sm:block">
                         <div className="text-xl font-black tracking-tight text-(--color-primary)">
-                            iRent
+                            i<span className="text-(--color-accent)">R</span>ent
                         </div>
 
                         <div className="whitespace-nowrap text-[9px] font-bold uppercase tracking-[0.15em] text-(--color-accent)">
