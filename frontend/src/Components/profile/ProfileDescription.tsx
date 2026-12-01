@@ -31,12 +31,8 @@ export function ProfileDescription({ description, onSave, t }: ProfileDescriptio
             setSaving(true);
             await onSave(draft.trim());
             setIsEditing(false);
-        } catch (err) {
-            setError(
-                err instanceof Error
-                    ? err.message
-                    : 'Could not save description',
-            );
+        } catch {
+            setError(t.saveError);
         } finally {
             setSaving(false);
         }

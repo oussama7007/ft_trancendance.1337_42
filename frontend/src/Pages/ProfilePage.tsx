@@ -33,7 +33,7 @@ export function ProfilePage({ user, lang, onAvatarChanged }: ProfilePageProps) {
     const t = translations[lang].profile;
     
     const [profile, setProfile] = useState(user);
-    const [error, setError] = useState('');
+    const [error, setError] = useState<'' | 'load' | 'invalidType' | 'tooLarge' | 'upload'>('');
     const [hasListings, setHasListings] = useState(false);
 
     useEffect(() => {
@@ -50,8 +50,8 @@ export function ProfilePage({ user, lang, onAvatarChanged }: ProfilePageProps) {
                     setProfile(updatedProfile);
                     onAvatarChanged(updatedProfile.avatarUrl ?? null);
                 })
-                .catch((error: Error) => {
-                    setError(error.message);
+                .catch(() => {
+                    setError('load');
                 });
         }, [onAvatarChanged]);
 
@@ -68,10 +68,15 @@ export function ProfilePage({ user, lang, onAvatarChanged }: ProfilePageProps) {
 
                 onAvatarChanged(updated.avatarUrl ?? null);
             } catch (error) {
+                // The backend answers in English: keep only which problem it was.
+                const message = error instanceof Error ? error.message : '';
+
                 setError(
-                    error instanceof Error
-                        ? error.message
-                        : 'Could not upload image',
+                    message === 'Only JPG, PNG and WebP images are allowed'
+                        ? 'invalidType'
+                        : message === 'File too large'
+                            ? 'tooLarge'
+                            : 'upload',
                 );
             }
         }
@@ -130,7 +135,12 @@ async function handleDescriptionSave(description: string) {
                                 role="alert"
                                 className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-600"
                             >
-                                {error}
+                                {{
+                                    load: translations[lang].settings.security.requestFailed,
+                                    invalidType: t.avatar.invalidType,
+                                    tooLarge: t.avatar.tooLarge,
+                                    upload: t.avatar.readError,
+                                }[error]}
                             </div>
                         )}
                 <div className="min-w-0">

@@ -53,20 +53,21 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
 
     const getTranslatedError = (backendMessage: string): string => {
         const errorMap: Record<string, string> = {
-            'Please wait before requesting another code': t.tooManyRequests || 'Please wait before requesting another code',
-            'Email not found in our system': t.emailNotFound || 'Email not found',
-            'Invalid verification code': t.verificationFailed || 'Invalid verification code',
-            'Verification code has expired': t.codeExpired || 'Code expired',
-            'Too many incorrect attempts': t.tooManyAttempts || 'Too many attempts',
-            'Failed to send reset code': t.failedToSend || 'Failed to send code',
-            'Could not send password reset email': t.failedToSend || 'Failed to send email',
-            'This reset link has already been used': t.codeExpired || 'Code expired',
-            'Password reset has expired': t.codeExpired || 'Code expired',
-            'Invalid or expired reset grant': t.codeExpired || 'Code expired',
-            'You must verify the code first': t.codeExpired || 'Code expired',
+            'Please wait before requesting another code': t.tooManyRequests,
+            'Email not found in our system': t.emailNotFound,
+            'Invalid verification code': t.verificationFailed,
+            'Verification code has expired': t.codeExpired,
+            'Too many incorrect attempts': t.tooManyAttempts,
+            'Failed to send reset code': t.failedToSend,
+            'Could not send password reset email': t.failedToSend,
+            'This reset link has already been used': t.codeExpired,
+            'Password reset has expired': t.codeExpired,
+            'Invalid or expired reset grant': t.codeExpired,
+            'You must verify the code first': t.codeExpired,
         };
 
-        return errorMap[backendMessage] || backendMessage;
+        // Anything unknown gets the generic translated text, never the server sentence.
+        return errorMap[backendMessage] ?? translations[lang].settings.security.requestFailed;
     };
 
     const handleRequestReset = async (event: FormEvent<HTMLFormElement>) => {

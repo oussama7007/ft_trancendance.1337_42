@@ -697,6 +697,7 @@ export const translations = {
                         characters: 'حرفاً',
                         previewOnly:  'سيتم حفظ التغييرات في ملفك الشخصي عند الضغط على حفظ.',
                         empty: 'لم تضف وصفاً بعد. اضغط على تعديل لكتابة نبذة عن نفسك.',
+                        saveError: 'تعذر حفظ الوصف. حاول مرة أخرى.',
                     },
                     social: {
                         title: 'وسائل التواصل الاجتماعي',
@@ -1070,6 +1071,7 @@ export const translations = {
                 characters: 'characters',
                 previewOnly:  'Your changes will be saved to your profile when you click Save.',
                 empty: 'You have not added a description yet. Click Edit to introduce yourself.',
+                saveError: 'Could not save the description. Please try again.',
             },
             social: {
                 title: 'Social Media',
@@ -1813,6 +1815,7 @@ export const translations = {
                     characters: 'caractères',
                     previewOnly:  'Vos modifications seront enregistrées dans votre profil lorsque vous cliquez sur Enregistrer.',
                     empty: "Vous n'avez pas encore ajouté de description. Cliquez sur Modifier pour vous présenter.",
+                    saveError: "Impossible d'enregistrer la description. Veuillez réessayer.",
                 },
                 social: {
                     title: 'Réseaux sociaux',

@@ -119,12 +119,19 @@ export function LoginPage({ lang ,onLoginSuccess }: LoginPageProps) {
         setIsSubmitting(false);
 
         if (!result.ok) {
-            setError(result.message || 'TOTP verification failed');
+            // The backend answers in English: show the matching translated text.
+            const known: Record<string, string> = {
+                'Invalid verification code': t.invalidCode,
+                'Login challenge expired': t.codeExpired,
+                'Too many incorrect attempts. Please log in again.': t.tooManyAttempts,
+            };
+
+            setError(known[result.message] ?? t.verificationFailed);
             return;
         }
 
         if (!result.data.user) {
-            setError('User was not returned');
+            setError(t.missingUser);
             return;
         }
 
