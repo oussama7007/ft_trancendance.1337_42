@@ -105,6 +105,13 @@ export function LoginPage({ lang ,onLoginSuccess }: LoginPageProps) {
         onLoginSuccess(answer.user);
     }
 
+    // Leaves the code screen and shows the reason above the email and password form.
+    function restartLogin(message: string) {
+        setChallengeToken('');
+        setTotpCode('');
+        setError(message);
+    }
+
     async function handleTotpVerify(
         event: FormEvent<HTMLFormElement>,
     ) {
@@ -119,14 +126,17 @@ export function LoginPage({ lang ,onLoginSuccess }: LoginPageProps) {
         setIsSubmitting(false);
 
         if (!result.ok) {
-            // The backend answers in English: show the matching translated text.
-            const known: Record<string, string> = {
-                'Invalid verification code': t.invalidCode,
-                'Login challenge expired': t.codeExpired,
-                'Too many incorrect attempts. Please log in again.': t.tooManyAttempts,
-            };
-
-            setError(known[result.message] ?? t.verificationFailed);
+            // A wrong code can be tried again. In the two cases after it, the sign-in
+            // attempt is over, so the user goes back to the email and password form.
+            if (result.message === 'Invalid verification code') {
+                setError(t.invalidCode);
+            } else if (result.message.startsWith('Too many incorrect attempts')) {
+                restartLogin(t.loginTooManyCodes);
+            } else if (result.message.startsWith('Login challenge')) {
+                restartLogin(t.loginAttemptExpired);
+            } else {
+                setError(t.verificationFailed);
+            }
             return;
         }
 
