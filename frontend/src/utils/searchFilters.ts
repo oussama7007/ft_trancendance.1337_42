@@ -3,6 +3,13 @@ import type { PriceRange, PropertyType, SearchFilters } from '../types';
 const TYPES: PropertyType[] = ['apartment', 'house', 'studio', 'riad', 'villa'];
 const PRICES: PriceRange[] = ['', '0-1500', '1500-3000', '3000+'];
 
+export const PRICE_LIMITS: Record<PriceRange, { minPrice?: number; maxPrice?: number }> = {
+    '': {},
+    '0-1500': { maxPrice: 1500 },
+    '1500-3000': { minPrice: 1501, maxPrice: 3000 },
+    '3000+': { minPrice: 3001 },
+};
+
 
 export const SORT_OPTIONS = ['id:DESC', 'price:ASC', 'price:DESC', 'bedrooms:DESC'] as const;
 export type SortValue = (typeof SORT_OPTIONS)[number];

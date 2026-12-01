@@ -22,7 +22,7 @@ export const Footer: React.FC<FooterProps> = ({
       dir={isRTL ? 'rtl' : 'ltr'}
       className="mt-12 border-t border-gray-100 bg-white px-6 py-12"
     >
-      <div className="mx-auto grid max-w-[1600px] grid-cols-1 gap-8 md:grid-cols-3">
+      <div className="mx-auto grid grid-cols-1 gap-8 md:grid-cols-3">
 
         <div>
           <h3 className="mb-2 text-xl font-black tracking-wide text-gray-900">
@@ -59,11 +59,11 @@ export const Footer: React.FC<FooterProps> = ({
 
             <li>
                 <a
-                    href="tel:+212600000000"
+                    href="tel:+212649953010"
                     className="flex items-center gap-2 transition-colors duration-200 hover:text-(--color-accent)"
                 >
                     <Phone className="h-4 w-4 shrink-0 text-(--color-accent)" />
-                    <span>+212 600-000000</span>
+                    <span dir="ltr">+212 649-953010</span>
                 </a>
             </li>
 
@@ -93,7 +93,7 @@ export const Footer: React.FC<FooterProps> = ({
         </div>
       </div>
 
-      <div className="mx-auto mt-8 max-w-[1600px] border-t border-gray-100 pt-5 text-center text-xs text-gray-400">
+      <div className="mx-auto mt-8 border-t border-gray-100 pt-5 text-center text-xs text-gray-400">
         <p>{t.footer.footerRights}</p>
       </div>
     </footer>

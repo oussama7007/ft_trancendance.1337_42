@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import {Search, User, Mars, Venus,Globe2, MapPin, ChevronDown, Wallet} from 'lucide-react';
 import { SearchTabs } from "./SearchTabs";
 import { HomeFilterFields } from "./HomeFilterFields";
+import type { Language } from "../../types";
 
 
 
@@ -44,11 +45,10 @@ interface HomeLabels {
 }
 
 interface HomeSearchPanelProps {
+    lang: Language;
+
     activeTab: HomeTab;
     onTabChange: (tab: HomeTab) => void;
-
-    isLoggedIn: boolean;
-    onNavigate: (page: string) => void;
 
     searchQuery: string;
     onSearchQueryChange: (value: string) => void;
@@ -104,10 +104,10 @@ const genderOptions = [
 ];
 
 export const HomeSearchPanel: React.FC<HomeSearchPanelProps> = ({
+    lang,
+
     activeTab,
     onTabChange,
-    isLoggedIn,
-    onNavigate,
 
     searchQuery,
     onSearchQueryChange,
@@ -146,7 +146,7 @@ export const HomeSearchPanel: React.FC<HomeSearchPanelProps> = ({
     return (
         <div>
             <SearchTabs 
-                activeTab={activeTab} onChange={onTabChange} isLoggedIn={isLoggedIn} onNavigate={onNavigate}
+                activeTab={activeTab} onChange={onTabChange}
                 labels={{
                     home : labels.tabHome,
                     roommate: labels.tabRoommate,
@@ -162,6 +162,7 @@ export const HomeSearchPanel: React.FC<HomeSearchPanelProps> = ({
                 {activeTab === 'home' && (
                 <>
                     <HomeFilterFields
+                        lang={lang}
                         city={searchQuery}
                         onCityChange={onSearchQueryChange}
                         propertyType={propertyType}
@@ -170,7 +171,7 @@ export const HomeSearchPanel: React.FC<HomeSearchPanelProps> = ({
                         onPriceRangeChange={onPriceRangeChange}
                         labels={labels}
                     />
-                        </>
+                </>
                 )}
                 {/*=======================Roommate search*/}
                 {activeTab === 'roommate' && (
@@ -209,7 +210,7 @@ export const HomeSearchPanel: React.FC<HomeSearchPanelProps> = ({
                             `}/>
                         </button>
                         {isGenderOpen && (
-                            <div className="absolute top-full left-0 right-0 mt-2 bg-white rounded-2xl border border-gray-100 overflow-hidden z-50">
+                            <div className="absolute top-full left-0 right-0 mt-2 bg-white rounded-2xl border border-gray-100 overflow-hidden z-40">
                                 {genderOptions.map((option) => {
                                     const Icon = option.icon;
                                     return(

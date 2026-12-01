@@ -6,7 +6,7 @@ export type City = Record<Language, string> & {
 };
 
 export const CITIES: City[] = [
-    { ar: 'الرباط حي', fr: 'Rabat', en: 'Rabat', lat: 34.0209, lng: -6.8416 },
+    { ar: 'الرباط', fr: 'Rabat', en: 'Rabat', lat: 34.0209, lng: -6.8416 },
     { ar: 'الدار البيضاء', fr: 'Casablanca', en: 'Casablanca', lat: 33.5883, lng: -7.6114 },
     { ar: 'مراكش', fr: 'Marrakech', en: 'Marrakech', lat: 31.6295, lng: -7.9811 },
     { ar: 'خريبكة', fr: 'Khouribga', en: 'Khouribga', lat: 32.8817, lng: -6.9063 },
@@ -17,3 +17,27 @@ export const CITIES: City[] = [
     { ar: 'وجدة', fr: 'Oujda', en: 'Oujda', lat: 34.6812, lng: -1.9036 },
     { ar: 'تطوان', fr: 'Tetouan', en: 'Tetouan', lat: 35.5889, lng: -5.3626 },
 ];
+
+export const searchCities = (query: string): City[] => {
+    const value = query.trim().toLowerCase();
+    if (!value) {
+        return CITIES;
+    }
+
+    const rank = (city: City) => {
+        const names = [city.ar, city.fr, city.en].map((name) => name.toLowerCase());
+        if (names.some((name) => name === value)) return 0;
+        if (names.some((name) => name.startsWith(value))) return 1;
+        if (names.some((name) => name.includes(value))) return 2;
+        return -1;
+    };
+
+    return CITIES
+        .map((city) => ({ city, score: rank(city) }))
+        .filter(({ score }) => score >= 0)
+        .sort((a, b) => a.score - b.score)
+        .map(({ city }) => city);
+};
+
+export const findCity = (query: string): City | undefined =>
+    query.trim() ? searchCities(query)[0] : undefined;

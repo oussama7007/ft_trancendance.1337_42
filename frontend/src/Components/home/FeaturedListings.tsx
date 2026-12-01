@@ -29,7 +29,7 @@ export const FeaturedListing: React.FC<FeaturedListingsProps> = ({
     }
 
     return (
-        <section className="w-full max-w-[1600px] mx-auto mb-16">
+        <section className="w-full mx-auto mb-16">
 
             {/* Title */}
             <div className="flex justify-between items-center mb-6 px-2 mt-3">
