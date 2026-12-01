@@ -22,7 +22,7 @@ import validator from 'validator';
 import type { Language } from '@/types';
 import { translations } from '@/translations';
 
-import { API_URL } from "@/config";
+import { api } from "@/services/api";
 const RESEND_COOLDOWN_SECONDS = 2 * 60;
 
 
@@ -55,25 +55,6 @@ type SignUpErrorKey =
     | 'passwordMismatch'
     | 'missingUser'
     | 'connectionError';
-
-
-async function postToBackend(path: string, body: object) {
-    const response = await fetch(`${API_URL}${path}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify(body),
-    });
-
-    const data = await response.json().catch(() => ({}));
-    const failed = data?.ok === false;
-
-    return {
-        ok: response.ok && !failed,
-        status: failed ? Number(data.status) : response.status,
-        data,
-    };
-}
 
 
 function barColor(step: number, currentStep: number) {
@@ -237,25 +218,20 @@ export function SignUpPage({
 
  
 
-        try {
-            const result = await postToBackend("/auth/register/start", bodyData);
+        const result = await api<{ sessionId?: string }>("/auth/register/start", "POST", bodyData);
+        setIsSubmitting(false);
 
-            if (!result.ok) {
-                setErrorKey('registrationFailed');
-                return;
-            }
-
-            if (typeof result.data.sessionId !== "string" || !result.data.sessionId) {
-                setErrorKey('invalidSession');
-                return;
-            }
-            setSessionId(result.data.sessionId);
-            setCurrentStep(2);
-        } catch {
-            setErrorKey('connectionError');
-        } finally {
-            setIsSubmitting(false);
+        if (!result.ok) {
+            setErrorKey(result.status === 0 ? 'connectionError' : 'registrationFailed');
+            return;
         }
+
+        if (typeof result.data.sessionId !== "string" || !result.data.sessionId) {
+            setErrorKey('invalidSession');
+            return;
+        }
+        setSessionId(result.data.sessionId);
+        setCurrentStep(2);
     }
 
     async function handleSendCode(event: FormEvent<HTMLFormElement>) {
@@ -283,32 +259,27 @@ export function SignUpPage({
 
         setIsSubmitting(true);
 
-        try {
-            const result = await postToBackend("/auth/register/contact", {
-                sessionId: sessionId,
-                email: email.trim(),
-            });
+        const result = await api("/auth/register/contact", "POST", {
+            sessionId: sessionId,
+            email: email.trim(),
+        });
+        setIsSubmitting(false);
 
-            if (!result.ok) {
-                if (result.status === 429) {
-                    setIsRateLimited(true);
-                } else if (result.status === 409) {
-                    setErrorKey('emailAlreadyRegistered');
-                } else {
-                    setErrorKey('registrationFailed');
-                }
-                return;
+        if (!result.ok) {
+            if (result.status === 429) {
+                setIsRateLimited(true);
+            } else if (result.status === 409) {
+                setErrorKey('emailAlreadyRegistered');
+            } else {
+                setErrorKey(result.status === 0 ? 'connectionError' : 'registrationFailed');
             }
-
-            setCodeSent(true);
-            setVerificationCode("");
-            setResendSeconds(RESEND_COOLDOWN_SECONDS);
-            setCodeSentSuccessfully(true);
-        } catch {
-            setErrorKey('connectionError');
-        } finally {
-            setIsSubmitting(false);
+            return;
         }
+
+        setCodeSent(true);
+        setVerificationCode("");
+        setResendSeconds(RESEND_COOLDOWN_SECONDS);
+        setCodeSentSuccessfully(true);
     }
 
 
@@ -322,30 +293,29 @@ export function SignUpPage({
         }
         setIsSubmitting(true);
 
-        try {
-            const result = await postToBackend("/auth/register/verify", {
-                sessionId: sessionId,
-                code: verificationCode,
-            });
+        const result = await api("/auth/register/verify", "POST", {
+            sessionId: sessionId,
+            code: verificationCode,
+        });
+        setIsSubmitting(false);
 
-            if (!result.ok) {
-                const message = String(result.data?.message ?? '');
-                setErrorKey(
-                    message.startsWith('Too many incorrect attempts') ||
-                    message.startsWith('Request a verification code first')
-                        ? 'tooManyAttempts'
-                        : 'invalidCode',
-                );
-                return;
-            }
-
-            setEmailVerified(true);
-            setCurrentStep(3);
-        } catch {
+        if (result.status === 0) {
             setErrorKey('connectionError');
-        } finally {
-            setIsSubmitting(false);
+            return;
         }
+
+        if (!result.ok) {
+            setErrorKey(
+                result.message.startsWith('Too many incorrect attempts') ||
+                result.message.startsWith('Request a verification code first')
+                    ? 'tooManyAttempts'
+                    : 'invalidCode',
+            );
+            return;
+        }
+
+        setEmailVerified(true);
+        setCurrentStep(3);
     }
 
 
@@ -375,29 +345,23 @@ export function SignUpPage({
 
         setIsSubmitting(true);
 
-        try {
-            const result = await postToBackend("/auth/register/finish", {
-                sessionId: sessionId,
-                password: password,
-            });
+        const result = await api<{ user?: RegistrationUser }>("/auth/register/finish", "POST", {
+            sessionId: sessionId,
+            password: password,
+        });
+        setIsSubmitting(false);
 
-            if (!result.ok) {
-                setErrorKey('registrationFailed');
-                return;
-            }
+        if (!result.ok) {
+            setErrorKey(result.status === 0 ? 'connectionError' : 'registrationFailed');
+            return;
+        }
 
-            if (!result.data.user) {
-                setErrorKey('missingUser');
-                return;
-            }
+        if (!result.data.user) {
+            setErrorKey('missingUser');
+            return;
+        }
 
-            onRegistrationSuccess(result.data.user);
-
-            } catch {
-                setErrorKey('connectionError');
-            } finally {
-                setIsSubmitting(false);
-            }
+        onRegistrationSuccess(result.data.user);
     }
 
 

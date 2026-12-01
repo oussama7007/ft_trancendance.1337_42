@@ -17,7 +17,7 @@ import { PasswordStrength } from "@/Components/auth/PasswordStrength";
 import validator from 'validator';
 import { isPasswordValid } from "@/utils/password";
 
-import { API_URL } from "@/config";
+import { api } from "@/services/api";
 
 interface ForgotPasswordModalProps {
     lang: Language;
@@ -86,37 +86,19 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
 
         setIsSubmitting(true);
 
-        try {
-            const response = await fetch(
-                `${API_URL}/auth/password/reset/request`,
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify({
-                        email: email.trim().toLowerCase(),
-                    }),
-                }
-            );
+        const result = await api("/auth/password/reset/request", "POST", {
+            email: email.trim().toLowerCase(),
+        });
+        setIsSubmitting(false);
 
-            const data = await response.json().catch(() => ({}));
-
-            if (!response.ok || data.ok === false) {
-                throw new Error(
-                    data.message || "Failed to send reset code"
-                );
-            }
-
-            setGrantToken("");
-            setCountdown(300);
-            setStep("verify");
-        } catch (err) {
-            const errorMsg = err instanceof Error ? err.message : "An error occurred";
-            setError(getTranslatedError(errorMsg));
-        } finally {
-            setIsSubmitting(false);
+        if (!result.ok) {
+            setError(getTranslatedError(result.message || "Failed to send reset code"));
+            return;
         }
+
+        setGrantToken("");
+        setCountdown(300);
+        setStep("verify");
     };
 
     const handleVerifyCode = async (event: FormEvent<HTMLFormElement>) => {
@@ -130,41 +112,24 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
 
         setIsSubmitting(true);
 
-        try {
-            const response = await fetch(
-                `${API_URL}/auth/password/reset/verify`,
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify({
-                        email: email.trim().toLowerCase(),
-                        code: code.trim(),
-                    }),
-                }
-            );
+        const result = await api<{ grantToken?: string }>("/auth/password/reset/verify", "POST", {
+            email: email.trim().toLowerCase(),
+            code: code.trim(),
+        });
+        setIsSubmitting(false);
 
-            const data = await response.json().catch(() => ({}));
-
-            if (!response.ok || data.ok === false) {
-                throw new Error(
-                    data.message || "Invalid verification code"
-                );
-            }
-
-            if (typeof data.grantToken !== "string" || !data.grantToken) {
-                throw new Error("Verification failed");
-            }
-
-            setGrantToken(data.grantToken);
-            setStep("reset");
-        } catch (err) {
-            const errorMsg = err instanceof Error ? err.message : "Verification failed";
-            setError(getTranslatedError(errorMsg));
-        } finally {
-            setIsSubmitting(false);
+        if (!result.ok) {
+            setError(getTranslatedError(result.message || "Invalid verification code"));
+            return;
         }
+
+        if (typeof result.data.grantToken !== "string" || !result.data.grantToken) {
+            setError(getTranslatedError("Verification failed"));
+            return;
+        }
+
+        setGrantToken(result.data.grantToken);
+        setStep("reset");
     };
 
     const handleResetPassword = async (
@@ -190,37 +155,19 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
 
         setIsSubmitting(true);
 
-        try {
-            const response = await fetch(
-                `${API_URL}/auth/password/reset`,
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify({
-                        email: email.trim().toLowerCase(),
-                        grantToken,
-                        newPassword,
-                    }),
-                }
-            );
+        const result = await api("/auth/password/reset", "POST", {
+            email: email.trim().toLowerCase(),
+            grantToken,
+            newPassword,
+        });
+        setIsSubmitting(false);
 
-            const data = await response.json().catch(() => ({}));
-
-            if (!response.ok || data.ok === false) {
-                throw new Error(
-                    data.message || "Failed to reset password"
-                );
-            }
-
-            setStep("success");
-        } catch (err) {
-            const errorMsg = err instanceof Error ? err.message : "Password reset failed";
-            setError(getTranslatedError(errorMsg));
-        } finally {
-            setIsSubmitting(false);
+        if (!result.ok) {
+            setError(getTranslatedError(result.message || "Failed to reset password"));
+            return;
         }
+
+        setStep("success");
     };
 
     const formatTime = (seconds: number) => {

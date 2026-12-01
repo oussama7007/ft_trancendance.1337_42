@@ -20,7 +20,7 @@ import { Label } from "@/components/ui/label";
 import { Alert } from "@/components/ui/alert";
 import { ForgotPasswordModal } from "@/Components/auth/ForgotPasswordModal";
 
-import { API_URL } from "@/config";
+import { api } from "@/services/api";
 
 type LoginUser = {
     id: number;
@@ -29,6 +29,13 @@ type LoginUser = {
     dateOfBirth: string;
     email: string;
     avatarUrl?: string | null;
+};
+
+// What the three login routes answer: the user, or a 2FA challenge to pass first.
+type LoginAnswer = {
+    requiresTwoFactor?: boolean;
+    challengeToken?: string;
+    user?: LoginUser;
 };
 
 interface LoginPageProps {
@@ -64,89 +71,66 @@ export function LoginPage({ lang ,onLoginSuccess }: LoginPageProps) {
         setLoginErrorKey('');
         setIsSubmitting(true);
 
-        try {
-            const response = await fetch(`${API_URL}/auth/google/login`, {
-            method: 'POST',
-            credentials: 'include',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ credential }),
-        });
+        const result = await api<LoginAnswer>('/auth/google/login', 'POST', { credential });
+        setIsSubmitting(false);
 
-        const data = await response.json().catch(() => ({}));
-
-        if (!response.ok || data.ok === false) {
-            if (data.code === 'GOOGLE_ACCOUNT_NOT_REGISTERED') {
+        if (!result.ok) {
+            if (result.code === 'GOOGLE_ACCOUNT_NOT_REGISTERED') {
                 setLoginErrorKey('googleNotRegistered');
-            } else if (data.code === 'GOOGLE_ACCOUNT_NOT_LINKED') {
+            } else if (result.code === 'GOOGLE_ACCOUNT_NOT_LINKED') {
                 setLoginErrorKey('googleNotLinked');
-            } else if (response.ok) {
-                setError(t.googleLoginFailed);
+            } else if (result.status >= 500) {
+                setError(`${t.googleLoginFailed} (${result.status})`);
             } else {
-                setError(`${t.googleLoginFailed} (${response.status})`);
+                setError(t.googleLoginFailed);
             }
             return;
         }
 
-        if (data.requiresTwoFactor) {
-            setChallengeToken(data.challengeToken);
+        finishLogin(result.data);
+    }
+
+    // After the password or Google step: ask for the 2FA code, or enter the app.
+    function finishLogin(answer: LoginAnswer) {
+        if (answer.requiresTwoFactor) {
+            setChallengeToken(answer.challengeToken ?? '');
+            setPassword('');
             return;
         }
 
-        onLoginSuccess(data.user);
-    } catch {
-        setError(t.googleLoginFailed);
-    } finally {
-        setIsSubmitting(false);
+        if (!answer.user) {
+            setError(t.missingUser);
+            return;
+        }
+
+        onLoginSuccess(answer.user);
     }
-}
+
     async function handleTotpVerify(
-    event: FormEvent<HTMLFormElement>,
-) {
-    event.preventDefault();
-    setError('');
-    setIsSubmitting(true);
+        event: FormEvent<HTMLFormElement>,
+    ) {
+        event.preventDefault();
+        setError('');
+        setIsSubmitting(true);
 
-    try {
-        const response = await fetch(
-            `${API_URL}/auth/2fa/totp/login/verify`,
-            {
-                method: 'POST',
-                credentials: 'include',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    challengeToken,
-                    code: totpCode,
-                }),
-            },
-        );
-
-        const data = await response.json();
-
-        if (!response.ok || data.ok === false) {
-            throw new Error(
-                data.message || 'TOTP verification failed',
-            );
-        }
-
-        if (!data.user) {
-            throw new Error('User was not returned');
-        }
-
-        onLoginSuccess(data.user);
-    } catch (error) {
-        setError(
-            error instanceof Error
-                ? error.message
-                : 'TOTP verification failed',
-        );
-    } finally {
+        const result = await api<LoginAnswer>('/auth/2fa/totp/login/verify', 'POST', {
+            challengeToken,
+            code: totpCode,
+        });
         setIsSubmitting(false);
+
+        if (!result.ok) {
+            setError(result.message || 'TOTP verification failed');
+            return;
+        }
+
+        if (!result.data.user) {
+            setError('User was not returned');
+            return;
+        }
+
+        onLoginSuccess(result.data.user);
     }
-}
 
 
     async function handleLogin(event: FormEvent<HTMLFormElement>) {
@@ -168,47 +152,24 @@ export function LoginPage({ lang ,onLoginSuccess }: LoginPageProps) {
 
         setIsSubmitting(true);
 
-        try {
-            const response = await fetch(`${API_URL}/auth/login`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                },
-                credentials: "include",
-                body: JSON.stringify({
-                    email: cleanEmail.toLowerCase(),
-                    password,
-                }),
-            });
+        const result = await api<LoginAnswer>('/auth/login', 'POST', {
+            email: cleanEmail.toLowerCase(),
+            password,
+        });
+        setIsSubmitting(false);
 
-            const data = await response.json();
-
-            if (!response.ok) {
-                setLoginErrorKey('connectionError');
-                return;
-            }
-
-            if (data.ok === false) {
-                setLoginErrorKey('invalidCredentials');
-                return;
-            }
-            if (data.requiresTwoFactor) {
-                setChallengeToken(data.challengeToken);
-                setPassword('');
-                return;
-            }
-
-            if (!data.user) {
-                setError(t.missingUser);
-                return;
-            }
-
-            onLoginSuccess(data.user);
-        } catch {
-            setLoginErrorKey('connectionError');
-        } finally {
-            setIsSubmitting(false);
+        if (!result.ok) {
+            // No answer or a server error is a connection problem.
+            // Any other failure means a wrong email or password.
+            setLoginErrorKey(
+                result.status === 0 || result.status >= 500
+                    ? 'connectionError'
+                    : 'invalidCredentials',
+            );
+            return;
         }
+
+        finishLogin(result.data);
     }
 
 

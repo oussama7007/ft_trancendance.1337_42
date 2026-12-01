@@ -10,7 +10,7 @@ import { PasswordField } from '../auth/PasswordField';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
-import { API_URL } from '../../config';
+import { api } from '../../services/api';
 
 interface Props {
     lang: Language;
@@ -58,47 +58,6 @@ export function EmailChangeSettings({
         return 'requestFailed';
     }
 
-    async function request(
-        path: string,
-        body: object,
-        badRequestKey: ErrorKey,
-    ) {
-        const response = await fetch(`${API_URL}${path}`, {
-            method: 'POST',
-            credentials: 'include',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-        });
-
-        const data = await response.json().catch(() => ({}));
-
-        if (!response.ok || data?.ok === false) {
-            const status = response.ok ? Number(data.status) : response.status;
-
-            throw new Error(errorKeyForStatus(status, badRequestKey));
-        }
-
-        return data;
-    }
-
-    function setRequestError(error: unknown) {
-        const value = error instanceof Error ? error.message : '';
-        const validKeys: ErrorKey[] = [
-            'invalidEmail',
-            'currentPasswordRequired',
-            'currentPasswordError',
-            'emailAlreadyUsed',
-            'emailSameAsCurrent',
-            'tooManyRequests',
-            'invalidCode',
-            'requestFailed',
-        ];
-
-        setErrorKey(validKeys.includes(value as ErrorKey)
-            ? value as ErrorKey
-            : 'requestFailed');
-    }
-
     async function sendCode(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
         setErrorKey('');
@@ -124,25 +83,21 @@ export function EmailChangeSettings({
             return;
         }
 
-        try {
-            setLoading(true);
-            await request(
-                '/auth/email/change/start',
-                {
-                    email: newEmail,
-                    currentPassword,
-                },
-                'emailSameAsCurrent',
-            );
+        setLoading(true);
+        const result = await api('/auth/email/change/start', 'POST', {
+            email: newEmail,
+            currentPassword,
+        });
+        setLoading(false);
 
-            setCodeSent(true);
-            setCode('');
-            setMessageKey('codeSent');
-        } catch (error) {
-            setRequestError(error);
-        } finally {
-            setLoading(false);
+        if (!result.ok) {
+            setErrorKey(errorKeyForStatus(result.status, 'emailSameAsCurrent'));
+            return;
         }
+
+        setCodeSent(true);
+        setCode('');
+        setMessageKey('codeSent');
     }
 
     async function verifyEmail(event: React.FormEvent<HTMLFormElement>) {
@@ -155,25 +110,21 @@ export function EmailChangeSettings({
             return;
         }
 
-        try {
-            setLoading(true);
-            const data = await request(
-                '/auth/email/change/verify',
-                { code },
-                'invalidCode',
-            );
+        setLoading(true);
+        const result = await api<{ email: string }>('/auth/email/change/verify', 'POST', { code });
+        setLoading(false);
 
-            onEmailChanged(data.email);
-            setNewEmail('');
-            setCurrentPassword('');
-            setCode('');
-            setCodeSent(false);
-            setMessageKey('success');
-        } catch (error) {
-            setRequestError(error);
-        } finally {
-            setLoading(false);
+        if (!result.ok) {
+            setErrorKey(errorKeyForStatus(result.status, 'invalidCode'));
+            return;
         }
+
+        onEmailChanged(result.data.email);
+        setNewEmail('');
+        setCurrentPassword('');
+        setCode('');
+        setCodeSent(false);
+        setMessageKey('success');
     }
 
     function cancelChange() {

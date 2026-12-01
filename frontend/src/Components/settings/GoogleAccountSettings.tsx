@@ -8,56 +8,16 @@ import { Link2 } from 'lucide-react';
 import type { Language } from '../../types';
 import { translations } from '../../translations';
 
-import { API_URL } from '../../config';
-
-
+import { api, type ApiResult } from '../../services/api';
 
 interface Props {
     lang: Language;
 }
 
-
 interface SecurityData {
     googleEmail: string | null;
     totp2faEnabled: boolean;
 }
-
-async function request<T>(
-    path: string,
-    method = 'GET',
-    body?: object,
-): Promise<T> {
-    const response = await fetch(`${API_URL}${path}`, {
-        method,
-        credentials: 'include',
-        headers: body
-            ? { 'Content-Type': 'application/json' }
-            : undefined,
-        body: body ? JSON.stringify(body) : undefined,
-    });
-
-    const data = await response.json().catch(() => ({}));
-
-    if (!response.ok || data?.ok === false) {
-        const status = response.ok ? Number(data.status) : response.status;
-        const message = status === 503
-            ? 'googleNotConfigured'
-            : status === 409
-                ? 'googleAlreadyLinked'
-                : data?.message === 'Current password is incorrect'
-                    ? 'currentPasswordError'
-                    : data?.message === 'Invalid verification code'
-                        ? 'invalidCode'
-                        : status === 401
-                            ? 'googleAuthFailed'
-                            : 'requestFailed';
-
-        throw new Error(message);
-    }
-
-    return data as T;
-}
-
 
 export function GoogleAccountSettings({ lang }: Props) {
     const t = translations[lang].settings.security;
@@ -72,74 +32,54 @@ export function GoogleAccountSettings({ lang }: Props) {
     const [message, setMessage] = useState('');
     const [loading, setLoading] = useState(false);
 
-    function getErrorMessage(error: unknown): string {
-        if (error instanceof Error) {
-            if (error.message === 'googleNotConfigured') {
-                return t.googleNotConfigured;
-            }
-
-            if (error.message === 'googleAuthFailed') {
-                return t.googleAuthFailed;
-            }
-
-            if (error.message === 'googleAlreadyLinked') {
-                return t.googleAlreadyLinked;
-            }
-
-            if (error.message === 'currentPasswordError') {
-                return t.currentPasswordError;
-            }
-
-            if (error.message === 'invalidCode') {
-                return authT.invalidCode;
-            }
-        }
+    // Picks the translated text for a failed request.
+    function errorText(result: ApiResult<unknown>): string {
+        if (result.status === 503) return t.googleNotConfigured;
+        if (result.status === 409) return t.googleAlreadyLinked;
+        if (result.message === 'Current password is incorrect') return t.currentPasswordError;
+        if (result.message === 'Invalid verification code') return authT.invalidCode;
+        if (result.status === 401) return t.googleAuthFailed;
 
         return t.requestFailed;
     }
 
     async function loadSecurity() {
-        const data = await request<SecurityData>(
-            '/auth/security',
-        );
+        const result = await api<SecurityData>('/auth/security');
 
-        setGoogleEmail(data.googleEmail);
-        setTotpEnabled(data.totp2faEnabled);
+        if (!result.ok) {
+            setError(errorText(result));
+            return;
+        }
+
+        setGoogleEmail(result.data.googleEmail);
+        setTotpEnabled(result.data.totp2faEnabled);
     }
 
     useEffect(() => {
-        loadSecurity().catch((error: Error) => {
-            setError(getErrorMessage(error));
-        });
+        void loadSecurity();
     }, []);
 
     async function linkGoogle(credential: string) {
         setError('');
         setMessage('');
+        setLoading(true);
 
-        try {
-            setLoading(true);
+        const result = await api('/auth/google/link', 'POST', {
+            credential,
+            currentPassword,
+            code: code || undefined,
+        });
 
-            await request(
-                '/auth/google/link',
-                'POST',
-                {
-                    credential,
-                    currentPassword,
-                    code: code || undefined,
-                },
-            );
-
+        if (result.ok) {
             setCurrentPassword('');
             setCode('');
             await loadSecurity();
-
             setMessage(t.googleConnectSuccess);
-        } catch (error) {
-            setError(getErrorMessage(error));
-        } finally {
-            setLoading(false);
+        } else {
+            setError(errorText(result));
         }
+
+        setLoading(false);
     }
 
     return (
