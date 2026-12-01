@@ -232,11 +232,6 @@ function App() {
                                     <SettingsPage
                                         user={currentUser}
                                         lang={lang}
-                                        onEmailChanged={(newEmail: string) => {
-                                            setCurrentUser((previous) =>
-                                                previous ? { ...previous, email: newEmail } : previous,
-                                            );
-                                        }}
                                         onUserUpdated={(updatedUser) => {
                                             setCurrentUser((previous) =>
                                                 previous

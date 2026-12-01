@@ -58,12 +58,6 @@ type SignUpErrorKey =
     | 'connectionError';
 
 
-function barColor(step: number, currentStep: number) {
-    if (step <= currentStep) {
-        return "bg-primary";
-    }
-    return "bg-muted";
-}
 function getTodayDate(): string {
     return new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Africa/Casablanca',
@@ -366,24 +360,12 @@ export function SignUpPage({
 
 
 
-    let title = "";
-    let description = "";
-
-    if (currentStep === 1) {
-        title = t.createAccountTitle;
-        description = t.personalInfoDescription;
-    } else if (currentStep === 2) {
-        title = t.verifyContactTitle;
-        description = t.verifyContactDescription;
-    } else {
-        title = t.createPasswordTitle;
-        description = t.createPasswordDescription;
-    }
-
-
-    const showStep1 = currentStep === 1;
-    const showStep2 = currentStep === 2;
-    const showStep3 = currentStep === 3;
+    // The title and description of each of the three steps.
+    const { title, description } = [
+        { title: t.createAccountTitle, description: t.personalInfoDescription },
+        { title: t.verifyContactTitle, description: t.verifyContactDescription },
+        { title: t.createPasswordTitle, description: t.createPasswordDescription },
+    ][currentStep - 1];
 
 
 
@@ -397,9 +379,12 @@ export function SignUpPage({
                             </p>
 
                             <div className="flex gap-2">
-                                <div className={"h-1.5 flex-1 rounded-full " + barColor(1, currentStep)} />
-                                <div className={"h-1.5 flex-1 rounded-full " + barColor(2, currentStep)} />
-                                <div className={"h-1.5 flex-1 rounded-full " + barColor(3, currentStep)} />
+                                {[1, 2, 3].map((step) => (
+                                    <div
+                                        key={step}
+                                        className={"h-1.5 flex-1 rounded-full " + (step <= currentStep ? "bg-primary" : "bg-muted")}
+                                    />
+                                ))}
                             </div>
                         
                     
@@ -439,7 +424,7 @@ export function SignUpPage({
 
 
                   
-                    {showStep1 && (
+                    {currentStep === 1 && (
                         <form onSubmit={handlePersonalInfo}  className="space-y-4">
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <div className="space-y-2">
@@ -500,7 +485,7 @@ export function SignUpPage({
                     )}
 
                 
-                    {showStep2 && (
+                    {currentStep === 2 && (
                         <div className="space-y-6">
 
                    
@@ -565,7 +550,7 @@ export function SignUpPage({
                     )}
 
                 
-                    {showStep3 && (
+                    {currentStep === 3 && (
                         <form onSubmit={handlePassword} className="space-y-4 text-start">
 
                             <PasswordField

@@ -17,30 +17,21 @@ import { updateMyProfile } from '../services/profile';
 interface SettingsPageProps {
     user: User;
     lang: Language;
-    onEmailChanged: (newEmail: string) => void;
     onUserUpdated: (user: Partial<User>) => void;
 }
 
 export function SettingsPage({
     user,
     lang,
-    onEmailChanged,
     onUserUpdated,
-
 }: SettingsPageProps) {
     const t = translations[lang].settings;
     const sidebarT = translations[lang].profile.sidebar;
 
     const notAvailable = t.account.notAvailable;
 
-    async function saveFirstName(firstName: string) {
-        const updated = await updateMyProfile({ firstName });
-        onUserUpdated(updated);
-    }
-
-    async function saveLastName(lastName: string) {
-        const updated = await updateMyProfile({ lastName });
-        onUserUpdated(updated);
+    async function saveName(field: 'firstName' | 'lastName', value: string) {
+        onUserUpdated(await updateMyProfile({ [field]: value }));
     }
 
     return (
@@ -68,31 +59,21 @@ export function SettingsPage({
                             icon={UserRound}
                         >
                             <div className="grid gap-5 sm:grid-cols-2">
-                                <EditableNameField
-                                    id="settings-first-name"
-                                    label={t.account.firstName}
-                                    value={user.firstName}
-                                    editLabel={t.account.edit}
-                                    saveLabel={t.account.save}
-                                    cancelLabel={t.account.cancel}
-                                    savingLabel={t.account.saving}
-                                    errorLabel={t.account.nameRequired}
-                                    invalidLabel={translations[lang].auth.invalidName}
-                                    onSave={saveFirstName}
-                                />
-
-                                <EditableNameField
-                                    id="settings-last-name"
-                                    label={t.account.lastName}
-                                    value={user.lastName}
-                                    editLabel={t.account.edit}
-                                    saveLabel={t.account.save}
-                                    cancelLabel={t.account.cancel}
-                                    savingLabel={t.account.saving}
-                                    errorLabel={t.account.nameRequired}
-                                    invalidLabel={translations[lang].auth.invalidName}
-                                    onSave={saveLastName}
-                                />
+                                {(['firstName', 'lastName'] as const).map((field) => (
+                                    <EditableNameField
+                                        key={field}
+                                        id={`settings-${field}`}
+                                        label={t.account[field]}
+                                        value={user[field]}
+                                        editLabel={t.account.edit}
+                                        saveLabel={t.account.save}
+                                        cancelLabel={t.account.cancel}
+                                        savingLabel={t.account.saving}
+                                        errorLabel={t.account.nameRequired}
+                                        invalidLabel={translations[lang].auth.invalidName}
+                                        onSave={(value) => saveName(field, value)}
+                                    />
+                                ))}
 
                                 <div>
                                     <p className="text-xs font-medium text-irent-muted">
@@ -122,7 +103,7 @@ export function SettingsPage({
                         <EmailChangeSettings
                             lang={lang}
                             currentEmail={user.email}
-                            onEmailChanged={onEmailChanged}
+                            onEmailChanged={(email) => onUserUpdated({ email })}
                         />
                         <SecuritySettings lang={lang} />
 
