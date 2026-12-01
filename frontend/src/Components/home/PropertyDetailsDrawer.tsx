@@ -69,7 +69,6 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
   const requestStatus = liveRequest?.status ?? storedStatus;
   const conversationId = liveRequest?.conversationId ?? storedConversationId;
   const [loading, setLoading] = useState<boolean>(false);
-  const [loading, setLoading] = useState<boolean>(false);
   // Both are remembered per listing, so they reset by themselves when another listing opens.
   const [contactErrorFor, setContactErrorFor] = useState<{ listingId: number; message: ChatErrorMessage } | null>(null);
   const [blockedListingId, setBlockedListingId] = useState<number | null>(null);
@@ -147,6 +146,7 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
 
     if (currentUserId === undefined) {
       goToSignIn();
+    }
 
     if (currentUserId === undefined) {
       setShowLoginPrompt(true);
