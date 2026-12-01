@@ -11,13 +11,7 @@ const buttonVariants = cva(
 
                 outline: "border border-irent-border bg-irent-surface text-irent-primary hover:bg-irent-background",
 
-                secondary: "bg-irent-accent-soft text-irent-primary hover:bg-irent-background",
-
                 ghost: "text-irent-primary hover:bg-irent-background",
-
-                destructive: "bg-irent-danger text-white hover:opacity-90",
-
-                link: "text-irent-primary underline-offset-4 hover:underline",
             },
 
             size: {
@@ -43,7 +37,6 @@ function Button({
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
   return (
     <ButtonPrimitive
-      data-slot="button"
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
     />
