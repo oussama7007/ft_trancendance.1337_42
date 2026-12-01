@@ -1,13 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { Language } from "@/types";
 import { translations } from "@/translations";
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from "@/components/ui/card";
+import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -177,15 +171,8 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
     };
 
     return (
-        <div
-            className="fixed inset-0 bg-black/30 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
-        >
-            <Card className="w-full max-w-md">
-                <CardHeader>
-                    <CardTitle className="text-xl">
-                        {t.resetPassword}
-                    </CardTitle>
-                    <CardDescription className="text-sm">
+        <Dialog open title={t.resetPassword} closeLabel={t.close} onClose={onClose}>
+                    <p className="mb-4 text-sm text-irent-muted">
                         {step === "email"
                             ? t.enterEmailForReset
                             : step === "verify"
@@ -193,10 +180,8 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
                             : step === "reset"
                             ? t.enterNewPassword
                             : t.passwordResetSuccess}
-                    </CardDescription>
-                </CardHeader>
+                    </p>
 
-                <CardContent>
                     {error && (
                         <Alert variant="danger" className="mb-4">
                             {error}
@@ -359,8 +344,6 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
                             </Button>
                         </div>
                     )}
-                </CardContent>
-            </Card>
-        </div>
+        </Dialog>
     );
 }

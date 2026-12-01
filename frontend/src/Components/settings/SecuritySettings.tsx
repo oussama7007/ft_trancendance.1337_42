@@ -12,6 +12,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { AccountSection } from '../shared/AccountSection';
 import { PasswordField } from '../auth/PasswordField';
 import { PasswordStrength } from '../auth/PasswordStrength';
+import { Badge } from '@/components/ui/badge';
 
 import { isPasswordValid } from '../../utils/password';
 import type { Language } from '../../types';
@@ -348,10 +349,10 @@ export function SecuritySettings({ lang }: Props) {
                 <div className="space-y-4">
                     <div className="flex items-center gap-2 text-sm">
                         <ShieldCheck size={18} />
-                        <span>
-                            {t.status}:{' '}
+                        <span>{t.status}:</span>
+                        <Badge variant={totpEnabled ? 'success' : 'outline'}>
                             {totpEnabled ? t.enabled : t.disabled}
-                        </span>
+                        </Badge>
                     </div>
 
                     {totpSetupStep === 'idle' && !totpEnabled && (
