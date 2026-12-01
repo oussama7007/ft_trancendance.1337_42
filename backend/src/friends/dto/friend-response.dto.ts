@@ -5,6 +5,7 @@ export class FriendUserDto {
   id!: number;
   firstName!: string;
   lastName!: string;
+  avatarUrl!: string | null;
 }
 
 export class FriendshipStatusDto {
@@ -14,6 +15,7 @@ export class FriendshipStatusDto {
 export class FriendDto {
   user!: FriendUserDto;
   since!: Date;
+  online!: boolean;
 }
 
 export class FriendRequestDto {

@@ -62,6 +62,7 @@ describe('toFriendUser', () => {
       id: SARA,
       firstName: 'Sara',
       lastName: 'Test',
+      avatarUrl: null,
     });
   });
 });

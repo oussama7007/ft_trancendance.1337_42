@@ -7,6 +7,7 @@ import
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
+import { ChatGateway } from '../chat/chat.gateway.js';
 import { InterestRequest, InterestRequestStatus } from '../chat/entities/interest-request.entity.js';
 import { Listing } from '../listings/listing.entity.js';
 import { ChatHandshakeDto, HandshakeResponseDto } from './dto/handshake-response.dto.js';
@@ -19,6 +20,7 @@ export class HandshakeService {
     @InjectRepository(Handshake) private readonly handshakeRepository: Repository<Handshake>,
     @InjectRepository(Listing) private readonly listingRepository: Repository<Listing>,
     @InjectRepository(InterestRequest) private readonly interestRequestRepository: Repository<InterestRequest>,
+    private readonly chatGateway: ChatGateway,
   ) {}
 
   // finds the listing of a chat from its accepted interest request
@@ -83,6 +85,8 @@ export class HandshakeService {
       },
       { confirmedAt: new Date() },
     );
+
+    this.chatGateway.emitHandshakeChanged(listingId, clientId, ownerId);
 
     const handshake = await this.handshakeRepository.findOneBy({ listingId, clientId });
     return toResponse(handshake, userId);
