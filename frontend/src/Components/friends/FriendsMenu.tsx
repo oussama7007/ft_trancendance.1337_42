@@ -130,6 +130,7 @@ export function FriendsMenu({ lang }: FriendsMenuProps)
             {tab === 'find' && (
               <FindPeople
                 t={t}
+                requests={requests}
                 onAdd={sendRequest}
                 onCancel={cancelRequest}
                 onAccept={acceptRequest}

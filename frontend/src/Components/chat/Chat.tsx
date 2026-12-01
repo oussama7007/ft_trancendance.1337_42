@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BellRing, MessageSquareOff } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bell, BellOff, MessageSquareOff } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import ConversationList from "./ConversationList";
 import MessageList from "./MessageList";
@@ -7,15 +7,16 @@ import MessageInput from "./MessageInput";
 import ChatAvatar from "./ChatAvatar";
 import PeerProfilePanel from "./PeerProfilePanel";
 import type { Language } from "../../types";
-import { chatService } from "../../services/chatService";
+import { ChatApiError, chatService } from "../../services/chatService";
 import type { ApiConversation, ApiMessage } from "../../services/chatService";
 import { translations } from "../../translations";
-import { formatChatError } from "./chatErrorFormatter";
+import { chatError, type ChatErrorMessage } from "./chatErrorFormatter";
 import { fmt, formatLastSeen } from "./chatUtils";
 import ChatHandshake from "../handshakes/ChatHandshake";
 import { useChat } from "../../context/chatContextValue";
 import ConfirmDialog from "./ConfirmDialog";
 import type { ConfirmAction } from "./ConfirmDialog";
+import StorageFullDialog from "./StorageFullDialog";
 
 interface Thread {
   messages: ApiMessage[];
@@ -29,15 +30,21 @@ interface ChatProps {
 
 const TYPING_TIMEOUT_MS = 5000;
 
+// A read receipt can arrive before an older copy of the same message
+// (the HTTP answer or the socket echo), so a message never goes back from read to unread.
+function keepReadAt(incoming: ApiMessage, known: ApiMessage | null | undefined): ApiMessage {
+  return known?.id === incoming.id && known.readAt && !incoming.readAt ? { ...incoming, readAt: known.readAt } : incoming;
+}
+
 function mergeMessages(current: ApiMessage[], incoming: ApiMessage[]): ApiMessage[] {
   const byId = new Map(current.map((message) => [message.id, message]));
-  for (const message of incoming) byId.set(message.id, message);
+  for (const message of incoming) byId.set(message.id, keepReadAt(message, byId.get(message.id)));
   return Array.from(byId.values()).sort((a, b) => a.id - b.id);
 }
 
 function Chat({ lang }: ChatProps) {
   const t = translations[lang] ?? translations.en;
-  const { socket, refreshUnread, setActiveConversation, notificationPermission, requestNotificationPermission } = useChat();
+  const { socket, refreshUnread, setActiveConversation } = useChat();
 
   const [conversations, setConversations] = useState<ApiConversation[]>([]);
   const [threads, setThreads] = useState<Record<number, Thread>>({});
@@ -46,10 +53,12 @@ function Chat({ lang }: ChatProps) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [typingIds, setTypingIds] = useState<Set<number>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ChatErrorMessage | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [dialog, setDialog] = useState<{ title: string; description?: string; actions: ConfirmAction[] } | null>(null);
+  // Open while a file waits for the user to free storage; resolve(true) sends it, resolve(false) cancels.
+  const [storagePrompt, setStoragePrompt] = useState<{ needed: number; resolve: (send: boolean) => void } | null>(null);
 
   const [searchParams] = useSearchParams();
   const requestedId = Number(searchParams.get("conversationId")) || null;
@@ -58,9 +67,8 @@ function Chat({ lang }: ChatProps) {
   const conversationsRef = useRef<ApiConversation[]>([]);
   const threadsRef = useRef<Record<number, Thread>>({});
   const typingTimers = useRef(new Map<number, number>());
-  const langRef = useRef(lang);
+  const peerReadAt = useRef(new Map<number, string>());
 
-  useEffect(() => { langRef.current = lang; }, [lang]);
   useEffect(() => { conversationsRef.current = conversations; }, [conversations]);
   useEffect(() => { threadsRef.current = threads; }, [threads]);
 
@@ -95,11 +103,12 @@ function Chat({ lang }: ChatProps) {
         setSelectedId((previousId) => {
           if (requested) return requested;
           if (previousId !== null && list.some((c) => c.id === previousId)) return previousId;
-          if (searchQuery.trim()) return previousId;
-          return list[0]?.id ?? null;
+          // Like WhatsApp: never open a conversation by itself, so its messages
+          // stay unread (with their counter) until the user clicks it.
+          return searchQuery.trim() ? previousId : null;
         });
       } catch (err) {
-        if (!cancelled) setError(formatChatError(err, langRef.current, translations[langRef.current].chat.loadError));
+        if (!cancelled) setError(() => chatError(err, "loadError"));
       } finally {
         if (!cancelled) setIsLoading(false);
       }
@@ -134,7 +143,7 @@ function Chat({ lang }: ChatProps) {
         if (conversation?.unreadCount && document.visibilityState === "visible") markRead(selectedId);
       })
       .catch((err) => {
-        if (!cancelled) setError(formatChatError(err, langRef.current, translations[langRef.current].chat.loadError));
+        if (!cancelled) setError(() => chatError(err, "loadError"));
       });
 
     return () => { cancelled = true; };
@@ -168,11 +177,16 @@ function Chat({ lang }: ChatProps) {
       }));
     } catch (err) {
       setThreads((previous) => ({ ...previous, [conversationId]: { ...previous[conversationId], loadingOlder: false } }));
-      setError(formatChatError(err, lang, t.chat.loadError));
+      setError(() => chatError(err, "loadError"));
     }
   }
 
-  const addMessage = useCallback((message: ApiMessage) => {
+  const addMessage = useCallback((incoming: ApiMessage) => {
+    const readAt = peerReadAt.current.get(incoming.conversationId);
+    const message =
+      incoming.isMine && !incoming.readAt && readAt && new Date(incoming.createdAt) <= new Date(readAt)
+        ? { ...incoming, readAt }
+        : incoming;
     const id = message.conversationId;
 
     setThreads((previous) =>
@@ -188,7 +202,7 @@ function Chat({ lang }: ChatProps) {
       const countsAsUnread = !message.isMine && !isOnScreen(id) && isNewer && !message.deleted;
       const updated: ApiConversation = {
         ...existing,
-        lastMessage: isNewer ? message : existing.lastMessage,
+        lastMessage: isNewer ? keepReadAt(message, existing.lastMessage) : existing.lastMessage,
         updatedAt: isNewer ? message.createdAt : existing.updatedAt,
         unreadCount: countsAsUnread ? existing.unreadCount + 1 : existing.unreadCount,
       };
@@ -258,7 +272,25 @@ function Chat({ lang }: ChatProps) {
       }
     };
 
-    const handleDeleted = (message: ApiMessage) => addMessage(message);
+    // Only replace a message that is already shown: one hidden with "delete for me" must not come back.
+    const handleDeleted = (message: ApiMessage) => {
+      setThreads((previous) => {
+        const thread = previous[message.conversationId];
+        if (!thread || !thread.messages.some((m) => m.id === message.id)) return previous;
+        return {
+          ...previous,
+          [message.conversationId]: {
+            ...thread,
+            messages: thread.messages.map((m) => (m.id === message.id ? message : m)),
+          },
+        };
+      });
+      setConversations((previous) =>
+        previous.map((c) =>
+          c.id === message.conversationId && c.lastMessage?.id === message.id ? { ...c, lastMessage: message } : c,
+        ),
+      );
+    };
 
     const handlePeerUpdated = ({ conversationId, name, avatarUrl }: { conversationId: number; name: string | null; avatarUrl: string | null }) => {
       setConversations((previous) =>
@@ -277,6 +309,7 @@ function Chat({ lang }: ChatProps) {
     };
 
     const handleRead = ({ conversationId, readAt }: { conversationId: number; readAt: string }) => {
+      peerReadAt.current.set(conversationId, readAt);
       setThreads((previous) => {
         const current = previous[conversationId];
         if (!current) return previous;
@@ -315,6 +348,9 @@ function Chat({ lang }: ChatProps) {
 
     const handleReconnect = () => setReloadKey((key) => key + 1);
 
+    const handleMuteChanged = ({ conversationId, muted }: { conversationId: number; muted: boolean }) =>
+      setConversations((previous) => previous.map((c) => (c.id === Number(conversationId) ? { ...c, muted } : c)));
+
     socket.on("newMessage", handleNewMessage);
     socket.on("messageDeleted", handleDeleted);
     socket.on("messageHidden", handleHidden);
@@ -324,6 +360,7 @@ function Chat({ lang }: ChatProps) {
     socket.on("conversationRead", handleConversationRead);
     socket.on("presence", handlePresence);
     socket.on("typing", handleTyping);
+    socket.on("muteChanged", handleMuteChanged);
     socket.io.on("reconnect", handleReconnect);
 
     return () => {
@@ -336,6 +373,7 @@ function Chat({ lang }: ChatProps) {
       socket.off("conversationRead", handleConversationRead);
       socket.off("presence", handlePresence);
       socket.off("typing", handleTyping);
+      socket.off("muteChanged", handleMuteChanged);
       socket.io.off("reconnect", handleReconnect);
     };
   }, [socket, addMessage, markRead, setTyping, removeMessage]);
@@ -347,21 +385,52 @@ function Chat({ lang }: ChatProps) {
       addMessage(await chatService.sendMessage(selected.id, content));
       return true;
     } catch (err) {
-      setError(formatChatError(err, lang, t.chat.sendError));
+      setError(() => chatError(err, "sendError"));
       return false;
     }
   }
 
-  async function handleSendAttachment(file: Blob, fileName: string, caption: string, duration?: number): Promise<boolean> {
+  async function handleSendAttachment(
+    file: Blob,
+    fileName: string,
+    caption: string,
+    duration?: number,
+    onProgress?: (percent: number) => void,
+  ): Promise<boolean> {
     if (!selected) return false;
+    const conversationId = selected.id;
     setError(null);
-    try {
-      addMessage(await chatService.sendAttachment(selected.id, file, fileName, caption, duration));
-      return true;
-    } catch (err) {
-      setError(formatChatError(err, lang, t.chat.sendError));
+
+    // Check the storage before every upload, so a big video is not uploaded for nothing.
+    // If the check itself fails, the server still checks the quota below.
+    const storage = await chatService.getStorage().catch(() => null);
+    if (storage && storage.used + file.size > storage.limit && !(await waitForFreeSpace(file.size))) {
       return false;
     }
+
+    for (;;) {
+      try {
+        addMessage(await chatService.sendAttachment(conversationId, file, fileName, caption, duration, onProgress));
+        return true;
+      } catch (err) {
+        // Storage filled up meanwhile (another tab, a race): ask again instead of just failing.
+        if (err instanceof ChatApiError && err.code === "QUOTA") {
+          if (await waitForFreeSpace(file.size)) continue;
+          return false;
+        }
+        setError(() => chatError(err, "sendError"));
+        return false;
+      }
+    }
+  }
+
+  function waitForFreeSpace(needed: number): Promise<boolean> {
+    return new Promise((resolve) => setStoragePrompt({ needed, resolve }));
+  }
+
+  function closeStoragePrompt(send: boolean) {
+    storagePrompt?.resolve(send);
+    setStoragePrompt(null);
   }
 
   async function runAction(action: () => Promise<void>) {
@@ -369,12 +438,20 @@ function Chat({ lang }: ChatProps) {
     try {
       await action();
     } catch (err) {
-      setError(formatChatError(err, lang, t.chat.sendError));
+      setError(() => chatError(err, "sendError"));
     }
   }
 
   function handleDelete(message: ApiMessage) {
-    const actions: ConfirmAction[] = [];
+    // "Delete for me" comes first: it frees the user's storage while the other person keeps the message.
+    const actions: ConfirmAction[] = [{
+      label: t.chat.deleteForMe,
+      tone: "primary",
+      onSelect: () => void runAction(async () => {
+        await chatService.hideMessage(message.id);
+        removeMessage(message.conversationId, message.id);
+      }),
+    }];
     if (message.isMine && !message.deleted) {
       actions.push({
         label: t.chat.deleteForEveryone,
@@ -382,14 +459,6 @@ function Chat({ lang }: ChatProps) {
         onSelect: () => void runAction(async () => addMessage(await chatService.deleteMessage(message.id))),
       });
     }
-    actions.push({
-      label: t.chat.deleteForMe,
-      tone: actions.length ? "neutral" : "danger",
-      onSelect: () => void runAction(async () => {
-        await chatService.hideMessage(message.id);
-        removeMessage(message.conversationId, message.id);
-      }),
-    });
     setDialog({ title: t.chat.deleteTitle, description: t.chat.deleteForMeHint, actions });
   }
 
@@ -431,6 +500,26 @@ function Chat({ lang }: ChatProps) {
     if (id !== null) socket?.emit("typing", { conversationId: id, isTyping });
   }, [socket]);
 
+  async function toggleMute(conversation: ApiConversation) {
+    const muted = !conversation.muted;
+    const setMutedLocally = (value: boolean) =>
+      setConversations((previous) => previous.map((c) => (c.id === conversation.id ? { ...c, muted: value } : c)));
+
+    setMutedLocally(muted);
+    try {
+      await chatService.setMuted(conversation.id, muted);
+    } catch (err) {
+      setMutedLocally(!muted);
+      setError(() => chatError(err, "sendError"));
+    }
+  }
+
+  function closeConversation() {
+    setSelectedId(null);
+    setShowList(true);
+    setProfileOpen(false);
+  }
+
   function handleSelectConversation(conversation: ApiConversation) {
     setSelectedId(conversation.id);
     setShowList(false);
@@ -453,7 +542,7 @@ function Chat({ lang }: ChatProps) {
         </div>
         <h2 className="mb-2 text-2xl font-bold text-[var(--color-text)]">{t.chat.noConversationsTitle}</h2>
         <p className="max-w-md text-sm leading-relaxed text-[var(--color-muted)]">{t.chat.noConversationsDesc}</p>
-        {error && <p role="alert" className="mt-4 text-sm text-red-600">{error}</p>}
+        {error && <p role="alert" className="mt-4 text-sm text-red-600">{error(lang)}</p>}
       </div>
     );
   }
@@ -490,7 +579,7 @@ function Chat({ lang }: ChatProps) {
               <div className="flex min-w-0 shrink-0 items-center gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-2 shadow-sm sm:gap-3 sm:px-4 sm:py-3 lg:px-6">
                 <button
                   type="button"
-                  onClick={() => setShowList(true)}
+                  onClick={closeConversation}
                   aria-label={t.chat.back}
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--color-background)] text-[var(--color-text)] transition hover:bg-[var(--color-border)] lg:hidden"
                 >
@@ -520,17 +609,18 @@ function Chat({ lang }: ChatProps) {
                   </span>
                 </button>
 
-                {notificationPermission === "default" && (
-                  <button
-                    type="button"
-                    onClick={() => void requestNotificationPermission()}
-                    aria-label={t.chat.enableNotifications}
-                    title={t.chat.enableNotifications}
-                    className="shrink-0 rounded-lg p-2 text-[var(--color-muted)] transition hover:bg-[var(--color-background)] hover:text-[var(--color-accent)]"
-                  >
-                    <BellRing size={18} />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => void toggleMute(selected)}
+                  aria-pressed={selected.muted}
+                  aria-label={fmt(selected.muted ? t.chat.unmute : t.chat.mute, { name: peerName })}
+                  title={fmt(selected.muted ? t.chat.unmute : t.chat.mute, { name: peerName })}
+                  className={`shrink-0 rounded-lg p-2 transition hover:bg-[var(--color-background)] ${
+                    selected.muted ? "text-[var(--color-accent)]" : "text-[var(--color-muted)] hover:text-[var(--color-accent)]"
+                  }`}
+                >
+                  {selected.muted ? <BellOff size={18} /> : <Bell size={18} />}
+                </button>
 
                 <div className="shrink-0 max-sm:[&_button]:px-2.5 max-sm:[&_button]:text-[0px]">
                   <ChatHandshake conversationId={selected.id} lang={lang} />
@@ -539,7 +629,7 @@ function Chat({ lang }: ChatProps) {
 
               {error && (
                 <div className="m-2 flex shrink-0 items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-red-700 sm:m-4 sm:p-4" role="alert">
-                  <p className="min-w-0 break-words text-sm">{error}</p>
+                  <p className="min-w-0 break-words text-sm">{error(lang)}</p>
                   <button
                     type="button"
                     onClick={() => setError(null)}
@@ -593,7 +683,7 @@ function Chat({ lang }: ChatProps) {
                     onSendText={handleSendText}
                     onSendAttachment={handleSendAttachment}
                     onTyping={handleTypingSignal}
-                    onError={setError}
+                    onError={(message) => setError(() => message)}
                   />
                 )}
               </div>
@@ -624,6 +714,14 @@ function Chat({ lang }: ChatProps) {
           actions={dialog.actions}
           cancelLabel={t.chat.cancel}
           onCancel={() => setDialog(null)}
+        />
+      )}
+      {storagePrompt && (
+        <StorageFullDialog
+          lang={lang}
+          needed={storagePrompt.needed}
+          onSend={() => closeStoragePrompt(true)}
+          onCancel={() => closeStoragePrompt(false)}
         />
       )}
     </div>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   X,
   MapPin,
@@ -8,13 +9,17 @@ import {
   Clock,
   CheckCircle2,
   User,
+  Ban,
   FileText,
 } from 'lucide-react';
 import type { Language, Listing } from '../../types';
 import { ImageSlider, getListingImages } from '../ImageSlider';
 import { useChat } from '../../context/chatContextValue';
 import { translations } from '../../translations';
+import { ChatApiError } from '../../services/chatService';
+import { chatError, type ChatErrorMessage } from '../chat/chatErrorFormatter';
 import { recordListingView } from '../../api/analytics';
+import ConfirmDialog from '../chat/ConfirmDialog';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
@@ -34,7 +39,7 @@ interface PropertyDetailsDrawerProps {
   closeLabel: string;
 
   onClose: () => void;
-  onContact: (item: Listing, conversationId?: number) => void;
+  onContact: (conversationId?: number) => void;
 }
 
 export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
@@ -53,6 +58,7 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
   onClose,
   onContact,
 }) => {
+  const navigate = useNavigate();
   const isMine = item !== null && item.ownerId === currentUserId;
 
   const tInterests = translations[lang].chat.interests;
@@ -63,9 +69,16 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
   const requestStatus = liveRequest?.status ?? storedStatus;
   const conversationId = liveRequest?.conversationId ?? storedConversationId;
   const [loading, setLoading] = useState<boolean>(false);
+  // Both are remembered per listing, so they reset by themselves when another listing opens.
+  const [contactErrorFor, setContactErrorFor] = useState<{ listingId: number; message: ChatErrorMessage } | null>(null);
+  const [blockedListingId, setBlockedListingId] = useState<number | null>(null);
+  const blocked = item !== null && blockedListingId === item.id;
+  const contactError = item !== null && contactErrorFor?.listingId === item.id ? contactErrorFor.message : null;
+  const [showLoginPrompt, setShowLoginPrompt] = useState(false);
 
   useEffect(() => {
-    if (!item || isMine) {
+    // Visitors have no interest requests: asking would only answer 401.
+    if (!item || isMine || currentUserId === undefined) {
       setRequestStatus('NONE');
       setConversationId(undefined);
       return;
@@ -90,9 +103,7 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
             setConversationId(undefined);
           }
         }
-      } catch (err) {
-        console.error('Failed to fetch interest status', err);
-      }
+      } catch {}
     };
 
     fetchInterestStatus();
@@ -100,7 +111,7 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [item, isMine]);
+  }, [item, isMine, currentUserId]);
 
   // Count one view each time a signed-in user opens someone else's listing.
   // Visitors are skipped: the endpoint needs a session and would answer 401.
@@ -120,11 +131,26 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
   const city = item.city[lang];
   const description = item.description?.[lang]?.trim();
 
+  const goToSignIn = () => {
+    onClose();
+    navigate('/signin');
+  };
+
+  const setContactError = (message: ChatErrorMessage | null) =>
+    setContactErrorFor(message ? { listingId: item.id, message } : null);
+
   const handleContactClick = async () => {
+    setContactError(null);
+
+    if (currentUserId === undefined) {
+      setShowLoginPrompt(true);
+      return;
+    }
+
     if (requestStatus === 'ACCEPTED') {
       const targetConversationId = conversationId;
       onClose();
-      onContact(item, targetConversationId);
+      onContact(targetConversationId);
       return;
     }
 
@@ -151,9 +177,22 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
         if (typeof created?.conversationId === 'number') {
           setConversationId(Number(created.conversationId));
         }
+        return;
       }
+
+      if (res.status === 401) {
+        goToSignIn();
+        return;
+      }
+
+      const data = (await res.json().catch(() => ({}))) as { message?: string; code?: string };
+      if (data.code === 'BLOCKED') {
+        setBlockedListingId(item.id);
+        return;
+      }
+      setContactError(chatError(new ChatApiError(data.message ?? '', res.status, data.code), 'sendError'));
     } catch (err) {
-      console.error('Failed to send interest request', err);
+      setContactError(chatError(err, 'sendError'));
     } finally {
       setLoading(false);
     }
@@ -184,10 +223,9 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
             <p className="text-[10px] font-black uppercase tracking-[0.15em] text-(--color-accent)">
               iRent
             </p>
-
-            <h2 className="text-lg font-black text-(--color-primary) truncate">
-              {title}
-            </h2>
+                  <h2 className="text-lg font-black text-(--color-primary)" title={title}>
+          {title.length > 40 ? title.slice(0, 40) + '…' : title}
+        </h2>
           </div>
 
           <button
@@ -311,16 +349,23 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
             <button
               type="button"
               onClick={handleContactClick}
-              disabled={loading || requestStatus === 'PENDING'}
+              disabled={loading || requestStatus === 'PENDING' || blocked}
               className={`w-full mt-6 py-3.5 px-5 rounded-xl font-black text-sm flex items-center justify-center gap-2 shadow-md transition cursor-pointer ${
-                requestStatus === 'PENDING'
+                blocked
+                  ? 'bg-gray-300 text-gray-600 cursor-not-allowed shadow-none'
+                  : requestStatus === 'PENDING'
                   ? 'bg-amber-500 text-white cursor-not-allowed'
                   : requestStatus === 'ACCEPTED'
                   ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
                   : 'bg-(--color-accent) hover:bg-(--color-accent-dark) text-white'
               }`}
             >
-              {requestStatus === 'PENDING' ? (
+              {blocked ? (
+                <>
+                  <Ban className="w-4 h-4" />
+                  {tInterests.blockedButton}
+                </>
+              ) : requestStatus === 'PENDING' ? (
                 <>
                   <Clock className="w-4 h-4 animate-pulse" />
                   {tInterests.pendingOwner}
@@ -343,8 +388,44 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
               )}
             </button>
           )}
+
+          {!isMine && (blocked || contactError) && (
+            <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              {blocked ? tInterests.blockedContact : contactError?.(lang)}
+            </p>
+          )}
         </div>
       </aside>
+
+      {showLoginPrompt && (
+        <div className="pointer-events-auto">
+          <ConfirmDialog
+            title={tInterests.loginRequiredTitle}
+            description={tInterests.loginRequiredText}
+            actions={[
+              {
+                label: tInterests.loginRequiredSignIn,
+                tone: 'primary',
+                onSelect: () => {
+                  setShowLoginPrompt(false);
+                  onClose();
+                  navigate('/signin');
+                },
+              },
+              {
+                label: tInterests.loginRequiredSignUp,
+                onSelect: () => {
+                  setShowLoginPrompt(false);
+                  onClose();
+                  navigate('/signup');
+                },
+              },
+            ]}
+            cancelLabel={tInterests.loginRequiredCancel}
+            onCancel={() => setShowLoginPrompt(false)}
+          />
+        </div>
+      )}
     </div>
   );
 };

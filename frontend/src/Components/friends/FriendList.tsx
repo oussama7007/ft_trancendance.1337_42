@@ -52,6 +52,8 @@ export function FriendList({ friends, lang, t, onRemove, onFindPeople }: FriendL
           <FriendRow
             key={friend.user.id}
             user={friend.user}
+            online={friend.online}
+            statusText={friend.online ? t.online : t.offline}
             subtitle={isConfirming ? t.removeQuestion : `${t.since} ${formatDate(friend.since, lang)}`}
           >
             {isConfirming ? (

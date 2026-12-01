@@ -1,47 +1,32 @@
-import { Transform } from 'class-transformer';
-import {
-    IsOptional,
-    IsString,
-    MaxLength,
-    MinLength,
-} from 'class-validator';
+import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsPersonName } from '../../auth/name-rules.js';
 
 export class UpdateProfileDto {
-    @IsOptional()
-    @Transform(({ value }) =>
-        typeof value === 'string' ? value.trim() : value,
-    )
-    @IsString()
-    @MinLength(1)
-    @MaxLength(50)
-    firstName?: string;
+  @IsOptional()
+  @IsPersonName()
+  firstName?: string;
 
-    @IsOptional()
-    @Transform(({ value }) =>
-        typeof value === 'string' ? value.trim() : value,
-    )
-    @IsString()
-    @MinLength(1)
-    @MaxLength(50)
-    lastName?: string;
+  @IsOptional()
+  @IsPersonName()
+  lastName?: string;
 
-    @IsOptional()
-    @IsString()
-    @MaxLength(500)
-    bio?: string;
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  bio?: string;
 
-    @IsOptional()
-    @IsString()
-    @MaxLength(255)
-    linkedin?: string | null;
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  linkedin?: string | null;
 
-    @IsOptional()
-    @IsString()
-    @MaxLength(255)
-    instagram?: string | null;
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  instagram?: string | null;
 
-    @IsOptional()
-    @IsString()
-    @MaxLength(255)
-    facebook?: string | null;
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  facebook?: string | null;
 }

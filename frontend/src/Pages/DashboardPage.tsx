@@ -58,7 +58,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ lang }) => {
                     return;
                 }
 
-                console.error(error);
                 setHasError(true);
             } finally {
                 if (!controller.signal.aborted) {
@@ -75,7 +74,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ lang }) => {
     return (
         <main
             dir={isRTL ? 'rtl' : 'ltr'}
-            className="mx-auto min-h-screen w-full max-w-[1600px] px-4 py-8 md:px-8"
+            className="mx-auto min-h-screen w-full px-4 py-8 md:px-8"
         >
             <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <h1 className="text-lg font-black text-gray-900 md:text-xl">{t.title}</h1>
