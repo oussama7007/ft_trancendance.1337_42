@@ -4,13 +4,17 @@ import type { InterestRequest } from "../services/interestService";
 
 export type PermissionState = NotificationPermission | "unsupported";
 
+// "on": pop-ups are shown · "off": turned off in Settings (or not turned on yet)
+// "blocked": refused in the browser settings · "unsupported": the browser has no notifications
+export type DesktopNotificationState = "on" | "off" | "blocked" | "unsupported";
+
 export interface ChatContextValue {
   socket: Socket | null;
   unreadTotal: number;
   refreshUnread: () => void;
   setActiveConversation: (conversationId: number | null) => void;
-  notificationPermission: PermissionState;
-  requestNotificationPermission: () => Promise<void>;
+  desktopNotifications: DesktopNotificationState;
+  setDesktopNotifications: (enabled: boolean) => Promise<void>;
 
   incomingRequests: InterestRequest[];
   sentRequests: InterestRequest[];
@@ -27,8 +31,8 @@ export const ChatContext = createContext<ChatContextValue>({
   unreadTotal: 0,
   refreshUnread: () => undefined,
   setActiveConversation: () => undefined,
-  notificationPermission: "unsupported",
-  requestNotificationPermission: async () => undefined,
+  desktopNotifications: "unsupported",
+  setDesktopNotifications: async () => undefined,
   incomingRequests: [],
   sentRequests: [],
   notificationCount: 0,
