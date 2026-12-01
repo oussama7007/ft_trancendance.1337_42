@@ -34,13 +34,8 @@ import { RequestVerificationDto } from './dto/request-verification.dto.js';
 import { VerifyRegistrationDto } from './dto/verify-registration.dto.js';
 import { FinishRegistrationDto } from './dto/finish-registration.dto.js';
 
-import {
-  createHash,
-  randomBytes,
-  randomInt,
-  randomUUID,
-  timingSafeEqual,
-} from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { safeEqual, sha256 } from './hash.js';
 
 import { OAuth2Client } from 'google-auth-library';
 
@@ -221,7 +216,7 @@ export class AuthService {
     const result = await this.totpRecoveryCodeRepository.update(
       {
         userId,
-        codeHash: this.totpService.hashToken(normalized),
+        codeHash: sha256(normalized),
         used: false,
       },
       { used: true, usedAt: new Date() },
@@ -282,10 +277,6 @@ export class AuthService {
     };
   }
 
-  private hashEmailChangeCode(userId: number, code: string): string {
-    return createHash('sha256').update(`${userId}:${code}`).digest('hex');
-  }
-
   async startEmailChange(
     userId: number,
     newEmail: string,
@@ -341,7 +332,7 @@ export class AuthService {
     }
 
     challenge.pendingEmail = normalizedPendingEmail;
-    challenge.codeHash = this.hashEmailChangeCode(userId, code);
+    challenge.codeHash = sha256(`${userId}:${code}`);
     challenge.expiresAt = expiresAt;
     challenge.attempts = 0;
 
@@ -383,12 +374,7 @@ export class AuthService {
       );
     }
 
-    const providedHash = this.hashEmailChangeCode(userId, code);
-    const storedBuffer = Buffer.from(challenge.codeHash, 'hex');
-    const providedBuffer = Buffer.from(providedHash, 'hex');
-    const isValid =
-      storedBuffer.length === providedBuffer.length &&
-      timingSafeEqual(storedBuffer, providedBuffer);
+    const isValid = safeEqual(challenge.codeHash, sha256(`${userId}:${code}`));
 
     if (!isValid) {
       challenge.attempts += 1;
@@ -473,7 +459,7 @@ export class AuthService {
     const code = randomInt(0, 1000000).toString().padStart(6, '0');
 
     session.email = email;
-    session.verificationCode = this.hashRegistrationCode(session.token, code);
+    session.verificationCode = sha256(`registration:${session.token}:${code}`);
     session.verificationCodeExpiresAt = new Date(Date.now() + 5 * 60 * 1000);
     session.verificationAttempts = 0;
     session.isVerified = false;
@@ -501,14 +487,10 @@ export class AuthService {
     if (session.verificationCodeExpiresAt.getTime() < Date.now())
       throw new BadRequestException('Verification code has expired');
 
-    const storedHash = Buffer.from(session.verificationCode, 'hex');
-    const providedHash = Buffer.from(
-      this.hashRegistrationCode(session.token, data.code),
-      'hex',
+    const isValid = safeEqual(
+      session.verificationCode,
+      sha256(`registration:${session.token}:${data.code}`),
     );
-    const isValid =
-      storedHash.length === providedHash.length &&
-      timingSafeEqual(storedHash, providedHash);
 
     if (!isValid) {
       session.verificationAttempts = (session.verificationAttempts || 0) + 1;
@@ -673,7 +655,7 @@ export class AuthService {
       });
     }
 
-    challenge.tokenHash = this.hashPasswordResetCode(user.id, code);
+    challenge.tokenHash = sha256(`${user.id}:${code}`);
     challenge.grantHash = null;
     challenge.expiresAt = expiresAt;
     challenge.used = false;
@@ -724,12 +706,10 @@ export class AuthService {
       throw new BadRequestException('This reset link has already been used');
     }
 
-    const providedHash = this.hashPasswordResetCode(user.id, data.code);
-    const storedBuffer = Buffer.from(challenge.tokenHash, 'hex');
-    const providedBuffer = Buffer.from(providedHash, 'hex');
-    const isValid =
-      storedBuffer.length === providedBuffer.length &&
-      timingSafeEqual(storedBuffer, providedBuffer);
+    const isValid = safeEqual(
+      challenge.tokenHash,
+      sha256(`${user.id}:${data.code}`),
+    );
 
     if (!isValid) {
       challenge.attempts = (challenge.attempts || 0) + 1;
@@ -743,7 +723,7 @@ export class AuthService {
 
     const grantToken = randomBytes(32).toString('hex');
     challenge.used = true;
-    challenge.grantHash = this.totpService.hashToken(grantToken);
+    challenge.grantHash = sha256(grantToken);
     await this.passwordResetTokenRepository.save(challenge);
 
     return {
@@ -778,20 +758,10 @@ export class AuthService {
       throw new BadRequestException('Password reset has expired');
     }
 
-    const providedGrantHash = this.totpService.hashToken(data.grantToken);
-
-    if (!challenge.grantHash) {
-      throw new BadRequestException('Invalid or expired reset grant');
-    }
-
-    const isValidGrant =
-      providedGrantHash.length === challenge.grantHash.length &&
-      timingSafeEqual(
-        Buffer.from(providedGrantHash),
-        Buffer.from(challenge.grantHash),
-      );
-
-    if (!isValidGrant) {
+    if (
+      !challenge.grantHash ||
+      !safeEqual(challenge.grantHash, sha256(data.grantToken))
+    ) {
       throw new BadRequestException('Invalid or expired reset grant');
     }
 
@@ -810,16 +780,6 @@ export class AuthService {
     };
   }
 
-  private hashRegistrationCode(sessionToken: string, code: string): string {
-    return createHash('sha256')
-      .update(`registration:${sessionToken}:${code}`)
-      .digest('hex');
-  }
-
-  private hashPasswordResetCode(userId: number, code: string): string {
-    return createHash('sha256').update(`${userId}:${code}`).digest('hex');
-  }
-
   async setupTotp(userId: number, currentPassword: string) {
     const user = await this.requireUser(userId, currentPassword);
 
@@ -828,7 +788,7 @@ export class AuthService {
     const secret = this.totpService.generateSecret();
     const encryptedSecret = this.totpService.encryptSecret(secret);
     const token = randomBytes(32).toString('hex');
-    const tokenHash = this.totpService.hashToken(token);
+    const tokenHash = sha256(token);
 
     const enrollment = this.totpEnrollmentRepository.create({
       userId,
@@ -873,15 +833,7 @@ export class AuthService {
       throw new BadRequestException('tooManyTOTPAttempts');
     }
 
-    const providedHash = this.totpService.hashToken(token);
-    const isValidToken =
-      providedHash.length === enrollment.tokenHash.length &&
-      timingSafeEqual(
-        Buffer.from(providedHash),
-        Buffer.from(enrollment.tokenHash),
-      );
-
-    if (!isValidToken) {
+    if (!safeEqual(enrollment.tokenHash, sha256(token))) {
       enrollment.attempts += 1;
       await this.totpEnrollmentRepository.save(enrollment);
       throw new BadRequestException('Invalid enrollment token');
@@ -904,7 +856,7 @@ export class AuthService {
       this.totpService.generateRecoveryCodes(RECOVERY_CODE_COUNT);
     const codeHashes = recoveryCodes.map((code) => ({
       userId,
-      codeHash: this.totpService.hashToken(code),
+      codeHash: sha256(code),
       used: false,
     }));
 
@@ -928,7 +880,7 @@ export class AuthService {
     await this.totpLoginChallengeRepository.delete({ userId });
 
     const token = randomBytes(32).toString('hex');
-    const tokenHash = this.totpService.hashToken(token);
+    const tokenHash = sha256(token);
 
     const challenge = this.totpLoginChallengeRepository.create({
       userId,
@@ -947,7 +899,7 @@ export class AuthService {
   }
 
   async verifyTotpLogin(challengeToken: string, code: string) {
-    const tokenHash = this.totpService.hashToken(challengeToken);
+    const tokenHash = sha256(challengeToken);
 
     const challenge = await this.totpLoginChallengeRepository.findOne({
       where: { tokenHash },
@@ -1059,7 +1011,7 @@ export class AuthService {
       this.totpService.generateRecoveryCodes(RECOVERY_CODE_COUNT);
     const codeHashes = recoveryCodes.map((code) => ({
       userId,
-      codeHash: this.totpService.hashToken(code),
+      codeHash: sha256(code),
       used: false,
     }));
 

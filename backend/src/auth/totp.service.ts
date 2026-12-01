@@ -49,10 +49,6 @@ function decrypt(encryptedData: string): string {
   return decrypted.toString('utf8');
 }
 
-function hashToken(token: string): string {
-  return crypto.createHash('sha256').update(token).digest('hex');
-}
-
 function generateBase32Secret(length = 32): string {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
   const bytes = crypto.randomBytes(length);
@@ -153,10 +149,6 @@ export class TotpService {
 
   decryptSecret(encrypted: string): string {
     return decrypt(encrypted);
-  }
-
-  hashToken(token: string): string {
-    return hashToken(token);
   }
 
   generateRecoveryCodes(count = 8): string[] {
