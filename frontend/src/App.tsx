@@ -153,8 +153,7 @@ function App() {
         } catch {}
     }, [lang, t]);
 
-    const handleSelectListing = () => {};
-
+    // Log out through the backend.
     const handleLogout = async () => {
         try {
             const response = await fetch(`${API_URL}/auth/logout`, {
@@ -205,7 +204,6 @@ function App() {
                     element={
                         <HomePage
                             lang={lang}
-                            onSelectListing={handleSelectListing}
                             isLoggedIn={currentUser !== null}
                             currentUserId={currentUser?.id}
                         />

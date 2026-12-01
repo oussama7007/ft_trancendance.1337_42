@@ -1,5 +1,5 @@
 import React, {useState, useMemo, useEffect, useRef} from 'react';
-import type { Language, Listing, SearchFilters } from '../types';
+import type { Language, Listing, PriceRange, SearchFilters } from '../types';
 import {translations} from '../translations';
 import { PropertyMap, type MapMarker, type MapCameraProps } from '../Components/home/PropertyMap';
 import { HomeSearchPanel } from '../Components/home/HomeSearchPanel';
@@ -15,21 +15,16 @@ import { useRoommateSearch } from '../hooks/useRoommateSearch';
 import type { Roommate } from '../types/roommate';
 import { cameraForRooms, roomsToMarkers } from '../utils/roommateMap';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { filtersFromParams, filtersToParams } from '../utils/searchFilters';
-import { CITIES } from '../data/cities';
+import { filtersFromParams, filtersToParams, PRICE_LIMITS } from '../utils/searchFilters';
+import { CITIES, findCity, type City } from '../data/cities';
 
 interface HomePageProps {
     lang: Language;
-    onSelectListing: (item: Listing) => void;
     isLoggedIn: boolean;
     currentUserId?: number;
 }
 
 type HomeTab = 'home' | 'roommate' | 'list';
-
-type PropertyType = '' | 'apartment' | 'house' | 'villa' | 'studio' | 'riad';
-
-type PriceRange = '' | '0-1500' | '1500-3000' | '3000+';
 
 type GenderPreference = '' | 'any' | 'male' | 'female';
 
@@ -45,30 +40,18 @@ const DEFAULT_CAMERA : MapCameraProps = {
 
 };
 
-const findCityCoords = (cityObj?: Record<Language, string>) =>{
-  if (!cityObj){
-    return CITIES.find((city) => city.en === 'Khouribga') || CITIES[0];
-  }
-    const match = CITIES.find((city)=> {
-      const matchesArabic = cityObj.ar && (
-            city.ar === cityObj.ar || city.ar.includes(cityObj.ar) || cityObj.ar.includes(city.ar)
-        );
+// The map falls back to Khouribga when the typed city is unknown
+const DEFAULT_CITY = CITIES.find((city) => city.en === 'Khouribga') ?? CITIES[0];
 
-        const matchesLatin =
-            cityObj.fr && city.fr.toLowerCase() === cityObj.fr.toLowerCase() ||
-            cityObj.en && city.en.toLowerCase() === cityObj.en.toLowerCase();
+const resolveCity = (query: string): City | undefined =>
+  query.trim() ? findCity(query) ?? DEFAULT_CITY : undefined;
 
-        return matchesArabic || matchesLatin;
-    });
-
-    return (match
-       ||
-       CITIES.find((city) => city.en === 'Khouribga')
-       ||
-        CITIES[0]);
-};
-
-// let hasDetectedLocation = false;
+const cameraAt = (point: { lat: number; lng: number }): MapCameraProps => ({
+  center: { lat: point.lat, lng: point.lng },
+  zoom: 17.5,
+  tilt: 55,
+  heading: 45,
+});
 
 const detectNearestCity= (lat: number, lng: number)=>{
     let nearest = CITIES[0];
@@ -81,12 +64,11 @@ const detectNearestCity= (lat: number, lng: number)=>{
             nearest = city;
         }
     });
-    return nearest.fr;
+    return nearest;
 };
 
 export const HomePage: React.FC<HomePageProps> = ({
     lang,
-    onSelectListing,
     isLoggedIn,
     currentUserId
 }) => {
@@ -102,7 +84,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     const [isPostingRoom, setIsPostingRoom] = useState(false);
     const [activeRoom, setActiveRoom] = useState<Roommate | null>(null);
     const [searchQuery, setSearchQuery] = useState(initialFilters.city);
-    const [propertyType, setPropertyType] = useState<PropertyType>(initialFilters.type);
+    const [propertyType, setPropertyType] = useState<SearchFilters['type']>(initialFilters.type);
     const [priceRange, setPriceRange] = useState<PriceRange>(initialFilters.priceRange);
     const [roommateLocation, setRoommateLocation] = useState('');
     const [budget, setBudget] = useState('');
@@ -118,30 +100,12 @@ export const HomePage: React.FC<HomePageProps> = ({
       gender: roommateGender,
     });
 
-    const initialQuery = searchQuery.trim().toLowerCase();
-    const initialCity = initialQuery
-        ? CITIES.find(
-            (city) =>
-                city.fr.toLowerCase().includes(initialQuery) ||
-                city.en.toLowerCase().includes(initialQuery) ||
-                city.ar.toLowerCase().includes(initialQuery),
-        )
-        : undefined;
-    const [cameraProps, setCameraProps] = useState<MapCameraProps>(() =>
-        initialCity
-        ? {
-        center: {
-        lat: initialCity.lat,
-        lng: initialCity.lng,
-        },
-        zoom: 17.5,
-        tilt: 55,
-        heading: 45,
-        }
-        : DEFAULT_CAMERA
-    );
+    const searchCity = resolveCity(searchQuery);
+    const searchCityName = searchCity?.en ?? '';
 
-    // const [cameraProps, setCameraProps] = useState<MapCameraProps>(DEFAULT_CAMERA);
+    const [cameraProps, setCameraProps] = useState<MapCameraProps>(() =>
+        searchCity ? cameraAt(searchCity) : DEFAULT_CAMERA
+    );
 
     const googleMapsApiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
 
@@ -153,16 +117,9 @@ useEffect(() => {
   const controller = new AbortController();
 
   const timeoutId = setTimeout(async () => {
-    let minPrice: number | undefined;
-    let maxPrice: number | undefined;
-
-    if (priceRange === '0-1500') { maxPrice = 1500; }
-    if (priceRange === '1500-3000') { minPrice = 1501; maxPrice = 3000; }
-    if (priceRange === '3000+') { minPrice = 3001; }
-
     try {
       const {data} = await fetchListings(
-        { city: searchQuery, type: propertyType, minPrice, maxPrice, limit:50 },
+        { city: searchCityName, type: propertyType, ...PRICE_LIMITS[priceRange], limit:50 },
         controller.signal,
       );
       setListings(data);
@@ -173,38 +130,15 @@ useEffect(() => {
     clearTimeout(timeoutId);
     controller.abort();
   };
-}, [searchQuery, propertyType, priceRange]);
+}, [searchCityName, propertyType, priceRange]);
 
   const mapMarkers = useMemo<MapMarker[]>(()=>{
-      return (listings || []).map((item) => {
-
-      const cityMatch = findCityCoords(item.city);
-  
-      const district = item.district;
-      const districtEnFr = item.districtEnFr;
-
-      return {
+      return (listings || []).map((item) => ({
         id: `listing-${item.id}`,
-        city:{
-          ar:cityMatch.ar,
-          fr:cityMatch.fr,
-          en:cityMatch.en,
-        },
-
         lat: item.lat,
         lng: item.lng,
-        title: item.title,
-        price: Number(item.price),
-        category: 'home',
-        type: item.type,
-        image: item.imageUrl,
-        description: {
-          ar: district ? `${district} - ${cityMatch.ar}` : cityMatch.ar,
-          fr: districtEnFr ? `${districtEnFr} - ${cityMatch.fr}` : cityMatch.fr,
-          en: districtEnFr ? `${districtEnFr} - ${cityMatch.en}` : cityMatch.en,
-        },
-      };
-    });
+        price: item.price,
+      }));
   }, [listings]);
 
   useEffect(()=>{
@@ -219,17 +153,9 @@ useEffect(() => {
         const userLat = position.coords.latitude;
         const userLng = position.coords.longitude;
 
-        const nearestFr = detectNearestCity(userLat, userLng);
-        setSearchQuery(nearestFr);
-        setCameraProps({
-          center: {
-            lat: userLat,
-            lng: userLng,
-          },
-          zoom: 17.5,
-          tilt: 55,
-          heading: 30,
-        });
+        const nearestCity = detectNearestCity(userLat, userLng);
+        setSearchQuery(nearestCity[lang]);
+        setCameraProps(cameraAt({ lat: userLat, lng: userLng }));
       },
       () => {setSearchQuery('')},
       {enableHighAccuracy: true,}
@@ -239,29 +165,8 @@ useEffect(() => {
   const handleSearchChange = (value: string) =>{
     setSearchQuery(value);
 
-    if (value.trim() === ''){
-      setCameraProps(DEFAULT_CAMERA);
-      return ;
-    }
-    const normalizedValue = value.toLowerCase();
-    const foundCity = CITIES.find((city) =>
-      city.ar.toLowerCase().includes(normalizedValue) ||
-      city.fr.toLowerCase().includes(normalizedValue) ||
-      city.en.toLowerCase().includes(normalizedValue)
-    );
-    if (foundCity && value.trim() !== ''){
-      setCameraProps((prev) => ({
-        ...prev,
-        center:{
-          lat: foundCity.lat,
-          lng: foundCity.lng,
-        },
-
-        zoom: 17.5,
-        tilt: 55,
-        heading: 45,
-      }));
-    }
+    const targetCity = resolveCity(value);
+    setCameraProps(targetCity ? cameraAt(targetCity) : DEFAULT_CAMERA);
   };
 
   useEffect(() => {
@@ -308,7 +213,7 @@ useEffect(() => {
     }
   };
 
-  const handlSearchClick = () => {
+  const handleSearchClick = () => {
     if (activeTab === 'roommate') {
       if (rooms.length > 0) {
         setCameraProps(cameraForRooms(rooms));
@@ -316,15 +221,22 @@ useEffect(() => {
       return;
     }
 
-    const homeFilters: SearchFilters = { city: searchQuery, type: propertyType, priceRange };
+    const homeFilters: SearchFilters = {
+      city: searchCity ? searchCity[lang] : '',
+      type: propertyType,
+      priceRange,
+    };
 
-    navigate({ pathname: '/', search: filtersToParams(homeFilters).toString() }, { replace: true });
-    navigate({ pathname: '/listings', search: filtersToParams(homeFilters).toString() });
+    const search = filtersToParams(homeFilters).toString();
+
+    navigate({ pathname: '/', search }, { replace: true });
+    navigate({ pathname: '/listings', search });
   };
 
-const filteredMarkers = mapMarkers.filter(
-    (marker) => activeTab === 'list' || marker.category === activeTab,
-);
+// Listings on the home tab; roommates once the user searches for them.
+const visibleMarkers = activeTab === 'roommate'
+    ? (showRooms ? roomsToMarkers(rooms) : [])
+    : mapMarkers;
 
 
   const handleMarkerClick = (marker: MapMarker) => {
@@ -336,9 +248,8 @@ const filteredMarkers = mapMarkers.filter(
     setActiveDetailItem(listing)
   };
 
-	const handlContactListing = (listing: Listing, conversationId?: number) => {
-		onSelectListing(listing);
-		setActiveDetailItem(null);
+	// The drawer closes itself before calling this
+	const handleContactListing = (conversationId?: number) => {
 		navigate(conversationId ? `/chat?conversationId=${conversationId}` : '/chat');
 	};
 
@@ -366,7 +277,7 @@ const filteredMarkers = mapMarkers.filter(
             </div>
         </div>
 
-      <main className='flex flex-col px-4 md:px-8 pb-8 pt-6 md:pt-8 max-w-[1600px] mx-auto'>
+      <main className='flex flex-col w-full px-4 md:px-8 pb-8 pt-6 md:pt-8 mx-auto'>
 
         <section className='text-center pb-4 px-2 max-w-2xl mx-auto'>
           <h1 className='text-lg md:text-xl font-black text-gray-900 tracking-tight'>
@@ -381,11 +292,9 @@ const filteredMarkers = mapMarkers.filter(
         </section>
 
         <HomeSearchPanel
-         activeTab={activeTab}
+          lang={lang}
+          activeTab={activeTab}
           onTabChange={handleTabChange}
-
-          isLoggedIn={isLoggedIn}
-          onNavigate={(path) => navigate(path)}
 
           searchQuery={searchQuery}
           onSearchQueryChange={
@@ -420,7 +329,7 @@ const filteredMarkers = mapMarkers.filter(
           }
 
           onSearch={
-            handlSearchClick
+            handleSearchClick
           }
 
           showRoommateSearch={isJoiningRoom}
@@ -437,7 +346,7 @@ const filteredMarkers = mapMarkers.filter(
         />
 
         <PropertyMap
-          markers={showRooms ? roomsToMarkers(rooms) : filteredMarkers}
+          markers={visibleMarkers}
           cameraProps={cameraProps}
           apiKey={googleMapsApiKey}
           onCameraChanged= {setCameraProps}
@@ -493,7 +402,7 @@ const filteredMarkers = mapMarkers.filter(
         closeLabel={currentLang.close}
 
         onClose={() => setActiveDetailItem(null)}
-        onContact={handlContactListing}
+        onContact={handleContactListing}
       />
 
       </main>
