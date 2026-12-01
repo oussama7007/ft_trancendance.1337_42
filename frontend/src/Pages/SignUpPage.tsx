@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 
 import { PasswordField } from "@/Components/auth/PasswordField";
 import { PasswordStrength } from "@/Components/auth/PasswordStrength";
@@ -479,19 +480,18 @@ export function SignUpPage({
 
                             <div className="space-y-2">
                                 <Label htmlFor="gender">{t.gender}</Label>
-                                <select
+                                <Select
                                     id="gender"
                                     value={gender}
                                     onChange={(e) => setGender(e.target.value)}
                                     required
-                                    className="h-11 w-full rounded-xl border border-irent-border bg-irent-surface px-3 text-sm text-irent-text outline-none transition focus:border-irent-accent focus:ring-2 focus:ring-irent-accent-soft disabled:opacity-50"
                                 >
                                     <option value="" disabled>
                                         {t.selectGender}
                                     </option>
                                     <option value="male">{t.male}</option>
                                     <option value="female">{t.female}</option>
-                                </select>
+                                </Select>
                             </div>
 
 

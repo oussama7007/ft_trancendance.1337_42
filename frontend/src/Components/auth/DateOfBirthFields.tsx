@@ -1,5 +1,6 @@
 import type { Language } from '@/types';
 import type { AuthTranslations } from '@/translations';
+import { Select } from '@/components/ui/select';
 
 interface DateOfBirthFieldsProps {
     day: string;
@@ -39,13 +40,12 @@ export function DateOfBirthFields({
                 className="grid grid-cols-1 gap-3 sm:grid-cols-3"
                 dir={direction}
             >
-                <select
+                <Select
                     id="birthDay"
                     value={day}
                     onChange={(event) => onDayChange(event.target.value)}
                     required
                     aria-label={t.selectDay}
-                    className="h-11 w-full rounded-xl border border-irent-border bg-irent-surface px-3 text-sm text-irent-text outline-none transition focus:border-irent-accent focus:ring-2 focus:ring-irent-accent-soft disabled:opacity-50"
                 >
                     <option value="" disabled>
                         {t.selectDay}
@@ -55,15 +55,14 @@ export function DateOfBirthFields({
                             {value}
                         </option>
                     ))}
-                </select>
+                </Select>
 
-                <select
+                <Select
                     id="birthMonth"
                     value={month}
                     onChange={(event) => onMonthChange(event.target.value)}
                     required
                     aria-label={t.selectMonth}
-                    className="h-11 w-full rounded-xl border border-irent-border bg-irent-surface px-3 text-sm text-irent-text outline-none transition focus:border-irent-accent focus:ring-2 focus:ring-irent-accent-soft disabled:opacity-50"
                 >
                     <option value="" disabled>
                         {t.selectMonth}
@@ -73,15 +72,14 @@ export function DateOfBirthFields({
                             {monthName}
                         </option>
                     ))}
-                </select>
+                </Select>
 
-                <select
+                <Select
                     id="birthYear"
                     value={year}
                     onChange={(event) => onYearChange(event.target.value)}
                     required
                     aria-label={t.selectYear}
-                    className="h-11 w-full rounded-xl border border-irent-border bg-irent-surface px-3 text-sm text-irent-text outline-none transition focus:border-irent-accent focus:ring-2 focus:ring-irent-accent-soft disabled:opacity-50"
                 >
                     <option value="" disabled>
                         {t.selectYear}
@@ -95,7 +93,7 @@ export function DateOfBirthFields({
                             </option>
                         );
                     })}
-                </select>
+                </Select>
             </div>
         </div>
     );
