@@ -15,7 +15,6 @@ interface PasswordFieldProps {
     minLength?: number;
     showPasswordText?: string;
     hidePasswordText?: string;
-    textDirection?: 'rtl' | 'ltr';
 }
 
 export function PasswordField({
@@ -27,7 +26,6 @@ export function PasswordField({
     minLength,
     showPasswordText = "Show password",
     hidePasswordText = "Hide password",
-    textDirection = 'ltr',
 }: PasswordFieldProps) {
     const [showPassword, setShowPassword] = useState(false);
 
@@ -37,20 +35,17 @@ export function PasswordField({
                 {label}
             </Label>
 
-            <div className="relative" dir={textDirection}>
+            <div className="relative">
                 <Input
                     id={id}
                     type={showPassword ? "text" : "password"}
-                    dir={textDirection}
                     value={value}
                     onChange={(event) => onChange(event.target.value)}
                     minLength={minLength}
                     maxLength={64}
                     autoComplete={autoComplete}
                     required
-                    className={textDirection === 'rtl'
-                        ? 'pe-12 text-right'
-                        : 'pe-12 text-left'}
+                    className="pe-12 text-start"
                 />
 
                 <Button

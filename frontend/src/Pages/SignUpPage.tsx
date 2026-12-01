@@ -106,7 +106,6 @@ export function SignUpPage({
  }: SignUpPageProps) {
 
     const t = translations[lang].auth;
-    const isRtl = lang === "ar";
 
 
     const [currentStep, setCurrentStep] = useState(1);
@@ -389,7 +388,7 @@ export function SignUpPage({
 
 
     return (
-        <main dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
+        <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
             <Card className="w-full max-w-lg">
 
                 <CardHeader className="space-y-3">
@@ -473,7 +472,6 @@ export function SignUpPage({
                                 onDayChange={setBirthDay}
                                 onMonthChange={setBirthMonth}
                                 onYearChange={setBirthYear}
-                                lang={lang}
                                 t={t}
                                 currentYear={Number(getTodayDate().slice(0, 4))}
                             />
@@ -513,7 +511,6 @@ export function SignUpPage({
                                         id="contact"
                                         type="text"
                                         inputMode="email"
-                                        dir={isRtl ? "rtl" : "ltr"}
                                         
                                         value={email}
                                         onChange={(e) => setEmail(e.target.value)}
@@ -578,7 +575,6 @@ export function SignUpPage({
                                     onChange={setPassword}
                                     showPasswordText={t.showPassword}
                                     hidePasswordText={t.hidePassword}
-                                    textDirection={lang === 'ar' ? 'rtl' : 'ltr'}
                                 />
                             
                             <PasswordStrength
@@ -593,7 +589,6 @@ export function SignUpPage({
                                     onChange={setConfirmPassword}
                                     showPasswordText={t.showPassword}
                                     hidePasswordText={t.hidePassword}
-                                    textDirection={lang === 'ar' ? 'rtl' : 'ltr'}
                                 />
                                 {confirmPassword && password !== confirmPassword && (
                                         <p className="text-sm text-red-600">

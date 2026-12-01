@@ -121,7 +121,6 @@ export function GoogleAccountSettings({ lang }: Props) {
                                             autoComplete="current-password"
                                             showPasswordText={authT.showPassword}
                                             hidePasswordText={authT.hidePassword}
-                                            textDirection={lang === 'ar' ? 'rtl' : 'ltr'}
                                         />
 
                                         {totpEnabled && (

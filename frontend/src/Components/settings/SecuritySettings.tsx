@@ -290,7 +290,6 @@ export function SecuritySettings({ lang }: Props) {
                         autoComplete="current-password"
                         showPasswordText={authT.showPassword}
                         hidePasswordText={authT.hidePassword}
-                        textDirection={lang === 'ar' ? 'rtl' : 'ltr'}
                     />
 
                     <PasswordField
@@ -302,7 +301,6 @@ export function SecuritySettings({ lang }: Props) {
                         minLength={8}
                         showPasswordText={authT.showPassword}
                         hidePasswordText={authT.hidePassword}
-                        textDirection={lang === 'ar' ? 'rtl' : 'ltr'}
                     />
 
                     <PasswordStrength
@@ -319,7 +317,6 @@ export function SecuritySettings({ lang }: Props) {
                         minLength={8}
                         showPasswordText={authT.showPassword}
                         hidePasswordText={authT.hidePassword}
-                        textDirection={lang === 'ar' ? 'rtl' : 'ltr'}
                     />
 
                     <button
@@ -414,7 +411,6 @@ export function SecuritySettings({ lang }: Props) {
                                     autoComplete="current-password"
                                     showPasswordText={authT.showPassword}
                                     hidePasswordText={authT.hidePassword}
-                                    textDirection={lang === 'ar' ? 'rtl' : 'ltr'}
                                 />
                                 <div className="space-y-2">
                                     <label
@@ -462,7 +458,6 @@ export function SecuritySettings({ lang }: Props) {
                                 autoComplete="current-password"
                                 showPasswordText={authT.showPassword}
                                 hidePasswordText={authT.hidePassword}
-                                textDirection={lang === 'ar' ? 'rtl' : 'ltr'}
                             />
                             <div className="flex gap-2">
                                 <button

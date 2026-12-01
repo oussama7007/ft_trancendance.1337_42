@@ -46,7 +46,6 @@ interface LoginPageProps {
 export function LoginPage({ lang ,onLoginSuccess }: LoginPageProps) {
 
     const t = translations[lang].auth;
-    const isRtl = lang === "ar";
 
     const [challengeToken, setChallengeToken] = useState('');
     const [totpCode, setTotpCode] = useState('');
@@ -175,7 +174,6 @@ export function LoginPage({ lang ,onLoginSuccess }: LoginPageProps) {
 
 return (
     <main
-        dir={isRtl ? "rtl" : "ltr"}
         className="flex min-h-screen items-center justify-center bg-irent-background px-4 py-10"
     >
         <Card className="w-full max-w-md">
@@ -265,7 +263,6 @@ return (
                                     id="email"
                                     type="text"
                                     inputMode="email"
-                                    dir={isRtl ? "rtl" : "ltr"}
                                     
                                     value={email}
                                     onChange={(event) =>
@@ -296,7 +293,6 @@ return (
                                     autoComplete="current-password"
                                     showPasswordText={t.showPassword}
                                     hidePasswordText={t.hidePassword}
-                                    textDirection={lang === 'ar' ? 'rtl' : 'ltr'}
                                 />
                             </div>
 

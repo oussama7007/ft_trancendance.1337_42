@@ -118,7 +118,6 @@ async function handleDescriptionSave(description: string) {
     return (
         <main 
             lang={lang}
-            dir={lang === 'ar' ? 'rtl' : 'ltr'}
             className="min-h-[65vh] bg-(--color-background) px-4 py-5 md:px-8 lg:py-7">
             <div className="mx-auto grid w-full grid-cols-1 items-start gap-4 md:grid-cols-[72px_minmax(0,1fr)] md:gap-5 lg:gap-6">
                 <ProfileSidebar t={t.sidebar}>
@@ -153,7 +152,6 @@ async function handleDescriptionSave(description: string) {
                                 t={t.description}
                             />
                             <SocialMediaCard user={profile}
-                                lang={lang}
                                 t={t.social}
                                 onSave={handleSocialSave}
                             />

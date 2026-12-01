@@ -37,7 +37,6 @@ export function EmailChangeSettings({
 }: Props) {
     const t = translations[lang].settings.emailChange;
     const authT = translations[lang].auth;
-    const direction = lang === 'ar' ? 'rtl' : 'ltr';
 
     const [newEmail, setNewEmail] = useState('');
     const [currentPassword, setCurrentPassword] = useState('');
@@ -138,7 +137,7 @@ export function EmailChangeSettings({
 
     return (
         <AccountSection title={t.title} icon={Mail}>
-            <div className="max-w-2xl space-y-5" dir={direction}>
+            <div className="max-w-2xl space-y-5">
                 <p className="text-sm leading-6 text-irent-muted">
                     {t.description}
                 </p>
@@ -157,7 +156,6 @@ export function EmailChangeSettings({
                             id="newEmail"
                             type="text"
                             inputMode="email"
-                            dir={direction}
                             autoComplete="email"
                             value={newEmail}
                             onChange={(event) => setNewEmail(event.target.value)}
@@ -172,7 +170,6 @@ export function EmailChangeSettings({
                             autoComplete="current-password"
                             showPasswordText={authT.showPassword}
                             hidePasswordText={authT.hidePassword}
-                            textDirection={direction}
                         />
 
                         <button

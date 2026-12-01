@@ -32,7 +32,6 @@ export function SettingsPage({
     const sidebarT = translations[lang].profile.sidebar;
 
     const notAvailable = t.account.notAvailable;
-    const direction = lang === 'ar' ? 'rtl' : 'ltr';
 
     async function saveFirstName(firstName: string) {
         const updated = await updateMyProfile({ firstName });
@@ -47,7 +46,6 @@ export function SettingsPage({
     return (
         <main
             lang={lang}
-            dir={lang === 'ar' ? 'rtl' : 'ltr'}
             className="min-h-[65vh] bg-irent-background px-4 py-5 md:px-8 lg:py-7"
         >
             <div className="mx-auto grid w-full grid-cols-1 items-start gap-4 md:grid-cols-[72px_minmax(0,1fr)] md:gap-5 lg:gap-6">
@@ -69,7 +67,7 @@ export function SettingsPage({
                             title={t.account.title}
                             icon={UserRound}
                         >
-                            <div className="grid gap-5 sm:grid-cols-2" dir={direction}>
+                            <div className="grid gap-5 sm:grid-cols-2">
                                 <EditableNameField
                                     id="settings-first-name"
                                     label={t.account.firstName}

@@ -8,7 +8,7 @@ import {
     X,
 } from 'lucide-react';
 
-import type { Language, User } from '../../types';
+import type { User } from '../../types';
 import type { ProfileTranslations } from '../../translations';
 
 import { FaFacebook, FaInstagram, FaLinkedin } from 'react-icons/fa';
@@ -30,7 +30,6 @@ type SocialLinks = Record<(typeof NETWORKS)[number]['name'], string | null>;
 
 interface SocialMediaCardProps {
     user: User;
-    lang: Language;
     t: ProfileTranslations['social'];
     onSave: (links: SocialLinks) => Promise<void>;
 }
@@ -84,7 +83,6 @@ function toDraft(user: User) {
 
 export function SocialMediaCard({
     user,
-    lang,
     t,
     onSave,
 }: SocialMediaCardProps) {
@@ -93,7 +91,6 @@ export function SocialMediaCard({
     const [loading, setLoading] = useState(false);
     const [errorKey, setErrorKey] = useState<SocialErrorKey | ''>('');
     const [messageKey, setMessageKey] = useState<SocialMessageKey | ''>('');
-    const direction = lang === 'ar' ? 'rtl' : 'ltr';
 
     // The form always starts from the saved links.
     function startEditing() {
@@ -170,7 +167,6 @@ export function SocialMediaCard({
                 <form
                     onSubmit={handleSave}
                     className="space-y-4"
-                    dir={direction}
                 >
                     {NETWORKS.map(({ name, label, icon: Icon, placeholder }) => (
                         <div key={name} className="space-y-2">
@@ -182,7 +178,6 @@ export function SocialMediaCard({
                             <Input
                                 id={name}
                                 type="url"
-                                dir={direction}
                                 placeholder={placeholder}
                                 value={draft[name]}
                                 onChange={(event) =>

@@ -143,7 +143,6 @@ export function GoogleSignInButton({
     return (
         <div
             ref={wrapperRef}
-            dir={lang === 'ar' ? 'rtl' : 'ltr'}
             aria-disabled={disabled}
             className={`flex w-full justify-center ${disabled ? 'pointer-events-none opacity-50' : ''}`}
         >

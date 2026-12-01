@@ -1,4 +1,3 @@
-import type { Language } from '@/types';
 import type { AuthTranslations } from '@/translations';
 import { Select } from '@/components/ui/select';
 
@@ -9,7 +8,6 @@ interface DateOfBirthFieldsProps {
     onDayChange: (value: string) => void;
     onMonthChange: (value: string) => void;
     onYearChange: (value: string) => void;
-    lang: Language;
     t: Pick<AuthTranslations, 'dateOfBirth' | 'selectDay' | 'selectMonth' | 'selectYear' | 'months'>;
     currentYear: number;
 }
@@ -24,22 +22,16 @@ export function DateOfBirthFields({
     onDayChange,
     onMonthChange,
     onYearChange,
-    lang,
     t,
     currentYear,
 }: DateOfBirthFieldsProps) {
-    const direction = lang === 'ar' ? 'rtl' : 'ltr';
-
     return (
         <div className="space-y-2">
             <label className="block text-sm font-medium text-start">
                 {t.dateOfBirth}
             </label>
 
-            <div
-                className="grid grid-cols-1 gap-3 sm:grid-cols-3"
-                dir={direction}
-            >
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <Select
                     id="birthDay"
                     value={day}

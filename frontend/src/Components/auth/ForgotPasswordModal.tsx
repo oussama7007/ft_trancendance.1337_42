@@ -28,7 +28,6 @@ type PasswordResetStep = "email" | "verify" | "reset" | "success";
 
 export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps) {
     const t = translations[lang].auth;
-    const isRtl = lang === "ar";
 
     const [step, setStep] = useState<PasswordResetStep>("email");
     const [email, setEmail] = useState("");
@@ -179,14 +178,13 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
     return (
         <div
             className="fixed inset-0 bg-black/30 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
-            dir={isRtl ? "rtl" : "ltr"}
         >
             <Card className="w-full max-w-md">
                 <CardHeader>
-                    <CardTitle className="text-xl" dir={isRtl ? "rtl" : "ltr"}>
+                    <CardTitle className="text-xl">
                         {t.resetPassword}
                     </CardTitle>
-                    <CardDescription className="text-sm" dir={isRtl ? "rtl" : "ltr"}>
+                    <CardDescription className="text-sm">
                         {step === "email"
                             ? t.enterEmailForReset
                             : step === "verify"
@@ -197,7 +195,7 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
                     </CardDescription>
                 </CardHeader>
 
-                <CardContent dir={isRtl ? "rtl" : "ltr"}>
+                <CardContent>
                     {error && (
                         <Alert variant="danger" className="mb-4">
                             {error}
@@ -214,7 +212,6 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
                                     id="reset-email"
                                     type="text"
                                     inputMode="email"
-                                    dir={isRtl ? "rtl" : "ltr"}
                                     
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
@@ -223,7 +220,7 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
                                 />
                             </div>
 
-                            <div className={`grid grid-cols-2 gap-2 pt-2 ${isRtl ? 'rtl' : 'ltr'}`}>
+                            <div className="grid grid-cols-2 gap-2 pt-2">
                                 <Button
                                     type="submit"
                                     disabled={isSubmitting}
@@ -270,7 +267,7 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
                                 {t.codeExpires}: {formatTime(countdown)}
                             </p>
 
-                            <div className={`grid grid-cols-2 gap-2 pt-2 ${isRtl ? 'rtl' : 'ltr'}`}>
+                            <div className="grid grid-cols-2 gap-2 pt-2">
                                 <Button
                                     type="submit"
                                     disabled={isSubmitting}
@@ -303,7 +300,6 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
                                 autoComplete="new-password"
                                 showPasswordText={t.showPassword}
                                 hidePasswordText={t.hidePassword}
-                                textDirection={lang === "ar" ? "rtl" : "ltr"}
                             />
 
                             <PasswordStrength
@@ -319,10 +315,9 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
                                 autoComplete="new-password"
                                 showPasswordText={t.showPassword}
                                 hidePasswordText={t.hidePassword}
-                                textDirection={lang === "ar" ? "rtl" : "ltr"}
                             />
 
-                            <div className={`grid grid-cols-2 gap-2 pt-2 ${isRtl ? 'rtl' : 'ltr'}`}>
+                            <div className="grid grid-cols-2 gap-2 pt-2">
                                 <Button
                                     type="submit"
                                     disabled={isSubmitting}
