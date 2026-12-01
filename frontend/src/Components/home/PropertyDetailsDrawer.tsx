@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   X,
   MapPin,
@@ -11,7 +12,6 @@ import {
   Ban,
   FileText,
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 import type { Language, Listing } from '../../types';
 import { ImageSlider, getListingImages } from '../ImageSlider';
 import { useChat } from '../../context/chatContextValue';
@@ -19,6 +19,7 @@ import { translations } from '../../translations';
 import { ChatApiError } from '../../services/chatService';
 import { chatError, type ChatErrorMessage } from '../chat/chatErrorFormatter';
 import { recordListingView } from '../../api/analytics';
+import ConfirmDialog from '../chat/ConfirmDialog';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
@@ -38,7 +39,7 @@ interface PropertyDetailsDrawerProps {
   closeLabel: string;
 
   onClose: () => void;
-  onContact: (item: Listing, conversationId?: number) => void;
+  onContact: (conversationId?: number) => void;
 }
 
 export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
@@ -57,6 +58,7 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
   onClose,
   onContact,
 }) => {
+  const navigate = useNavigate();
   const isMine = item !== null && item.ownerId === currentUserId;
 
   const tInterests = translations[lang].chat.interests;
@@ -67,12 +69,13 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
   const requestStatus = liveRequest?.status ?? storedStatus;
   const conversationId = liveRequest?.conversationId ?? storedConversationId;
   const [loading, setLoading] = useState<boolean>(false);
+  const [loading, setLoading] = useState<boolean>(false);
   // Both are remembered per listing, so they reset by themselves when another listing opens.
   const [contactErrorFor, setContactErrorFor] = useState<{ listingId: number; message: ChatErrorMessage } | null>(null);
   const [blockedListingId, setBlockedListingId] = useState<number | null>(null);
   const blocked = item !== null && blockedListingId === item.id;
   const contactError = item !== null && contactErrorFor?.listingId === item.id ? contactErrorFor.message : null;
-  const navigate = useNavigate();
+  const [showLoginPrompt, setShowLoginPrompt] = useState(false);
 
   useEffect(() => {
     // Visitors have no interest requests: asking would only answer 401.
@@ -144,13 +147,16 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
 
     if (currentUserId === undefined) {
       goToSignIn();
+
+    if (currentUserId === undefined) {
+      setShowLoginPrompt(true);
       return;
     }
 
     if (requestStatus === 'ACCEPTED') {
       const targetConversationId = conversationId;
       onClose();
-      onContact(item, targetConversationId);
+      onContact(targetConversationId);
       return;
     }
 
@@ -397,6 +403,36 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
           )}
         </div>
       </aside>
+
+      {showLoginPrompt && (
+        <div className="pointer-events-auto">
+          <ConfirmDialog
+            title={tInterests.loginRequiredTitle}
+            description={tInterests.loginRequiredText}
+            actions={[
+              {
+                label: tInterests.loginRequiredSignIn,
+                tone: 'primary',
+                onSelect: () => {
+                  setShowLoginPrompt(false);
+                  onClose();
+                  navigate('/signin');
+                },
+              },
+              {
+                label: tInterests.loginRequiredSignUp,
+                onSelect: () => {
+                  setShowLoginPrompt(false);
+                  onClose();
+                  navigate('/signup');
+                },
+              },
+            ]}
+            cancelLabel={tInterests.loginRequiredCancel}
+            onCancel={() => setShowLoginPrompt(false)}
+          />
+        </div>
+      )}
     </div>
   );
 };

@@ -50,9 +50,9 @@ export function SettingsPage({
         <main
             lang={lang}
             dir={lang === 'ar' ? 'rtl' : 'ltr'}
-            className="min-h-[65vh] bg-irent-background px-3 py-5 sm:px-5 lg:px-8 lg:py-7"
+            className="min-h-[65vh] bg-irent-background px-4 py-5 md:px-8 lg:py-7"
         >
-            <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 items-start gap-4 md:grid-cols-[72px_minmax(0,1fr)] md:gap-5 lg:gap-6">
+            <div className="mx-auto grid w-full grid-cols-1 items-start gap-4 md:grid-cols-[72px_minmax(0,1fr)] md:gap-5 lg:gap-6">
                 <ProfileSidebar t={sidebarT} />
 
                 <div className="min-w-0">

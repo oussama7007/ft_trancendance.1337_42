@@ -27,7 +27,7 @@ import Chat from './Components/chat/Chat'
 import { DashboardPage } from './Pages/DashboardPage'
 import { ChatProvider } from './context/ChatContext'
 
-import type { Language, Listing, User } from './types'
+import type { Language, User } from './types'
 import { translations } from './translations'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000'
@@ -176,11 +176,6 @@ function App() {
         }
     }, [lang, t]);
 
-    // Handle listing selection.
-    const handleSelectListing = (listing: Listing) => {
-        console.log('Selected listing:', listing);
-    };
-
     // Log out through the backend.
     const handleLogout = async () => {
         try {
@@ -236,7 +231,6 @@ function App() {
                     element={
                         <HomePage
                             lang={lang}
-                            onSelectListing={handleSelectListing}
                             isLoggedIn={currentUser !== null}
                             currentUserId={currentUser?.id}
                         />

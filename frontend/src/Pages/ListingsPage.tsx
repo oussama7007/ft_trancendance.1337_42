@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import type { Language, Listing, PriceRange, SearchFilters } from '../types';
-import { filtersFromParams,pageFromParams, queryToParams, sortFromParams, SORT_OPTIONS,  type SortValue,} from '../utils/searchFilters';
+import type { Language, Listing, SearchFilters } from '../types';
+import { filtersFromParams,pageFromParams, PRICE_LIMITS, queryToParams, sortFromParams, SORT_OPTIONS,  type SortValue,} from '../utils/searchFilters';
 import { translations } from '../translations';
 import { fetchListings, type PaginationMeta, type SortBy, type SortOrder, } from '../api/listings';
 import { ListingCard } from '../Components/ListingCard';
@@ -17,13 +17,6 @@ const getPageNumbers = (totalPages: number): number[] => {
         { length: totalPages },
         (_, index) => index + 1
     );
-};
-
-const PRICE_LIMITS: Record<PriceRange, { minPrice?: number; maxPrice?: number }> = {
-    '': {},
-    '0-1500': { maxPrice: 1500 },
-    '1500-3000': { minPrice: 1501, maxPrice: 3000 },
-    '3000+': { minPrice: 3001 },
 };
 
 interface ListingsPageProps {
@@ -103,21 +96,22 @@ export const ListingsPage: React.FC<ListingsPageProps> = ({ lang, currentUserId 
         };
     }, [city, propertyType, priceRange,sortBy, sortOrder, page]);
 
-    const handleContactListing = (_listing: Listing, conversationId?: number) => {
-        setActiveDetailItem(null);
+    // The drawer closes itself before calling this.
+    const handleContactListing = (conversationId?: number) => {
         navigate(conversationId ? `/chat?conversationId=${conversationId}` : '/chat');
     };
 
     return (
         <main
             dir={isRTL ? 'rtl' : 'ltr'}
-            className="w-full max-w-[1600px] mx-auto px-4 md:px-8 py-8 min-h-screen"
+            className="w-full mx-auto px-4 md:px-8 py-8 min-h-screen"
         >
             <h1 className="text-lg md:text-xl font-black text-gray-900 mb-6">
                 {t.tabList}
             </h1>
             <div className="bg-white p-3.5 rounded-2xl shadow-xl flex flex-col md:flex-row items-stretch md:items-center gap-3 border border-gray-200/65 relative mb-8">
                 <HomeFilterFields
+                    lang={lang}
                     city={city}
                     onCityChange={(value) => updateFilters({ city: value })}
                     propertyType={propertyType}
@@ -157,7 +151,7 @@ export const ListingsPage: React.FC<ListingsPageProps> = ({ lang, currentUserId 
 
                     {/* Dropdown menu */}
                     {isSortOpen && (
-                        <div className="absolute top-full end-0 mt-2 w-56 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden z-50">
+                        <div className="absolute top-full end-0 mt-2 w-56 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden z-40">
                             {SORT_OPTIONS.map((value) => (
                                 <button
                                     type="button"
