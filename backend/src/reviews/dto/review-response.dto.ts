@@ -39,6 +39,8 @@ export class ReviewCountsDto
 
     owner: number;
 
+    tenant: number;
+
     roommate: number;
 }
 

@@ -2,7 +2,9 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable 
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Not, Repository } from 'typeorm';
 import { Handshake } from '../handshake/entities/handshake.entity.js';
+import { RoommatePost } from '../roommates/roommate-post.entity.js';
 import { Review } from './entities/review.entity.js';
+import type { ReviewRole } from './entities/review.entity.js';
 import { CreateReviewDto } from './dto/create-review.dto.js';
 import { CanReviewDto, ReviewsResultDto } from './dto/review-response.dto.js';
 import { buildCounts, buildSummary, filterByRole, toReviewResponse } from './reviews.utils.js';
@@ -10,15 +12,22 @@ import { buildCounts, buildSummary, filterByRole, toReviewResponse } from './rev
 // postgres unique error
 const UNIQUE_VIOLATION = '23505';
 
+interface Reviewable
+{
+    handshake: Handshake;
+    role: ReviewRole;
+}
+
 @Injectable()
 export class ReviewsService
 {
     constructor(
         @InjectRepository(Review) private readonly reviewRepository: Repository<Review>,
-        @InjectRepository(Handshake) private readonly handshakeRepository: Repository<Handshake>) {}
+        @InjectRepository(Handshake) private readonly handshakeRepository: Repository<Handshake>,
+        @InjectRepository(RoommatePost) private readonly roommateRepository: Repository<RoommatePost>) {}
 
     // reviews of a user with the summary and counts
-    async findByUser(userId: number, role: 'all' | 'owner' | 'roommate'): Promise<ReviewsResultDto>
+    async findByUser(userId: number, role: 'all' | ReviewRole): Promise<ReviewsResultDto>
     {
         const rows = await this.reviewRepository.find({
             where: { reviewedId: userId },
@@ -37,10 +46,10 @@ export class ReviewsService
     // checks if the button should show
     async canReview(reviewerId: number, reviewedId: number): Promise<CanReviewDto>
     {
-        const handshake = await this.findReviewableHandshake(reviewerId, reviewedId);
-        if (!handshake)
+        const found = await this.findReviewable(reviewerId, reviewedId);
+        if (!found)
             return { allowed: false, role: null };
-        return { allowed: true, role: 'owner' };
+        return { allowed: true, role: found.role };
     }
 
     // saves a new review
@@ -49,17 +58,17 @@ export class ReviewsService
         if (reviewerId === reviewedId)
             throw new BadRequestException('You cannot review yourself');
 
-        const handshake = await this.findReviewableHandshake(reviewerId, reviewedId);
-        if (!handshake)
+        const found = await this.findReviewable(reviewerId, reviewedId);
+        if (!found)
             throw new ForbiddenException('You have no confirmed handshake to review');
 
         try
         {
             await this.reviewRepository.insert({
-                handshakeId: handshake.id,
+                handshakeId: found.handshake.id,
                 reviewerId,
                 reviewedId,
-                role: 'owner',
+                role: found.role,
                 rating: dto.rating,
                 comment: dto.comment,
             });
@@ -72,20 +81,42 @@ export class ReviewsService
         }
     }
 
-    // confirmed handshake i did not review yet
-    private async findReviewableHandshake(reviewerId: number, reviewedId: number): Promise<Handshake | null>
+    // first confirmed handshake between us that i did not review yet
+    private async findReviewable(reviewerId: number, reviewedId: number): Promise<Reviewable | null>
     {
-        const handshake = await this.handshakeRepository.findOne({
-            where: {
-                ownerId: reviewerId,
-                clientId: reviewedId,
-                confirmedAt: Not(IsNull()),
-            },
+        const confirmed = Not(IsNull());
+        const handshakes = await this.handshakeRepository.find({
+            where: [
+                { ownerId: reviewerId, clientId: reviewedId, confirmedAt: confirmed },
+                { ownerId: reviewedId, clientId: reviewerId, confirmedAt: confirmed },
+            ],
+            order: { confirmedAt: 'ASC' },
         });
-        if (!handshake)
-            return null;
 
-        const already = await this.reviewRepository.findOneBy({ handshakeId: handshake.id, reviewerId });
-        return already ? null : handshake;
+        for (const handshake of handshakes)
+        {
+            const already = await this.reviewRepository.existsBy({ handshakeId: handshake.id, reviewerId });
+            if (!already)
+                return { handshake, role: handshake.ownerId === reviewerId ? 'owner' : 'tenant' };
+        }
+        return this.findRoommate(reviewerId, reviewedId);
+    }
+
+    // two clients of the same roommate post, the review goes on the reviewed handshake
+    private async findRoommate(reviewerId: number, reviewedId: number): Promise<Reviewable | null>
+    {
+        const confirmed = Not(IsNull());
+        const handshakes = await this.handshakeRepository.findBy({ clientId: reviewedId, confirmedAt: confirmed });
+
+        for (const handshake of handshakes)
+        {
+            const listingId = handshake.listingId;
+            const together = await this.handshakeRepository.existsBy({ listingId, clientId: reviewerId, confirmedAt: confirmed });
+            const isPost = await this.roommateRepository.existsBy({ listing: { id: listingId } });
+            const already = await this.reviewRepository.existsBy({ handshakeId: handshake.id, reviewerId });
+            if (together && isPost && !already)
+                return { handshake, role: 'roommate' };
+        }
+        return null;
     }
 }

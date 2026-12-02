@@ -50,6 +50,7 @@ export function buildCounts(reviews: ReviewResponseDto[]): ReviewCountsDto
     return {
         all: reviews.length,
         owner: reviews.filter((review) => review.role === 'owner').length,
+        tenant: reviews.filter((review) => review.role === 'tenant').length,
         roommate: reviews.filter((review) => review.role === 'roommate').length,
     };
 }
