@@ -12,7 +12,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { AccountSection } from '../shared/AccountSection';
 import { PasswordField } from '../auth/PasswordField';
 import { PasswordStrength } from '../auth/PasswordStrength';
-import { Badge } from '@/components/ui/badge';
+import { Badge } from '@/Components/ui/badge';
 
 import { isPasswordValid } from '../../utils/password';
 import type { Language } from '../../types';

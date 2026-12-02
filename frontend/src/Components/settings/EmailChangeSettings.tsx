@@ -7,8 +7,8 @@ import { translations } from '../../translations';
 
 import { AccountSection } from '../shared/AccountSection';
 import { PasswordField } from '../auth/PasswordField';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Input } from '@/Components/ui/input';
+import { Label } from '@/Components/ui/label';
 
 import { api } from '../../services/api';
 

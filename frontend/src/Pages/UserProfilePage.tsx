@@ -9,7 +9,7 @@ import { ProfileHeader } from '../Components/profile/ProfileHeader';
 import { ProfileDescription } from '../Components/profile/ProfileDescription';
 import { SocialMediaCard } from '../Components/profile/SocialMediaCard';
 import ReviewsSection from '../Components/reviews/ReviewsSection';
-import { Alert } from '@/components/ui/alert';
+import { Alert } from '@/Components/ui/alert';
 
 interface UserProfilePageProps
 {

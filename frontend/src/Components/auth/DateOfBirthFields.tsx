@@ -1,5 +1,5 @@
 import type { AuthTranslations } from '@/translations';
-import { Select } from '@/components/ui/select';
+import { Select } from '@/Components/ui/select';
 
 interface DateOfBirthFieldsProps {
     day: string;

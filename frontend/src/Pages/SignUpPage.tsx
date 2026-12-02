@@ -7,12 +7,12 @@ import {
     CardDescription,
     CardHeader,
     CardTitle,
-} from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
-import { Alert } from "@/components/ui/alert";
+} from "@/Components/ui/card";
+import { Button } from "@/Components/ui/button";
+import { Input } from "@/Components/ui/input";
+import { Label } from "@/Components/ui/label";
+import { Select } from "@/Components/ui/select";
+import { Alert } from "@/Components/ui/alert";
 
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { GoogleSignInButton } from "@/Components/auth/GoogleSignInButton";

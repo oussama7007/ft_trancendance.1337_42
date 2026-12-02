@@ -1,7 +1,7 @@
 import { translations } from '../../translations';
 import type { Language } from '../../types';
 import type { ReviewTab, ReviewsResult } from '../../services/reviewService';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/Components/ui/button';
 
 interface ReviewTabsProps
 {

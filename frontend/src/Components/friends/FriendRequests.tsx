@@ -3,7 +3,7 @@ import type { FriendRequests as Requests } from '../../services/friendService';
 import type { FriendsTranslations } from '../../translations';
 import type { Language } from '../../types';
 import { formatDate } from '../../utils/formatDate';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/Components/ui/button';
 import { FriendRow } from './FriendRow';
 
 interface FriendRequestsProps {

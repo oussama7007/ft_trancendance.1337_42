@@ -15,9 +15,9 @@ import { FaFacebook, FaInstagram, FaLinkedin } from 'react-icons/fa';
 
 import { AccountSection } from '../shared/AccountSection';
 
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Button } from '@/Components/ui/button';
+import { Input } from '@/Components/ui/input';
+import { Label } from '@/Components/ui/label';
 
 // The three networks are described once. The form, the check and the list all loop over this.
 const NETWORKS = [

@@ -5,8 +5,8 @@ import type { ProfileTranslations } from '../../translations';
 
 
 import { AccountSection } from '../shared/AccountSection';
-import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
+import { Button } from '@/Components/ui/button';
+import { Textarea } from '@/Components/ui/textarea';
 
 interface ProfileDescriptionProps {
     description?: string;

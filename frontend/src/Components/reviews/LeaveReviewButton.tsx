@@ -3,7 +3,7 @@ import ReviewModal from './ReviewModal';
 import { translations } from '../../translations';
 import type { Language } from '../../types';
 import type { ReviewRole } from '../../services/reviewService';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/Components/ui/button';
 
 interface LeaveReviewButtonProps
 {

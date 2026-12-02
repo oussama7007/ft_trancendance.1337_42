@@ -10,14 +10,14 @@ import {
     CardDescription,
     CardHeader,
     CardTitle,
-} from "@/components/ui/card";
+} from "@/Components/ui/card";
 
 import { useLocation, useNavigate } from 'react-router-dom';
 import { PasswordField } from "@/Components/auth/PasswordField";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Alert } from "@/components/ui/alert";
+import { Button } from "@/Components/ui/button";
+import { Input } from "@/Components/ui/input";
+import { Label } from "@/Components/ui/label";
+import { Alert } from "@/Components/ui/alert";
 import { ForgotPasswordModal } from "@/Components/auth/ForgotPasswordModal";
 
 import { api } from "@/services/api";
