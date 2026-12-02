@@ -15,7 +15,7 @@ const LIMIT = 12;
 const getPageNumbers = (totalPages: number): number[] => {
     return Array.from(
         { length: totalPages },
-        (_, index) => index + 1
+        (_,index) => index + 1
     );
 };
 
@@ -95,7 +95,6 @@ export const ListingsPage: React.FC<ListingsPageProps> = ({ lang, currentUserId 
         };
     }, [city, propertyType, priceRange,sortBy, sortOrder, page]);
 
-    // The drawer closes itself before calling this.
     const handleContactListing = (conversationId?: number) => {
         navigate(conversationId ? `/chat?conversationId=${conversationId}` : '/chat');
     };
@@ -130,8 +129,6 @@ export const ListingsPage: React.FC<ListingsPageProps> = ({ lang, currentUserId 
 
                 {/* Sorting dropdown */}
                 <div className="relative">
-
-                    {/* Dropdown trigger */}
                     <button
                         type="button"
                         onClick={() => setIsSortOpen((prev) => !prev)}
@@ -267,6 +264,7 @@ export const ListingsPage: React.FC<ListingsPageProps> = ({ lang, currentUserId 
                 closeLabel={t.close}
                 onClose={() => setActiveDetailItem(null)}
                 onContact={handleContactListing}
+                onDeleted={(id) => setListings((prev) => prev.filter((listing) => listing.id !== id))}
             />
 
         </main>

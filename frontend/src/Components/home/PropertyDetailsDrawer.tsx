@@ -11,6 +11,7 @@ import {
   User,
   Ban,
   FileText,
+  Trash2,
 } from 'lucide-react';
 import type { Language, Listing } from '../../types';
 import { ImageSlider, getListingImages } from '../ImageSlider';
@@ -20,6 +21,7 @@ import { ChatApiError } from '../../services/chatService';
 import { chatError, type ChatErrorMessage } from '../chat/chatErrorFormatter';
 import { recordListingView } from '../../api/analytics';
 import ConfirmDialog from '../chat/ConfirmDialog';
+import { deleteListing } from '../../api/myListings';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
@@ -40,6 +42,7 @@ interface PropertyDetailsDrawerProps {
 
   onClose: () => void;
   onContact: (conversationId?: number) => void;
+  onDeleted?: (listingId: number) => void;
 }
 
 export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
@@ -57,6 +60,7 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
   closeLabel,
   onClose,
   onContact,
+  onDeleted,
 }) => {
   const navigate = useNavigate();
   const isMine = item !== null && item.ownerId === currentUserId;
@@ -75,6 +79,9 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
   const blocked = item !== null && blockedListingId === item.id;
   const contactError = item !== null && contactErrorFor?.listingId === item.id ? contactErrorFor.message : null;
   const [showLoginPrompt, setShowLoginPrompt] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
 
   useEffect(() => {
     // Visitors have no interest requests: asking would only answer 401.
@@ -113,8 +120,6 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
     };
   }, [item, isMine, currentUserId]);
 
-  // Count one view each time a signed-in user opens someone else's listing.
-  // Visitors are skipped: the endpoint needs a session and would answer 401.
   const viewedListingId = item?.id;
   const isSignedIn = currentUserId !== undefined;
   useEffect(() => {
@@ -130,6 +135,23 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
   const propertyTitle = item.title[lang];
   const city = item.city[lang];
   const description = item.description?.[lang]?.trim();
+  const tHome = translations[lang].homePage;
+
+  const handleDeleteConfirmed = async () => {
+    setDeleting(true);
+    setDeleteFailed(false);
+    try {
+      await deleteListing(item.id);
+      setShowDeleteConfirm(false);
+      onClose();
+      onDeleted?.(item.id);
+    } catch {
+      setShowDeleteConfirm(false);
+      setDeleteFailed(true);
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const goToSignIn = () => {
     onClose();
@@ -342,9 +364,28 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
 
           {/* Contact / Request Button (hidden on the user's own listing) */}
           {isMine ? (
-            <p className="w-full mt-6 py-3.5 px-5 rounded-xl text-sm font-black text-center bg-(--color-accent-soft) text-(--color-accent)">
-              {yourListingLabel}
-            </p>
+            <>
+              <p className="w-full mt-6 py-3.5 px-5 rounded-xl text-sm font-black text-center bg-(--color-accent-soft) text-(--color-accent)">
+                {yourListingLabel}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteFailed(false);
+                  setShowDeleteConfirm(true);
+                }}
+                disabled={deleting}
+                className="w-full mt-3 py-3 px-5 rounded-xl text-sm font-black flex items-center justify-center gap-2 text-red-600 bg-red-50 hover:bg-red-100 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4" />
+                {tHome.deleteListing}
+              </button>
+              {deleteFailed && (
+                <p role="alert" className="mt-2 text-center text-xs font-bold text-red-500">
+                  {tHome.deleteListingError}
+                </p>
+              )}
+            </>
           ) : (
             <button
               type="button"
@@ -423,6 +464,26 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
             ]}
             cancelLabel={tInterests.loginRequiredCancel}
             onCancel={() => setShowLoginPrompt(false)}
+          />
+        </div>
+      )}
+
+      {showDeleteConfirm && (
+        <div className="pointer-events-auto">
+          <ConfirmDialog
+            title={tHome.deleteListingTitle}
+            description={tHome.deleteListingText}
+            actions={[
+              {
+                label: tHome.deleteListing,
+                tone: 'danger',
+                onSelect: () => {
+                  if (!deleting) void handleDeleteConfirmed();
+                },
+              },
+            ]}
+            cancelLabel={tHome.deleteListingCancel}
+            onCancel={() => setShowDeleteConfirm(false)}
           />
         </div>
       )}

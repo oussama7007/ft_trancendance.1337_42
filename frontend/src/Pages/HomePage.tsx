@@ -403,6 +403,7 @@ const visibleMarkers = activeTab === 'roommate'
 
         onClose={() => setActiveDetailItem(null)}
         onContact={handleContactListing}
+        onDeleted={(id) => setListings((prev) => prev.filter((listing) => listing.id !== id))}
       />
 
       </main>
