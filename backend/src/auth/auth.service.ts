@@ -507,8 +507,9 @@ export class AuthService {
       session.verificationAttempts = (session.verificationAttempts || 0) + 1;
 
       if (session.verificationAttempts >= REGISTRATION_MAX_ATTEMPTS) {
+        // The code is dead. Its expiry time stays, because the wait before
+        // a new code is counted from it.
         session.verificationCode = null;
-        session.verificationCodeExpiresAt = null;
         await this.registrationSessionRepository.save(session);
         throw new BadRequestException(
           'Too many incorrect attempts. Please request a new code.',
@@ -696,11 +697,18 @@ export class AuthService {
 
     if (!isValid) {
       challenge.attempts = (challenge.attempts || 0) + 1;
-      if (challenge.attempts >= 5) {
-        await this.passwordResetTokenRepository.delete(challenge.id);
-      } else {
-        await this.passwordResetTokenRepository.save(challenge);
-      }
+      await this.passwordResetTokenRepository.save(challenge);
+    }
+
+    // After five wrong codes the code is dead, even if the right one comes
+    // next. The row stays, so the wait before a new code still applies.
+    if (challenge.attempts >= 5) {
+      throw new BadRequestException(
+        'Too many incorrect attempts. Please request a new code.',
+      );
+    }
+
+    if (!isValid) {
       throw new BadRequestException('Invalid verification code');
     }
 

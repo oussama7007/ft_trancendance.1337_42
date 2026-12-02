@@ -51,7 +51,7 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
             'Email not found in our system': t.emailNotFound,
             'Invalid verification code': t.verificationFailed,
             'Verification code has expired': t.codeExpired,
-            'Too many incorrect attempts': t.tooManyAttempts,
+            'Too many incorrect attempts. Please request a new code.': t.tooManyAttempts,
             'Failed to send reset code': t.failedToSend,
             'Could not send password reset email': t.failedToSend,
             'This reset link has already been used': t.codeExpired,
