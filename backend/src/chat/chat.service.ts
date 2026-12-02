@@ -868,23 +868,42 @@ export class ChatService implements OnModuleInit {
       throw new NotFoundException('Roommate post not found');
     }
 
-    // They already talk (one of them accepted the other before): no new request, the chat opens directly.
-    const conversation = await this.findConversationBetween(tenantId, ownerId);
-    if (conversation) return { request: null, created: false, conversationId: conversation.id };
-
     // Asking to rent a listing and asking to share it are two separate requests.
     const existing = await this.interestRequestRepository.findOne({
       where: { tenantId, listingId, kind },
     });
 
+    // They already talk (one of them accepted the other before): the owner does not have to accept again.
+    // The request for this house is still kept, accepted and linked to their chat, so the handshake
+    // and the owner's list know about this house too.
+    const conversation = await this.findConversationBetween(tenantId, ownerId);
+    if (conversation) {
+      if (existing?.status === InterestRequestStatus.ACCEPTED && existing.conversationId === conversation.id) {
+        return { request: existing, created: false, linked: false };
+      }
+      const request = await this.interestRequestRepository.save(
+        existing
+          ? Object.assign(existing, { status: InterestRequestStatus.ACCEPTED, conversationId: conversation.id })
+          : this.interestRequestRepository.create({
+              tenantId,
+              ownerId,
+              listingId,
+              kind,
+              status: InterestRequestStatus.ACCEPTED,
+              conversationId: conversation.id,
+            }),
+      );
+      return { request, created: false, linked: true };
+    }
+
     if (existing && existing.status !== InterestRequestStatus.REJECTED) {
-      return { request: existing, created: false, conversationId: existing.conversationId ?? null };
+      return { request: existing, created: false, linked: false };
     }
 
     if (existing) {
       existing.status = InterestRequestStatus.PENDING;
       const request = await this.interestRequestRepository.save(existing);
-      return { request, created: true, conversationId: null };
+      return { request, created: true, linked: false };
     }
 
     const request = await this.interestRequestRepository.save(
@@ -896,7 +915,7 @@ export class ChatService implements OnModuleInit {
         status: InterestRequestStatus.PENDING,
       }),
     );
-    return { request, created: true, conversationId: null };
+    return { request, created: true, linked: false };
   }
 
   async getInterestStatus(

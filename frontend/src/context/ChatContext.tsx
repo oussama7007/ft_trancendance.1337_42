@@ -227,7 +227,8 @@ export function ChatProvider({ currentUserId, lang, children }: ChatProviderProp
 
     const handleSentInterest = ({ event, request }: InterestSocketEvent) => {
       setSentRequests((previous) => upsertRequest(previous, request));
-      if (event === "created") return;
+      // The user just clicked Contact themselves: no pop-up for their own request.
+      if (event === "created" || event === "linked") return;
 
       const roommate = request.kind === "ROOMMATE";
       const template = event === "accepted"

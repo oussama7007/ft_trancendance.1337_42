@@ -16,6 +16,7 @@ export type MessageType = 'text' | 'image' | 'video' | 'audio' | 'file';
 
 @Entity('messages')
 @Index('IDX_messages_conversation_id_id', ['conversationId', 'id'])
+@Index('IDX_messages_listing_id', ['listingId'])
 @Check('CHK_messages_type', `"type" IN ('text', 'image', 'audio', 'file')`)
 @Check('CHK_messages_content_length', `char_length("content") <= 4000`)
 export class Message {
@@ -54,7 +55,7 @@ export class Message {
   listingId!: number | null;
 
   @ManyToOne(() => Listing, { nullable: true, onDelete: 'SET NULL' })
-  @JoinColumn({ name: 'listing_id' })
+  @JoinColumn({ name: 'listing_id', foreignKeyConstraintName: 'FK_messages_listing_id' })
   listing?: Relation<Listing> | null;
 
   @Column({ name: 'read_at', type: 'timestamptz', nullable: true })

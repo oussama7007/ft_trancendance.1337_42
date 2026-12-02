@@ -53,8 +53,10 @@ export const RoommateContactButton: React.FC<RoommateContactButtonProps> = ({
   const liveRequest = isMine
     ? undefined
     : sentRequests.find((request) => request.listingId === listingId && request.kind === 'ROOMMATE');
-  const requestStatus = liveRequest?.status ?? storedStatus;
-  const conversationId = liveRequest?.conversationId ?? storedConversationId;
+  // ACCEPTED from the server wins: it also means "you already chat with the poster",
+  // even while an older roommate request is still pending.
+  const requestStatus = storedStatus === 'ACCEPTED' ? 'ACCEPTED' : liveRequest?.status ?? storedStatus;
+  const conversationId = (liveRequest?.status === 'ACCEPTED' ? liveRequest.conversationId : null) ?? storedConversationId;
 
   useEffect(() => {
     // Visitors have no requests: asking would only answer 401.
@@ -89,7 +91,9 @@ export const RoommateContactButton: React.FC<RoommateContactButtonProps> = ({
       return;
     }
 
-    if (requestStatus === 'ACCEPTED') {
+    // Accepted only because you already chat with the poster: the request below records
+    // this post first (accepted at once), then opens the chat.
+    if (requestStatus === 'ACCEPTED' && liveRequest?.status === 'ACCEPTED') {
       onOpenChat(conversationId, listingId);
       return;
     }
@@ -99,7 +103,7 @@ export const RoommateContactButton: React.FC<RoommateContactButtonProps> = ({
     setLoading(true);
     try {
       const created = await interestService.send(listingId, 'ROOMMATE');
-      // Already talking with the poster: no request was sent, go straight to the chat.
+      // Accepted (already talking with the poster): go straight to the chat.
       if (created?.status === 'ACCEPTED' && typeof created.conversationId === 'number') {
         onOpenChat(created.conversationId, listingId);
         return;

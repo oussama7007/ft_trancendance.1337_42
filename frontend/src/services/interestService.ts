@@ -2,7 +2,8 @@ import { API_URL, ChatApiError } from "./chatService";
 import type { Language } from "../types";
 
 export type InterestStatus = "PENDING" | "ACCEPTED" | "REJECTED";
-export type InterestEvent = "created" | "accepted" | "declined";
+/** linked: accepted at once because the two people already have a chat. */
+export type InterestEvent = "created" | "accepted" | "declined" | "linked";
 /** LISTING: the tenant wants to rent the listing. ROOMMATE: they want to share it, from a roommate post. */
 export type InterestKind = "LISTING" | "ROOMMATE";
 
@@ -70,12 +71,9 @@ export const interestService = {
     return text ? (JSON.parse(text) as InterestStatusResponse | null) : null;
   },
 
-  /** When the two people already talk, nothing is sent: the answer is ACCEPTED with their conversation. */
+  /** When the two people already talk, the request is accepted at once and linked to their chat. */
   send(listingId: number, kind: InterestKind) {
-    return send<InterestRequest | (InterestStatusResponse & { listingId: number; kind: InterestKind })>(
-      "/chat/interest-requests",
-      { listingId, kind },
-    );
+    return send<InterestRequest>("/chat/interest-requests", { listingId, kind });
   },
 
   getIncoming() {

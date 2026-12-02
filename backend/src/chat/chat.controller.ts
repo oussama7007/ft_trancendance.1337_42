@@ -37,6 +37,8 @@ import { InterestRequestKind } from './entities/interest-request.entity.js';
 
 // Optional everywhere: a missing kind means a listing request, as before roommate requests existed.
 const interestKindPipe = new ParseEnumPipe(InterestRequestKind, { optional: true });
+// The optional pipe lets null through; null means "not given" here, like a missing kind.
+const orDefaultKind = (kind?: InterestRequestKind | null) => kind ?? InterestRequestKind.LISTING;
 
 interface AuthenticatedRequest extends Request {
   user: {
@@ -237,13 +239,10 @@ export class ChatController {
     @Body('kind', interestKindPipe) kind?: InterestRequestKind,
   ) {
     const tenantId = request.user.userId;
-    const { request: saved, created, conversationId } = await this.chatService.sendInterestRequest(tenantId, listingId, kind);
+    const { request: saved, created, linked } = await this.chatService.sendInterestRequest(tenantId, listingId, orDefaultKind(kind));
 
-    // Already talking with this person: nothing is sent, the button opens the chat.
-    if (!saved) return { status: 'ACCEPTED', conversationId, listingId, kind: kind ?? InterestRequestKind.LISTING };
-
-    if (created) {
-      const { tenantView } = await this.broadcastInterest(saved.ownerId, tenantId, saved.id, 'created');
+    if (created || linked) {
+      const { tenantView } = await this.broadcastInterest(saved.ownerId, tenantId, saved.id, created ? 'created' : 'linked');
       return tenantView;
     }
     return this.chatService.getSentInterestRequest(tenantId, saved.id);
@@ -255,7 +254,7 @@ export class ChatController {
     @Param('listingId', ParseIntPipe) listingId: number,
     @Query('kind', interestKindPipe) kind?: InterestRequestKind,
   ) {
-    return this.chatService.getInterestStatus(request.user.userId, listingId, kind);
+    return this.chatService.getInterestStatus(request.user.userId, listingId, orDefaultKind(kind));
   }
 
   @Get('interest-requests/owner')
