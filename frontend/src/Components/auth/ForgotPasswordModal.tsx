@@ -37,13 +37,16 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
         if (step !== "verify") return;
 
         if (countdown <= 0) {
+            // The code is too old: back to the email step, with the reason.
             setStep("email");
+            setCode("");
+            setError(t.codeExpired);
             return;
         }
 
         const timeout = setTimeout(() => setCountdown((value) => value - 1), 1000);
         return () => clearTimeout(timeout);
-    }, [step, countdown]);
+    }, [step, countdown, t.codeExpired]);
 
     const getTranslatedError = (backendMessage: string): string => {
         const errorMap: Record<string, string> = {
@@ -51,6 +54,7 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
             'Email not found in our system': t.emailNotFound,
             'Invalid verification code': t.verificationFailed,
             'Verification code has expired': t.codeExpired,
+            'No password reset request was found': t.codeExpired,
             'Too many incorrect attempts. Please request a new code.': t.tooManyAttempts,
             'Failed to send reset code': t.failedToSend,
             'Could not send password reset email': t.failedToSend,
@@ -62,6 +66,20 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
 
         // Anything unknown gets the generic translated text, never the server sentence.
         return errorMap[backendMessage] ?? translations[lang].settings.security.requestFailed;
+    };
+
+    // Shows why a step failed. A wrong code can be tried again. A dead code (too
+    // many wrong tries, or too old) can never work, so the user goes back to the
+    // email step: the only thing left to do is to ask for a new code.
+    const showError = (backendMessage: string) => {
+        const message = getTranslatedError(backendMessage);
+        setError(message);
+
+        if (message === t.tooManyAttempts || message === t.codeExpired) {
+            setStep("email");
+            setCode("");
+            setGrantToken("");
+        }
     };
 
     const handleRequestReset = async (event: FormEvent<HTMLFormElement>) => {
@@ -113,7 +131,7 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
         setIsSubmitting(false);
 
         if (!result.ok) {
-            setError(getTranslatedError(result.message || "Invalid verification code"));
+            showError(result.message || "Invalid verification code");
             return;
         }
 
@@ -157,7 +175,7 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
         setIsSubmitting(false);
 
         if (!result.ok) {
-            setError(getTranslatedError(result.message || "Failed to reset password"));
+            showError(result.message || "Failed to reset password");
             return;
         }
 

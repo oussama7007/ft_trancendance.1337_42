@@ -60,6 +60,7 @@ type SignUpErrorKey =
     | 'emailAlreadyRegistered'
     | 'invalidCode'
     | 'tooManyAttempts'
+    | 'codeExpired'
     | 'emailVerificationRequired'
     | 'invalidEmail'
     | 'passwordRequirements'
@@ -363,12 +364,19 @@ export function SignUpPage({
         }
 
         if (!result.ok) {
-            setErrorKey(
+            const tooManyAttempts =
                 result.message.startsWith('Too many incorrect attempts') ||
-                result.message.startsWith('Request a verification code first')
-                    ? 'tooManyAttempts'
-                    : 'invalidCode',
-            );
+                result.message.startsWith('Request a verification code first');
+            const expired = result.message === 'Verification code has expired';
+
+            setErrorKey(tooManyAttempts ? 'tooManyAttempts' : expired ? 'codeExpired' : 'invalidCode');
+
+            // A wrong code can be tried again. A dead code can never work, so its
+            // field is hidden: the only thing left to do is to ask for a new code.
+            if (tooManyAttempts || expired) {
+                setCodeSent(false);
+                setVerificationCode("");
+            }
             return;
         }
 
