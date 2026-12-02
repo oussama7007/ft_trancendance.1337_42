@@ -402,11 +402,32 @@ export class AuthService {
     };
   }
 
-  async startRegistration(data: StartRegistrationDto) {
+  // Finds a user who already has this email or this Google account.
+  private findRegisteredUser(email: string, googleId?: string | null) {
+    return this.userRepository.findOne({
+      where: googleId ? [{ email }, { googleId }] : { email },
+    });
+  }
+
+  async startRegistration({ credential, ...profile }: StartRegistrationDto) {
     const session = this.registrationSessionRepository.create({
-      ...data,
+      ...profile,
       token: randomUUID(),
     });
+
+    // Sign up with Google: Google already verified the email, so the session
+    // starts verified and the email code step is skipped.
+    if (credential) {
+      const identity = await this.verifyGoogleCredential(credential);
+      const email = identity.googleEmail.trim().toLowerCase();
+
+      if (await this.findRegisteredUser(email, identity.googleId))
+        throw new ConflictException('This contact is already registered');
+
+      session.email = email;
+      session.googleId = identity.googleId;
+      session.isVerified = true;
+    }
 
     const savedSession = await this.registrationSessionRepository.save(session);
 
@@ -451,6 +472,8 @@ export class AuthService {
     session.verificationCodeExpiresAt = new Date(Date.now() + 5 * 60 * 1000);
     session.verificationAttempts = 0;
     session.isVerified = false;
+    // A typed email replaces the Google one, so the Google link is dropped.
+    session.googleId = null;
 
     await this.registrationSessionRepository.save(session);
 
@@ -519,11 +542,7 @@ export class AuthService {
     if (!session.isVerified || !session.email)
       throw new BadRequestException('Verify your email first');
 
-    const existingUser = await this.userRepository.findOne({
-      where: { email: session.email },
-    });
-
-    if (existingUser)
+    if (await this.findRegisteredUser(session.email, session.googleId))
       throw new ConflictException('This contact is already registered');
 
     const passwordHash = await bcrypt.hash(data.password, 12);
@@ -536,6 +555,10 @@ export class AuthService {
 
       email: session.email,
       passwordHash,
+
+      // After a Google sign-up the account is linked to Google from the start.
+      googleId: session.googleId,
+      googleEmail: session.googleId ? session.email : null,
     });
 
     const savedUser = await this.userRepository.save(user);

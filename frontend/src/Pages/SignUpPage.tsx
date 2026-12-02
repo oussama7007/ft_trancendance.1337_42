@@ -12,7 +12,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { Alert } from "@/components/ui/alert";
 
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { GoogleSignInButton } from "@/Components/auth/GoogleSignInButton";
 import { PasswordField } from "@/Components/auth/PasswordField";
 import { PasswordStrength } from "@/Components/auth/PasswordStrength";
 import { DateOfBirthFields } from "@/Components/auth/DateOfBirthFields";
@@ -37,6 +40,13 @@ type RegistrationUser = {
 
 };
 
+// What the Google login route answers: the user, or a 2FA challenge to pass first.
+type GoogleAnswer = {
+    requiresTwoFactor?: boolean;
+    challengeToken?: string;
+    user?: RegistrationUser;
+};
+
 type SignUpErrorKey =
     | 'nameRequired'
     | 'invalidName'
@@ -55,6 +65,8 @@ type SignUpErrorKey =
     | 'passwordRequirements'
     | 'passwordMismatch'
     | 'missingUser'
+    | 'googleLoginFailed'
+    | 'googleAccountNotLinked'
     | 'connectionError';
 
 
@@ -100,10 +112,19 @@ export function SignUpPage({
  }: SignUpPageProps) {
 
     const t = translations[lang].auth;
+    const navigate = useNavigate();
+    const location = useLocation();
 
 
     const [currentStep, setCurrentStep] = useState(1);
     const [sessionId, setSessionId] = useState<string | null>(null)
+
+    // The Google credential of a user who has no account yet. It comes from the
+    // Google button on this page, or from the sign-in page. While it is set, the
+    // email step is skipped: Google already verified the email.
+    const [googleCredential, setGoogleCredential] = useState<string>(
+        (location.state as { googleCredential?: string } | null)?.googleCredential ?? '',
+    );
 
 
     const [firstName, setFirstName] = useState("");
@@ -151,6 +172,31 @@ export function SignUpPage({
     function goBack() {
         clearMessages();
         setCurrentStep(currentStep - 1);
+    }
+
+    // The Google button. A Google account that already has an iRent account
+    // enters directly. A new one keeps its credential and fills the form.
+    async function handleGoogle(credential: string) {
+        clearMessages();
+        setIsSubmitting(true);
+
+        const result = await api<GoogleAnswer>('/auth/google/login', 'POST', { credential });
+        setIsSubmitting(false);
+
+        if (result.code === 'GOOGLE_ACCOUNT_NOT_REGISTERED') {
+            setGoogleCredential(credential);
+        } else if (result.code === 'GOOGLE_ACCOUNT_NOT_LINKED') {
+            setErrorKey('googleAccountNotLinked');
+        } else if (!result.ok) {
+            setErrorKey(result.status === 0 ? 'connectionError' : 'googleLoginFailed');
+        } else if (result.data.requiresTwoFactor) {
+            // The account has 2FA on: the sign-in page asks for the code.
+            navigate('/signin', { state: { challengeToken: result.data.challengeToken } });
+        } else if (result.data.user) {
+            onRegistrationSuccess(result.data.user);
+        } else {
+            setErrorKey('missingUser');
+        }
     }
 
 
@@ -210,13 +256,24 @@ export function SignUpPage({
             gender,
         };
 
- 
+        // Sign up with Google: the backend reads the verified email from the credential.
+        if (googleCredential) {
+            bodyData.credential = googleCredential;
+        }
 
         const result = await api<{ sessionId?: string }>("/auth/register/start", "POST", bodyData);
         setIsSubmitting(false);
 
         if (!result.ok) {
-            setErrorKey(result.status === 0 ? 'connectionError' : 'registrationFailed');
+            if (result.status === 401) {
+                // The Google credential is too old or not valid: the button comes back.
+                setGoogleCredential('');
+                setErrorKey('googleLoginFailed');
+            } else if (result.status === 409) {
+                setErrorKey('emailAlreadyRegistered');
+            } else {
+                setErrorKey(result.status === 0 ? 'connectionError' : 'registrationFailed');
+            }
             return;
         }
 
@@ -225,7 +282,14 @@ export function SignUpPage({
             return;
         }
         setSessionId(result.data.sessionId);
-        setCurrentStep(2);
+
+        // With Google the email is already verified, so the email step is skipped.
+        if (googleCredential) {
+            setEmailVerified(true);
+            setCurrentStep(3);
+        } else {
+            setCurrentStep(2);
+        }
     }
 
     async function handleSendCode(event: FormEvent<HTMLFormElement>) {
@@ -401,6 +465,14 @@ export function SignUpPage({
                             className="mb-4 rounded-md border border-red-300 bg-red-50 p-3 text-sm font-medium text-red-700"
                         >
                             {t[errorKey as keyof typeof t] as string}
+                            {errorKey === 'googleAccountNotLinked' && (
+                                <>
+                                    {' '}
+                                    <Link to="/signin" className="font-semibold underline">
+                                        {t.signIn}
+                                    </Link>
+                                </>
+                            )}
                         </p>
                     )}
 
@@ -424,6 +496,10 @@ export function SignUpPage({
 
 
                   
+                    {currentStep === 1 && googleCredential && (
+                        <Alert className="mb-4">{t.googleSignupNotice}</Alert>
+                    )}
+
                     {currentStep === 1 && (
                         <form onSubmit={handlePersonalInfo}  className="space-y-4">
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -482,6 +558,25 @@ export function SignUpPage({
                                 {isSubmitting ? t.loading : t.continue}
                             </Button>
                         </form>
+                    )}
+
+                    {currentStep === 1 && !googleCredential && import.meta.env.VITE_GOOGLE_CLIENT_ID && (
+                        <>
+                            <div className="my-5 flex items-center gap-3">
+                                <div className="h-px flex-1 bg-gray-200" />
+                                <span className="text-xs text-gray-500">{t.or}</span>
+                                <div className="h-px flex-1 bg-gray-200" />
+                            </div>
+
+                            <GoogleSignInButton
+                                lang={lang}
+                                text="signup_with"
+                                disabled={isSubmitting}
+                                onCredential={(credential) => {
+                                    void handleGoogle(credential);
+                                }}
+                            />
+                        </>
                     )}
 
                 

@@ -1,4 +1,4 @@
-import { IsIn } from 'class-validator';
+import { IsIn, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import { IsAdultBirthDate } from '../birth-date-rules.js';
 import { IsPersonName } from '../name-rules.js';
 
@@ -14,4 +14,10 @@ export class StartRegistrationDto {
 
   @IsIn(['male', 'female'])
   gender: string;
+
+  // Sent only when the user signs up with Google.
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  credential?: string;
 }

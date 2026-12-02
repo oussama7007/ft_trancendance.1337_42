@@ -12,7 +12,7 @@ import {
     CardTitle,
 } from "@/components/ui/card";
 
-import { Link } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { PasswordField } from "@/Components/auth/PasswordField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,8 +46,14 @@ interface LoginPageProps {
 export function LoginPage({ lang ,onLoginSuccess }: LoginPageProps) {
 
     const t = translations[lang].auth;
+    const navigate = useNavigate();
+    const location = useLocation();
 
-    const [challengeToken, setChallengeToken] = useState('');
+    // The sign-up page sends a 2FA challenge here when its Google button finds
+    // an account that has 2FA on.
+    const [challengeToken, setChallengeToken] = useState<string>(
+        (location.state as { challengeToken?: string } | null)?.challengeToken ?? '',
+    );
     const [totpCode, setTotpCode] = useState('');
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
@@ -57,7 +63,6 @@ export function LoginPage({ lang ,onLoginSuccess }: LoginPageProps) {
     const [loginErrorKey, setLoginErrorKey] = useState<
         | 'invalidCredentials'
         | 'connectionError'
-        | 'googleNotRegistered'
         | 'googleNotLinked'
         | ''
     >('');
@@ -75,7 +80,8 @@ export function LoginPage({ lang ,onLoginSuccess }: LoginPageProps) {
 
         if (!result.ok) {
             if (result.code === 'GOOGLE_ACCOUNT_NOT_REGISTERED') {
-                setLoginErrorKey('googleNotRegistered');
+                // No account yet: the sign-up page keeps the credential and creates one.
+                navigate('/signup', { state: { googleCredential: credential } });
             } else if (result.code === 'GOOGLE_ACCOUNT_NOT_LINKED') {
                 setLoginErrorKey('googleNotLinked');
             } else if (result.status >= 500) {
@@ -211,21 +217,9 @@ return (
                                         ? t.invalidCredentials
                                         : loginErrorKey === 'connectionError'
                                             ? t.connectionError
-                                            : loginErrorKey === 'googleNotRegistered'
-                                                ? (
-                                                    <>
-                                                        {t.googleAccountNotRegistered}{' '}
-                                                        <Link
-                                                            to="/signup"
-                                                            className="font-semibold underline"
-                                                        >
-                                                            {t.createAccount}
-                                                        </Link>
-                                                    </>
-                                                )
-                                                : loginErrorKey === 'googleNotLinked'
-                                                    ? t.googleAccountNotLinked
-                                                    : error}
+                                            : loginErrorKey === 'googleNotLinked'
+                                                ? t.googleAccountNotLinked
+                                                : error}
                                 </Alert>
                             )}
 
