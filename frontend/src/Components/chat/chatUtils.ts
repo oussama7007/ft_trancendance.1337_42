@@ -32,8 +32,11 @@ export function formatDuration(totalSeconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
+/** Chat times are always two-digit 24-hour HH:mm (00:11, 01:11, 13:05) in every language. */
+const TIME_OPTIONS: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+
 export function formatTime(date: Date, lang: Language): string {
-  return new Intl.DateTimeFormat(getLocale(lang), { hour: "numeric", minute: "2-digit" }).format(date);
+  return new Intl.DateTimeFormat(getLocale(lang), TIME_OPTIONS).format(date);
 }
 
 export function formatLastSeen(value: string | null, lang: Language): string | null {
@@ -44,12 +47,16 @@ export function formatLastSeen(value: string | null, lang: Language): string | n
   const sameDay = date.toDateString() === new Date().toDateString();
   return sameDay
     ? formatTime(date, lang)
-    : new Intl.DateTimeFormat(getLocale(lang), { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(date);
+    : new Intl.DateTimeFormat(getLocale(lang), { day: "numeric", month: "short", ...TIME_OPTIONS }).format(date);
 }
 
-export function messagePreview(message: ApiMessage | null, t: ChatTranslations): string {
+export function messagePreview(message: ApiMessage | null, t: ChatTranslations, lang: Language = "en"): string {
   if (!message) return "";
   if (message.deleted) return t.deletedMessage;
+  if (message.type === "text" && message.listing) {
+    const house = message.listing.title[lang] || message.listing.title.en;
+    return message.content?.trim() ? `🏠 ${message.content}` : `🏠 ${house}`;
+  }
 
   const caption = message.content?.trim();
   switch (message.type) {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { MapPin, ChevronDown, Wallet } from 'lucide-react';
 import type { Language, PriceRange, PropertyType } from '../../types';
 import { propertyOptions } from '../../data/propertyOptions';
@@ -65,11 +65,27 @@ export const HomeFilterFields: React.FC<HomeFilterFieldsProps> = ({
     const selectedPrice = priceOptions.find((option) => option.value === priceRange);
     const SelectedPropertyIcon = selectedProperty?.icon;
 
+    const propTypeRef = useRef<HTMLDivElement>(null);
+    const priceRef = useRef<HTMLDivElement>(null);
+
     const closeMenus = () => {
         setIsPropTypeOpen(false);
         setIsPriceOpen(false);
         setIsCityOpen(false);
     };
+
+    useEffect(() => {
+        if (!isPropTypeOpen && !isPriceOpen) return;
+
+        const handleClickOutside = (event: MouseEvent) => {
+            const target = event.target as Node;
+            if (!propTypeRef.current?.contains(target)) setIsPropTypeOpen(false);
+            if (!priceRef.current?.contains(target)) setIsPriceOpen(false);
+        };
+
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, [isPropTypeOpen, isPriceOpen]);
 
     return (
         <>
@@ -122,7 +138,7 @@ export const HomeFilterFields: React.FC<HomeFilterFieldsProps> = ({
             </div>
 
             {/*Property type*/}
-            <div className="flex-1 w-full relative">
+            <div ref={propTypeRef} className="flex-1 w-full relative">
                 <button
                     type="button"
                     onClick={() => {
@@ -169,7 +185,7 @@ export const HomeFilterFields: React.FC<HomeFilterFieldsProps> = ({
             </div>
 
             {/*Price*/}
-            <div className="w-full md:w-[180px] relative">
+            <div ref={priceRef} className="w-full md:w-[180px] relative">
                 <button
                     type="button"
                     onClick={() => {

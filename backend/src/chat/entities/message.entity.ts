@@ -10,11 +10,13 @@ import {
   Check,
 } from 'typeorm';
 import { Conversation } from './conversation.entity.js';
+import { Listing } from '../../listings/listing.entity.js';
 
 export type MessageType = 'text' | 'image' | 'video' | 'audio' | 'file';
 
 @Entity('messages')
 @Index('IDX_messages_conversation_id_id', ['conversationId', 'id'])
+@Index('IDX_messages_listing_id', ['listingId'])
 @Check('CHK_messages_type', `"type" IN ('text', 'image', 'audio', 'file')`)
 @Check('CHK_messages_content_length', `char_length("content") <= 4000`)
 export class Message {
@@ -47,6 +49,14 @@ export class Message {
 
   @Column({ name: 'audio_duration', type: 'integer', nullable: true })
   audioDuration!: number | null;
+
+  // The house this message asks about (set from a listing's Contact button), null for a normal message.
+  @Column({ name: 'listing_id', type: 'integer', nullable: true })
+  listingId!: number | null;
+
+  @ManyToOne(() => Listing, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'listing_id', foreignKeyConstraintName: 'FK_messages_listing_id' })
+  listing?: Relation<Listing> | null;
 
   @Column({ name: 'read_at', type: 'timestamptz', nullable: true })
   readAt!: Date | null;

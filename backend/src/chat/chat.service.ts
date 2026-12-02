@@ -16,9 +16,14 @@ import { basename, join, resolve } from 'node:path';
 import { Conversation } from './entities/conversation.entity.js';
 import { Message } from './entities/message.entity.js';
 import type { MessageType } from './entities/message.entity.js';
-import { InterestRequest, InterestRequestStatus } from './entities/interest-request.entity.js';
+import {
+  InterestRequest,
+  InterestRequestKind,
+  InterestRequestStatus,
+} from './entities/interest-request.entity.js';
 import { User } from '../auth/user.entity.js';
 import { Listing } from '../listings/listing.entity.js';
+import { RoommatePost } from '../roommates/roommate-post.entity.js';
 import { PresenceService } from './presence.service.js';
 import { RateLimiter } from './rate-limiter.js';
 import {
@@ -39,6 +44,15 @@ import {
   STORAGE_FILES_LIST_SIZE,
 } from './chat.constants.js';
 
+/** The house a message asks about, as shown on its card. */
+export interface ListingRef {
+  id: number;
+  title: { en: string; fr: string; ar: string };
+  city: { en: string; fr: string; ar: string };
+  price: number;
+  imageUrl: string | null;
+}
+
 export interface PublicMessage {
   id: number;
   conversationId: number;
@@ -55,6 +69,7 @@ export interface PublicMessage {
     duration: number | null;
     url: string;
   } | null;
+  listing: ListingRef | null;
 }
 
 export interface UploadedChatFile {
@@ -79,6 +94,24 @@ const KEPT_FILES_WHERE = `WHERE (c.participant_one_id = $1 OR c.participant_two_
 export function safeAvatarUrl(url: string | null | undefined): string | null {
   if (!url) return null;
   return /^https?:\/\//i.test(url) || url.startsWith('/') ? url : null;
+}
+
+export function listingRefOf(listing: Listing): ListingRef {
+  return {
+    id: Number(listing.id),
+    title: {
+      en: listing.titleEn || listing.titleFr || listing.titleAr,
+      fr: listing.titleFr || listing.titleEn || listing.titleAr,
+      ar: listing.titleAr || listing.titleFr || listing.titleEn,
+    },
+    city: {
+      en: listing.cityEn || listing.cityFr || listing.cityAr,
+      fr: listing.cityFr || listing.cityEn || listing.cityAr,
+      ar: listing.cityAr || listing.cityFr || listing.cityEn,
+    },
+    price: Number(listing.price),
+    imageUrl: safeAvatarUrl(listing.imageUrl),
+  };
 }
 
 export function fullNameOf(firstName?: string | null, lastName?: string | null): string {
@@ -107,6 +140,9 @@ export class ChatService implements OnModuleInit {
     @InjectRepository(Listing)
     private readonly listingRepository: Repository<Listing>,
 
+    @InjectRepository(RoommatePost)
+    private readonly roommatePostRepository: Repository<RoommatePost>,
+
     private readonly presence: PresenceService,
   ) {}
 
@@ -124,13 +160,7 @@ export class ChatService implements OnModuleInit {
       throw new BadRequestException('A conversation requires two different users');
     }
 
-    const existing = await this.conversationRepository.findOne({
-      where: [
-        { participantOneId: userA, participantTwoId: userB },
-        { participantOneId: userB, participantTwoId: userA },
-      ],
-      order: { id: 'ASC' },
-    });
+    const existing = await this.findConversationBetween(userA, userB);
     if (existing) return existing;
 
     const otherUserExists = await this.userRepository.exists({ where: { id: userB } });
@@ -186,7 +216,10 @@ export class ChatService implements OnModuleInit {
       [ids, userId],
     );
     const lastMessages = lastIdRows.length
-      ? await this.messageRepository.findBy({ id: In(lastIdRows.map((r) => Number(r.id))) })
+      ? await this.messageRepository.find({
+          where: { id: In(lastIdRows.map((r) => Number(r.id))) },
+          relations: { listing: true },
+        })
       : [];
 
     const unreadRows: Array<{ conversation_id: number; count: number }> =
@@ -285,6 +318,7 @@ export class ChatService implements OnModuleInit {
 
     const query = this.messageRepository
       .createQueryBuilder('m')
+      .leftJoinAndSelect('m.listing', 'listing')
       .where('m.conversationId = :conversationId', { conversationId })
       .andWhere('NOT EXISTS (SELECT 1 FROM hidden_messages h WHERE h.message_id = m.id AND h.user_id = :userId)', { userId })
       .orderBy('m.id', 'DESC')
@@ -297,26 +331,29 @@ export class ChatService implements OnModuleInit {
     return { messages, hasMore };
   }
 
-  async sendText(conversationId: number, senderId: number, content: string) {
+  async sendText(conversationId: number, senderId: number, content: string | undefined, listingId?: number) {
     this.validateId(conversationId, 'conversationId');
     this.validateId(senderId, 'senderId');
 
     const text = typeof content === 'string' ? content.trim() : '';
-    if (!text) throw new BadRequestException('Message content cannot be empty');
+    // A house card can be sent alone; any other message needs text.
+    if (!text && listingId == null) throw new BadRequestException('Message content cannot be empty');
     if (text.length > MAX_MESSAGE_LENGTH) {
       throw chatError(HttpStatus.PAYLOAD_TOO_LARGE, 'MESSAGE_TOO_LONG', 'Message too long');
     }
 
     const conversation = await this.findConversationForUser(conversationId, senderId);
     await this.assertNotBlocked(senderId, this.getPeerId(conversation, senderId));
+    const listing = listingId == null ? null : await this.findListingOfConversation(conversation, listingId);
 
     if (!this.textLimiter.tryConsume(senderId)) {
       throw chatError(HttpStatus.TOO_MANY_REQUESTS, 'RATE_LIMIT', 'You are sending messages too fast');
     }
 
     const message = await this.messageRepository.save(
-      this.messageRepository.create({ conversationId, senderId, content: text, type: 'text' }),
+      this.messageRepository.create({ conversationId, senderId, content: text, type: 'text', listingId: listing?.id ?? null }),
     );
+    message.listing = listing;
     await this.touchConversation(conversationId);
 
     return { conversation, message };
@@ -439,6 +476,7 @@ export class ChatService implements OnModuleInit {
         attachmentMime: null,
         attachmentSize: null,
         audioDuration: null,
+        listingId: null,
       });
       if (oldPath) {
         await unlink(join(this.uploadsFolder, basename(oldPath))).catch(() => undefined);
@@ -671,7 +709,38 @@ export class ChatService implements OnModuleInit {
             url: `/chat/messages/${message.id}/attachment`,
           }
         : null,
+      listing: !deleted && message.listing ? listingRefOf(message.listing) : null,
     };
+  }
+
+  /** The card shown in the send bar before asking about a house: only for a house of one of the two people. */
+  async getListingRef(conversationId: number, userId: number, listingId: number): Promise<ListingRef> {
+    const conversation = await this.findConversationForUser(conversationId, userId);
+    return listingRefOf(await this.findListingOfConversation(conversation, listingId));
+  }
+
+  // Messages may only point to a house owned by one of the two people of the conversation.
+  private async findListingOfConversation(conversation: Conversation, listingId: number): Promise<Listing> {
+    this.validateId(listingId, 'listingId');
+    const listing = await this.listingRepository.findOne({ where: { id: listingId } });
+    if (
+      !listing ||
+      (listing.ownerId !== conversation.participantOneId && listing.ownerId !== conversation.participantTwoId)
+    ) {
+      throw new NotFoundException('Listing not found');
+    }
+    return listing;
+  }
+
+  /** The conversation two people already have, if any (it only exists once a request between them was accepted). */
+  async findConversationBetween(userA: number, userB: number): Promise<Conversation | null> {
+    return this.conversationRepository.findOne({
+      where: [
+        { participantOneId: userA, participantTwoId: userB },
+        { participantOneId: userB, participantTwoId: userA },
+      ],
+      order: { id: 'ASC' },
+    });
   }
 
   // How much of their quota a user has used, per type, and their largest files (to free space).
@@ -770,7 +839,11 @@ export class ChatService implements OnModuleInit {
     }
   }
 
-  async sendInterestRequest(tenantId: number, listingId: number) {
+  async sendInterestRequest(
+    tenantId: number,
+    listingId: number,
+    kind: InterestRequestKind = InterestRequestKind.LISTING,
+  ) {
     this.validateId(tenantId, 'tenantId');
     this.validateId(listingId, 'listingId');
 
@@ -787,19 +860,50 @@ export class ChatService implements OnModuleInit {
     if (await this.isBlockedBetween(tenantId, ownerId)) {
       throw chatError(HttpStatus.FORBIDDEN, 'BLOCKED', 'You can not contact this owner');
     }
+    // A roommate request only makes sense while the owner is looking for roommates.
+    if (
+      kind === InterestRequestKind.ROOMMATE &&
+      !(await this.roommatePostRepository.existsBy({ listing: { id: listingId } }))
+    ) {
+      throw new NotFoundException('Roommate post not found');
+    }
 
+    // Asking to rent a listing and asking to share it are two separate requests.
     const existing = await this.interestRequestRepository.findOne({
-      where: { tenantId, listingId },
+      where: { tenantId, listingId, kind },
     });
 
+    // They already talk (one of them accepted the other before): the owner does not have to accept again.
+    // The request for this house is still kept, accepted and linked to their chat, so the handshake
+    // and the owner's list know about this house too.
+    const conversation = await this.findConversationBetween(tenantId, ownerId);
+    if (conversation) {
+      if (existing?.status === InterestRequestStatus.ACCEPTED && existing.conversationId === conversation.id) {
+        return { request: existing, created: false, linked: false };
+      }
+      const request = await this.interestRequestRepository.save(
+        existing
+          ? Object.assign(existing, { status: InterestRequestStatus.ACCEPTED, conversationId: conversation.id })
+          : this.interestRequestRepository.create({
+              tenantId,
+              ownerId,
+              listingId,
+              kind,
+              status: InterestRequestStatus.ACCEPTED,
+              conversationId: conversation.id,
+            }),
+      );
+      return { request, created: false, linked: true };
+    }
+
     if (existing && existing.status !== InterestRequestStatus.REJECTED) {
-      return { request: existing, created: false };
+      return { request: existing, created: false, linked: false };
     }
 
     if (existing) {
       existing.status = InterestRequestStatus.PENDING;
       const request = await this.interestRequestRepository.save(existing);
-      return { request, created: true };
+      return { request, created: true, linked: false };
     }
 
     const request = await this.interestRequestRepository.save(
@@ -807,15 +911,27 @@ export class ChatService implements OnModuleInit {
         tenantId,
         ownerId,
         listingId,
+        kind,
         status: InterestRequestStatus.PENDING,
       }),
     );
-    return { request, created: true };
+    return { request, created: true, linked: false };
   }
 
-  async getInterestStatus(tenantId: number, listingId: number) {
+  async getInterestStatus(
+    tenantId: number,
+    listingId: number,
+    kind: InterestRequestKind = InterestRequestKind.LISTING,
+  ) {
+    // Already talking with the owner (whatever house it was about): the Contact button opens that chat.
+    const listing = await this.listingRepository.findOne({ where: { id: listingId }, select: { id: true, ownerId: true } });
+    if (listing?.ownerId && listing.ownerId !== tenantId && !(await this.isBlockedBetween(tenantId, listing.ownerId))) {
+      const conversation = await this.findConversationBetween(tenantId, listing.ownerId);
+      if (conversation) return { status: InterestRequestStatus.ACCEPTED, conversationId: conversation.id };
+    }
+
     const request = await this.interestRequestRepository.findOne({
-      where: { tenantId, listingId },
+      where: { tenantId, listingId, kind },
     });
     return request ? { status: request.status, conversationId: request.conversationId ?? null } : null;
   }
@@ -884,6 +1000,7 @@ export class ChatService implements OnModuleInit {
         'req.tenantId',
         'req.ownerId',
         'req.listingId',
+        'req.kind',
         'req.status',
         'req.conversationId',
         'req.createdAt',
@@ -908,6 +1025,7 @@ export class ChatService implements OnModuleInit {
       return {
         id: req.id,
         listingId: req.listingId,
+        kind: req.kind,
         status: req.status,
         conversationId: req.conversationId ?? null,
         createdAt: req.createdAt,

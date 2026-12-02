@@ -12,10 +12,11 @@ import { ProfileSyncSubscriber } from './profile-sync.subscriber.js';
 import { User } from '../auth/user.entity.js';
 import { Listing } from '../listings/listing.entity.js';
 import { Friendship } from '../friends/entities/friendship.entity.js';
+import { RoommatePost } from '../roommates/roommate-post.entity.js';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Conversation, Message, InterestRequest, User, Listing, Friendship]),
+    TypeOrmModule.forFeature([Conversation, Message, InterestRequest, User, Listing, Friendship, RoommatePost]),
     SharedJwtModule,
   ],
   controllers: [ChatController],
