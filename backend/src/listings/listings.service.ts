@@ -1,9 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from '../auth/user.entity.js';
 import { CreateListingDto } from './dto/create-listing.dto.js';
 import { Listing } from './listing.entity.js';
+import { Handshake } from '../handshake/entities/handshake.entity.js';
 import { FilterListingsDto } from './dto/filter-listings.dto.js';
 import { uploadsBaseUrl } from './upload-options.js';
 
@@ -15,6 +16,7 @@ const SORT_COLUMNS = {
 
 
 const DEFAULT_LIMIT = 12;
+const MAX_DB_INTEGER = 2_147_483_647;
 
 
 @Injectable()
@@ -133,6 +135,24 @@ export class ListingsService {
     );
 
     return this.toResponse(listing);
+  }
+
+  async remove(ownerId: number, listingId: number) {
+    const listing =
+      listingId <= MAX_DB_INTEGER ? await this.listingRepository.findOneBy({ id: listingId }) : null;
+
+    if (!listing) {
+      throw new NotFoundException('Listing not found');
+    }
+
+    if (listing.ownerId !== ownerId) {
+      throw new ForbiddenException('You can only delete your own listings');
+    }
+
+    await this.listingRepository.manager.transaction(async (manager) => {
+      await manager.delete(Handshake, { listingId });
+      await manager.delete(Listing, { id: listingId });
+    });
   }
 
   // same struct libghay  frontend (Listing فـ types/index.ts)
