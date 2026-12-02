@@ -234,6 +234,7 @@ export class ChatService implements OnModuleInit {
       );
 
     return {
+      userId: peerId,
       firstName: user.firstName,
       lastName: user.lastName,
       fullName: fullNameOf(user.firstName, user.lastName),
@@ -747,6 +748,8 @@ export class ChatService implements OnModuleInit {
       .leftJoin(Listing, 'listing', 'listing.id = req.listingId')
       .select([
         'req.id',
+        'req.tenantId',
+        'req.ownerId',
         'req.listingId',
         'req.status',
         'req.conversationId',
@@ -776,6 +779,7 @@ export class ChatService implements OnModuleInit {
         conversationId: req.conversationId ?? null,
         createdAt: req.createdAt,
         updatedAt: req.updatedAt,
+        personId: side === 'owner' ? req.tenantId : req.ownerId,
         personName: fullNameOf(raw.other_firstName, raw.other_lastName) || null,
         personAvatarUrl: safeAvatarUrl(raw.other_avatarUrl),
         listingTitle: {
