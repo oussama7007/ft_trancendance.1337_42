@@ -5,8 +5,8 @@ import RatingSummary from './RatingSummary';
 import ReviewTabs from './ReviewTabs';
 import ReviewCard from './ReviewCard';
 import LeaveReviewButton from './LeaveReviewButton';
-import { Alert } from '@/components/ui/alert';
-import { Card } from '@/components/ui/card';
+import { Alert } from '@/Components/ui/alert';
+import { Card } from '@/Components/ui/card';
 
 interface ReviewsSectionProps
 {

@@ -33,7 +33,7 @@ export function ProfilePage({ user, lang, onAvatarChanged }: ProfilePageProps) {
     const t = translations[lang].profile;
     
     const [profile, setProfile] = useState(user);
-    const [error, setError] = useState('');
+    const [error, setError] = useState<'' | 'load' | 'invalidType' | 'tooLarge' | 'upload'>('');
     const [hasListings, setHasListings] = useState(false);
 
     useEffect(() => {
@@ -50,8 +50,8 @@ export function ProfilePage({ user, lang, onAvatarChanged }: ProfilePageProps) {
                     setProfile(updatedProfile);
                     onAvatarChanged(updatedProfile.avatarUrl ?? null);
                 })
-                .catch((error: Error) => {
-                    setError(error.message);
+                .catch(() => {
+                    setError('load');
                 });
         }, [onAvatarChanged]);
 
@@ -68,10 +68,15 @@ export function ProfilePage({ user, lang, onAvatarChanged }: ProfilePageProps) {
 
                 onAvatarChanged(updated.avatarUrl ?? null);
             } catch (error) {
+                // The backend answers in English: keep only which problem it was.
+                const message = error instanceof Error ? error.message : '';
+
                 setError(
-                    error instanceof Error
-                        ? error.message
-                        : 'Could not upload image',
+                    message === 'Only JPG, PNG and WebP images are allowed'
+                        ? 'invalidType'
+                        : message === 'File too large'
+                            ? 'tooLarge'
+                            : 'upload',
                 );
             }
         }
@@ -118,7 +123,6 @@ async function handleDescriptionSave(description: string) {
     return (
         <main 
             lang={lang}
-            dir={lang === 'ar' ? 'rtl' : 'ltr'}
             className="min-h-[65vh] bg-(--color-background) px-4 py-5 md:px-8 lg:py-7">
             <div className="mx-auto grid w-full grid-cols-1 items-start gap-4 md:grid-cols-[72px_minmax(0,1fr)] md:gap-5 lg:gap-6">
                 <ProfileSidebar t={t.sidebar}>
@@ -131,7 +135,12 @@ async function handleDescriptionSave(description: string) {
                                 role="alert"
                                 className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-600"
                             >
-                                {error}
+                                {{
+                                    load: translations[lang].settings.security.requestFailed,
+                                    invalidType: t.avatar.invalidType,
+                                    tooLarge: t.avatar.tooLarge,
+                                    upload: t.avatar.readError,
+                                }[error]}
                             </div>
                         )}
                 <div className="min-w-0">
@@ -153,7 +162,6 @@ async function handleDescriptionSave(description: string) {
                                 t={t.description}
                             />
                             <SocialMediaCard user={profile}
-                                lang={lang}
                                 t={t.social}
                                 onSave={handleSocialSave}
                             />

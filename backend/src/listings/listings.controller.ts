@@ -2,7 +2,11 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
+  Param,
+  ParseIntPipe,
   Post,
   Query,
   Req,
@@ -48,5 +52,12 @@ export class ListingsController {
     }
 
     return files.map((file) => uploadsBaseUrl() + file.filename);
+  }
+
+  @Delete(':id')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(204)
+  remove(@Req() request: AuthenticatedRequest, @Param('id', ParseIntPipe) id: number) {
+    return this.listingsService.remove(request.user!.sub, id);
   }
 }

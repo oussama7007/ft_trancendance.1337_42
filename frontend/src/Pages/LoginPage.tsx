@@ -10,17 +10,17 @@ import {
     CardDescription,
     CardHeader,
     CardTitle,
-} from "@/components/ui/card";
+} from "@/Components/ui/card";
 
-import { Link } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { PasswordField } from "@/Components/auth/PasswordField";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Alert } from "@/components/ui/alert";
+import { Button } from "@/Components/ui/button";
+import { Input } from "@/Components/ui/input";
+import { Label } from "@/Components/ui/label";
+import { Alert } from "@/Components/ui/alert";
 import { ForgotPasswordModal } from "@/Components/auth/ForgotPasswordModal";
 
-import { API_URL } from "@/config";
+import { api } from "@/services/api";
 
 type LoginUser = {
     id: number;
@@ -31,6 +31,13 @@ type LoginUser = {
     avatarUrl?: string | null;
 };
 
+// What the three login routes answer: the user, or a 2FA challenge to pass first.
+type LoginAnswer = {
+    requiresTwoFactor?: boolean;
+    challengeToken?: string;
+    user?: LoginUser;
+};
+
 interface LoginPageProps {
     lang: Language;
     onLoginSuccess: (user: LoginUser) => void;
@@ -39,9 +46,14 @@ interface LoginPageProps {
 export function LoginPage({ lang ,onLoginSuccess }: LoginPageProps) {
 
     const t = translations[lang].auth;
-    const isRtl = lang === "ar";
+    const navigate = useNavigate();
+    const location = useLocation();
 
-    const [challengeToken, setChallengeToken] = useState('');
+    // The sign-up page sends a 2FA challenge here when its Google button finds
+    // an account that has 2FA on.
+    const [challengeToken, setChallengeToken] = useState<string>(
+        (location.state as { challengeToken?: string } | null)?.challengeToken ?? '',
+    );
     const [totpCode, setTotpCode] = useState('');
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
@@ -51,7 +63,6 @@ export function LoginPage({ lang ,onLoginSuccess }: LoginPageProps) {
     const [loginErrorKey, setLoginErrorKey] = useState<
         | 'invalidCredentials'
         | 'connectionError'
-        | 'googleNotRegistered'
         | 'googleNotLinked'
         | ''
     >('');
@@ -64,89 +75,84 @@ export function LoginPage({ lang ,onLoginSuccess }: LoginPageProps) {
         setLoginErrorKey('');
         setIsSubmitting(true);
 
-        try {
-            const response = await fetch(`${API_URL}/auth/google/login`, {
-            method: 'POST',
-            credentials: 'include',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ credential }),
-        });
+        const result = await api<LoginAnswer>('/auth/google/login', 'POST', { credential });
+        setIsSubmitting(false);
 
-        const data = await response.json().catch(() => ({}));
-
-        if (!response.ok || data.ok === false) {
-            if (data.code === 'GOOGLE_ACCOUNT_NOT_REGISTERED') {
-                setLoginErrorKey('googleNotRegistered');
-            } else if (data.code === 'GOOGLE_ACCOUNT_NOT_LINKED') {
+        if (!result.ok) {
+            if (result.code === 'GOOGLE_ACCOUNT_NOT_REGISTERED') {
+                // No account yet: the sign-up page keeps the credential and creates one.
+                navigate('/signup', { state: { googleCredential: credential } });
+            } else if (result.code === 'GOOGLE_ACCOUNT_NOT_LINKED') {
                 setLoginErrorKey('googleNotLinked');
-            } else if (response.ok) {
-                setError(t.googleLoginFailed);
+            } else if (result.status >= 500) {
+                setError(`${t.googleLoginFailed} (${result.status})`);
             } else {
-                setError(`${t.googleLoginFailed} (${response.status})`);
+                setError(t.googleLoginFailed);
             }
             return;
         }
 
-        if (data.requiresTwoFactor) {
-            setChallengeToken(data.challengeToken);
+        finishLogin(result.data);
+    }
+
+    // After the password or Google step: ask for the 2FA code, or enter the app.
+    function finishLogin(answer: LoginAnswer) {
+        if (answer.requiresTwoFactor) {
+            setChallengeToken(answer.challengeToken ?? '');
+            setPassword('');
             return;
         }
 
-        onLoginSuccess(data.user);
-    } catch {
-        setError(t.googleLoginFailed);
-    } finally {
-        setIsSubmitting(false);
+        if (!answer.user) {
+            setError(t.missingUser);
+            return;
+        }
+
+        onLoginSuccess(answer.user);
     }
-}
+
+    // Leaves the code screen and shows the reason above the email and password form.
+    function restartLogin(message: string) {
+        setChallengeToken('');
+        setTotpCode('');
+        setError(message);
+    }
+
     async function handleTotpVerify(
-    event: FormEvent<HTMLFormElement>,
-) {
-    event.preventDefault();
-    setError('');
-    setIsSubmitting(true);
+        event: FormEvent<HTMLFormElement>,
+    ) {
+        event.preventDefault();
+        setError('');
+        setIsSubmitting(true);
 
-    try {
-        const response = await fetch(
-            `${API_URL}/auth/2fa/totp/login/verify`,
-            {
-                method: 'POST',
-                credentials: 'include',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    challengeToken,
-                    code: totpCode,
-                }),
-            },
-        );
-
-        const data = await response.json();
-
-        if (!response.ok || data.ok === false) {
-            throw new Error(
-                data.message || 'TOTP verification failed',
-            );
-        }
-
-        if (!data.user) {
-            throw new Error('User was not returned');
-        }
-
-        onLoginSuccess(data.user);
-    } catch (error) {
-        setError(
-            error instanceof Error
-                ? error.message
-                : 'TOTP verification failed',
-        );
-    } finally {
+        const result = await api<LoginAnswer>('/auth/2fa/totp/login/verify', 'POST', {
+            challengeToken,
+            code: totpCode,
+        });
         setIsSubmitting(false);
+
+        if (!result.ok) {
+            // A wrong code can be tried again. In the two cases after it, the sign-in
+            // attempt is over, so the user goes back to the email and password form.
+            if (result.message === 'Invalid verification code') {
+                setError(t.invalidCode);
+            } else if (result.message.startsWith('Too many incorrect attempts')) {
+                restartLogin(t.loginTooManyCodes);
+            } else if (result.message.startsWith('Login challenge')) {
+                restartLogin(t.loginAttemptExpired);
+            } else {
+                setError(t.verificationFailed);
+            }
+            return;
+        }
+
+        if (!result.data.user) {
+            setError(t.missingUser);
+            return;
+        }
+
+        onLoginSuccess(result.data.user);
     }
-}
 
 
     async function handleLogin(event: FormEvent<HTMLFormElement>) {
@@ -168,53 +174,29 @@ export function LoginPage({ lang ,onLoginSuccess }: LoginPageProps) {
 
         setIsSubmitting(true);
 
-        try {
-            const response = await fetch(`${API_URL}/auth/login`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                },
-                credentials: "include",
-                body: JSON.stringify({
-                    email: cleanEmail.toLowerCase(),
-                    password,
-                }),
-            });
+        const result = await api<LoginAnswer>('/auth/login', 'POST', {
+            email: cleanEmail.toLowerCase(),
+            password,
+        });
+        setIsSubmitting(false);
 
-            const data = await response.json();
-
-            if (!response.ok) {
-                setLoginErrorKey('connectionError');
-                return;
-            }
-
-            if (data.ok === false) {
-                setLoginErrorKey('invalidCredentials');
-                return;
-            }
-            if (data.requiresTwoFactor) {
-                setChallengeToken(data.challengeToken);
-                setPassword('');
-                return;
-            }
-
-            if (!data.user) {
-                setError(t.missingUser);
-                return;
-            }
-
-            onLoginSuccess(data.user);
-        } catch {
-            setLoginErrorKey('connectionError');
-        } finally {
-            setIsSubmitting(false);
+        if (!result.ok) {
+            // No answer or a server error is a connection problem.
+            // Any other failure means a wrong email or password.
+            setLoginErrorKey(
+                result.status === 0 || result.status >= 500
+                    ? 'connectionError'
+                    : 'invalidCredentials',
+            );
+            return;
         }
+
+        finishLogin(result.data);
     }
 
 
 return (
     <main
-        dir={isRtl ? "rtl" : "ltr"}
         className="flex min-h-screen items-center justify-center bg-irent-background px-4 py-10"
     >
         <Card className="w-full max-w-md">
@@ -235,21 +217,9 @@ return (
                                         ? t.invalidCredentials
                                         : loginErrorKey === 'connectionError'
                                             ? t.connectionError
-                                            : loginErrorKey === 'googleNotRegistered'
-                                                ? (
-                                                    <>
-                                                        {t.googleAccountNotRegistered}{' '}
-                                                        <Link
-                                                            to="/signup"
-                                                            className="font-semibold underline"
-                                                        >
-                                                            {t.createAccount}
-                                                        </Link>
-                                                    </>
-                                                )
-                                                : loginErrorKey === 'googleNotLinked'
-                                                    ? t.googleAccountNotLinked
-                                                    : error}
+                                            : loginErrorKey === 'googleNotLinked'
+                                                ? t.googleAccountNotLinked
+                                                : error}
                                 </Alert>
                             )}
 
@@ -304,7 +274,6 @@ return (
                                     id="email"
                                     type="text"
                                     inputMode="email"
-                                    dir={isRtl ? "rtl" : "ltr"}
                                     
                                     value={email}
                                     onChange={(event) =>
@@ -335,7 +304,6 @@ return (
                                     autoComplete="current-password"
                                     showPasswordText={t.showPassword}
                                     hidePasswordText={t.hidePassword}
-                                    textDirection={lang === 'ar' ? 'rtl' : 'ltr'}
                                 />
                             </div>
 

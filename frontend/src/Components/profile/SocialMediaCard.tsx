@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import {
     ExternalLink,
@@ -8,26 +8,28 @@ import {
     X,
 } from 'lucide-react';
 
-import type { Language, User } from '../../types';
+import type { User } from '../../types';
 import type { ProfileTranslations } from '../../translations';
 
 import { FaFacebook, FaInstagram, FaLinkedin } from 'react-icons/fa';
 
 import { AccountSection } from '../shared/AccountSection';
 
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Button } from '@/Components/ui/button';
+import { Input } from '@/Components/ui/input';
+import { Label } from '@/Components/ui/label';
 
-interface SocialLinks {
-    linkedin: string | null;
-    instagram: string | null;
-    facebook: string | null;
-}
+// The three networks are described once. The form, the check and the list all loop over this.
+const NETWORKS = [
+    { name: 'linkedin', label: 'LinkedIn', icon: FaLinkedin, placeholder: 'https://linkedin.com/in/username' },
+    { name: 'instagram', label: 'Instagram', icon: FaInstagram, placeholder: 'https://instagram.com/username' },
+    { name: 'facebook', label: 'Facebook', icon: FaFacebook, placeholder: 'https://facebook.com/username' },
+] as const;
+
+type SocialLinks = Record<(typeof NETWORKS)[number]['name'], string | null>;
 
 interface SocialMediaCardProps {
     user: User;
-    lang: Language;
     t: ProfileTranslations['social'];
     onSave?: (links: SocialLinks) => Promise<void>;
 }
@@ -35,17 +37,7 @@ interface SocialMediaCardProps {
 type SocialErrorKey = 'invalidLink' | 'saveError';
 type SocialMessageKey = 'saveSuccess';
 
-interface SocialLink {
-    name: 'linkedin' | 'instagram' | 'facebook';
-    url: string;
-}
-
-const socialIcons = {
-    linkedin: FaLinkedin,
-    instagram: FaInstagram,
-    facebook: FaFacebook,
-};
-
+// Returns the clean link, or null when it is empty or does not belong to the site.
 function getSafeSocialUrl(
     value: string,
     domain: string,
@@ -81,56 +73,34 @@ function getSafeSocialUrl(
     }
 }
 
+function toDraft(user: User) {
+    return {
+        linkedin: user.linkedin ?? '',
+        instagram: user.instagram ?? '',
+        facebook: user.facebook ?? '',
+    };
+}
+
 export function SocialMediaCard({
     user,
-    lang,
     t,
     onSave,
 }: SocialMediaCardProps) {
     const [isEditing, setIsEditing] = useState(false);
-
-    const [draft, setDraft] = useState({
-        linkedin: user.linkedin ?? '',
-        instagram: user.instagram ?? '',
-        facebook: user.facebook ?? '',
-    });
-
+    const [draft, setDraft] = useState(toDraft(user));
     const [loading, setLoading] = useState(false);
     const [errorKey, setErrorKey] = useState<SocialErrorKey | ''>('');
     const [messageKey, setMessageKey] = useState<SocialMessageKey | ''>('');
-    const direction = lang === 'ar' ? 'rtl' : 'ltr';
 
-    useEffect(() => {
-        setDraft({
-            linkedin: user.linkedin ?? '',
-            instagram: user.instagram ?? '',
-            facebook: user.facebook ?? '',
-        });
-    }, [
-        user.linkedin,
-        user.instagram,
-        user.facebook,
-    ]);
-
+    // The form always starts from the saved links.
     function startEditing() {
-        setDraft({
-            linkedin: user.linkedin ?? '',
-            instagram: user.instagram ?? '',
-            facebook: user.facebook ?? '',
-        });
-
+        setDraft(toDraft(user));
         setErrorKey('');
         setMessageKey('');
         setIsEditing(true);
     }
 
     function cancelEditing() {
-        setDraft({
-            linkedin: user.linkedin ?? '',
-            instagram: user.instagram ?? '',
-            facebook: user.facebook ?? '',
-        });
-
         setErrorKey('');
         setIsEditing(false);
     }
@@ -143,97 +113,36 @@ export function SocialMediaCard({
         setErrorKey('');
         setMessageKey('');
 
-        const linkedin = draft.linkedin.trim()
-            ? getSafeSocialUrl(
-                draft.linkedin,
-                'linkedin.com',
-            )
-            : null;
+        const links: SocialLinks = { linkedin: null, instagram: null, facebook: null };
 
-        const instagram = draft.instagram.trim()
-            ? getSafeSocialUrl(
-                draft.instagram,
-                'instagram.com',
-            )
-            : null;
+        for (const { name } of NETWORKS) {
+            links[name] = getSafeSocialUrl(draft[name], `${name}.com`);
 
-        const facebook = draft.facebook.trim()
-            ? getSafeSocialUrl(
-                draft.facebook,
-                'facebook.com',
-            )
-            : null;
-
-        if (
-            (draft.linkedin.trim() && !linkedin) ||
-            (draft.instagram.trim() && !instagram) ||
-            (draft.facebook.trim() && !facebook)
-        ) {
-            setErrorKey('invalidLink');
-            return;
+            if (draft[name].trim() && !links[name]) {
+                setErrorKey('invalidLink');
+                return;
+            }
         }
 
         try {
             setLoading(true);
-
-            await onSave?.({
-                linkedin,
-                instagram,
-                facebook,
-            });
+            await onSave?.(links);
 
             setIsEditing(false);
             setMessageKey('saveSuccess');
-        } catch (error) {
+        } catch {
             setErrorKey('saveError');
         } finally {
             setLoading(false);
         }
     }
 
-    const links: SocialLink[] = [];
+    // Only the saved links that are valid are shown.
+    const links = NETWORKS.flatMap(({ name, icon }) => {
+        const url = getSafeSocialUrl(user[name] ?? '', `${name}.com`);
 
-    if (user.linkedin) {
-        const url = getSafeSocialUrl(
-            user.linkedin,
-            'linkedin.com',
-        );
-
-        if (url) {
-            links.push({
-                name: 'linkedin',
-                url,
-            });
-        }
-    }
-
-    if (user.instagram) {
-        const url = getSafeSocialUrl(
-            user.instagram,
-            'instagram.com',
-        );
-
-        if (url) {
-            links.push({
-                name: 'instagram',
-                url,
-            });
-        }
-    }
-
-    if (user.facebook) {
-        const url = getSafeSocialUrl(
-            user.facebook,
-            'facebook.com',
-        );
-
-        if (url) {
-            links.push({
-                name: 'facebook',
-                url,
-            });
-        }
-    }
+        return url ? [{ name, icon, url }] : [];
+    });
 
     return (
         <AccountSection
@@ -258,70 +167,28 @@ export function SocialMediaCard({
                 <form
                     onSubmit={handleSave}
                     className="space-y-4"
-                    dir={direction}
                 >
-                    <div className="space-y-2">
-                        <Label htmlFor="linkedin">
-                            <FaLinkedin aria-hidden="true" />
-                            <span className="sr-only">LinkedIn</span>
-                        </Label>
+                    {NETWORKS.map(({ name, label, icon: Icon, placeholder }) => (
+                        <div key={name} className="space-y-2">
+                            <Label htmlFor={name}>
+                                <Icon aria-hidden="true" />
+                                <span className="sr-only">{label}</span>
+                            </Label>
 
-                        <Input
-                            id="linkedin"
-                            type="url"
-                            dir={direction}
-                            placeholder="https://linkedin.com/in/username"
-                            value={draft.linkedin}
-                            onChange={(event) =>
-                                setDraft({
-                                    ...draft,
-                                    linkedin: event.target.value,
-                                })
-                            }
-                        />
-                    </div>
-
-                    <div className="space-y-2">
-                        <Label htmlFor="instagram">
-                            <FaInstagram aria-hidden="true" />
-                            <span className="sr-only">Instagram</span>
-                        </Label>
-
-                        <Input
-                            id="instagram"
-                            type="url"
-                            dir={direction}
-                            placeholder="https://instagram.com/username"
-                            value={draft.instagram}
-                            onChange={(event) =>
-                                setDraft({
-                                    ...draft,
-                                    instagram: event.target.value,
-                                })
-                            }
-                        />
-                    </div>
-
-                    <div className="space-y-2">
-                        <Label htmlFor="facebook">
-                            <FaFacebook aria-hidden="true" />
-                            <span className="sr-only">Facebook</span>
-                        </Label>
-
-                        <Input
-                            id="facebook"
-                            type="url"
-                            dir={direction}
-                            placeholder="https://facebook.com/username"
-                            value={draft.facebook}
-                            onChange={(event) =>
-                                setDraft({
-                                    ...draft,
-                                    facebook: event.target.value,
-                                })
-                            }
-                        />
-                    </div>
+                            <Input
+                                id={name}
+                                type="url"
+                                placeholder={placeholder}
+                                value={draft[name]}
+                                onChange={(event) =>
+                                    setDraft({
+                                        ...draft,
+                                        [name]: event.target.value,
+                                    })
+                                }
+                            />
+                        </div>
+                    ))}
 
                     {errorKey && (
                         <p role="alert" className="text-sm text-red-600">
@@ -354,28 +221,25 @@ export function SocialMediaCard({
                 <>
                     {links.length > 0 ? (
                         <div className="flex flex-col gap-2">
-                            {links.map((link) => (
+                            {links.map(({ name, icon: Icon, url }) => (
                                 <a
-                                    key={link.name}
-                                    href={link.url}
+                                    key={name}
+                                    href={url}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="group flex min-w-0 items-center gap-3 rounded-xl p-2 transition hover:bg-irent-background"
                                 >
                                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-irent-accent-soft text-irent-accent">
-                                        {(() => {
-                                            const Icon = socialIcons[link.name];
-                                            return <Icon size={21} aria-hidden="true" />;
-                                        })()}
+                                        <Icon size={21} aria-hidden="true" />
                                     </span>
 
                                     <span className="min-w-0 flex-1">
                                         <span className="block text-sm font-semibold text-irent-primary">
-                                            {link.name}
+                                            {name}
                                         </span>
 
                                         <span className="block truncate text-xs text-irent-muted">
-                                            {link.url}
+                                            {url}
                                         </span>
                                     </span>
 

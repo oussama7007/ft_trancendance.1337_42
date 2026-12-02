@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Avatar } from '@/components/ui/avatar';
+import { Avatar } from '@/Components/ui/avatar';
 import type { FriendUser } from '../../services/friendService';
 import { getAvatarUrl } from '../../services/profile';
 

@@ -7,11 +7,15 @@ import {
     CardDescription,
     CardHeader,
     CardTitle,
-} from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+} from "@/Components/ui/card";
+import { Button } from "@/Components/ui/button";
+import { Input } from "@/Components/ui/input";
+import { Label } from "@/Components/ui/label";
+import { Select } from "@/Components/ui/select";
+import { Alert } from "@/Components/ui/alert";
 
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { GoogleSignInButton } from "@/Components/auth/GoogleSignInButton";
 import { PasswordField } from "@/Components/auth/PasswordField";
 import { PasswordStrength } from "@/Components/auth/PasswordStrength";
 import { DateOfBirthFields } from "@/Components/auth/DateOfBirthFields";
@@ -22,7 +26,7 @@ import validator from 'validator';
 import type { Language } from '@/types';
 import { translations } from '@/translations';
 
-import { API_URL } from "@/config";
+import { api } from "@/services/api";
 const RESEND_COOLDOWN_SECONDS = 2 * 60;
 
 
@@ -34,6 +38,13 @@ type RegistrationUser = {
     email: string;
     gender?: string;
 
+};
+
+// What the Google login route answers: the user, or a 2FA challenge to pass first.
+type GoogleAnswer = {
+    requiresTwoFactor?: boolean;
+    challengeToken?: string;
+    user?: RegistrationUser;
 };
 
 type SignUpErrorKey =
@@ -49,39 +60,17 @@ type SignUpErrorKey =
     | 'emailAlreadyRegistered'
     | 'invalidCode'
     | 'tooManyAttempts'
+    | 'codeExpired'
     | 'emailVerificationRequired'
     | 'invalidEmail'
     | 'passwordRequirements'
     | 'passwordMismatch'
     | 'missingUser'
+    | 'googleLoginFailed'
+    | 'googleAccountNotLinked'
     | 'connectionError';
 
 
-async function postToBackend(path: string, body: object) {
-    const response = await fetch(`${API_URL}${path}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify(body),
-    });
-
-    const data = await response.json().catch(() => ({}));
-    const failed = data?.ok === false;
-
-    return {
-        ok: response.ok && !failed,
-        status: failed ? Number(data.status) : response.status,
-        data,
-    };
-}
-
-
-function barColor(step: number, currentStep: number) {
-    if (step <= currentStep) {
-        return "bg-primary";
-    }
-    return "bg-muted";
-}
 function getTodayDate(): string {
     return new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Africa/Casablanca',
@@ -124,11 +113,19 @@ export function SignUpPage({
  }: SignUpPageProps) {
 
     const t = translations[lang].auth;
-    const isRtl = lang === "ar";
+    const navigate = useNavigate();
+    const location = useLocation();
 
 
     const [currentStep, setCurrentStep] = useState(1);
     const [sessionId, setSessionId] = useState<string | null>(null)
+
+    // The Google credential of a user who has no account yet. It comes from the
+    // Google button on this page, or from the sign-in page. While it is set, the
+    // email step is skipped: Google already verified the email.
+    const [googleCredential, setGoogleCredential] = useState<string>(
+        (location.state as { googleCredential?: string } | null)?.googleCredential ?? '',
+    );
 
 
     const [firstName, setFirstName] = useState("");
@@ -176,6 +173,31 @@ export function SignUpPage({
     function goBack() {
         clearMessages();
         setCurrentStep(currentStep - 1);
+    }
+
+    // The Google button. A Google account that already has an iRent account
+    // enters directly. A new one keeps its credential and fills the form.
+    async function handleGoogle(credential: string) {
+        clearMessages();
+        setIsSubmitting(true);
+
+        const result = await api<GoogleAnswer>('/auth/google/login', 'POST', { credential });
+        setIsSubmitting(false);
+
+        if (result.code === 'GOOGLE_ACCOUNT_NOT_REGISTERED') {
+            setGoogleCredential(credential);
+        } else if (result.code === 'GOOGLE_ACCOUNT_NOT_LINKED') {
+            setErrorKey('googleAccountNotLinked');
+        } else if (!result.ok) {
+            setErrorKey(result.status === 0 ? 'connectionError' : 'googleLoginFailed');
+        } else if (result.data.requiresTwoFactor) {
+            // The account has 2FA on: the sign-in page asks for the code.
+            navigate('/signin', { state: { challengeToken: result.data.challengeToken } });
+        } else if (result.data.user) {
+            onRegistrationSuccess(result.data.user);
+        } else {
+            setErrorKey('missingUser');
+        }
     }
 
 
@@ -235,26 +257,39 @@ export function SignUpPage({
             gender,
         };
 
- 
+        // Sign up with Google: the backend reads the verified email from the credential.
+        if (googleCredential) {
+            bodyData.credential = googleCredential;
+        }
 
-        try {
-            const result = await postToBackend("/auth/register/start", bodyData);
+        const result = await api<{ sessionId?: string }>("/auth/register/start", "POST", bodyData);
+        setIsSubmitting(false);
 
-            if (!result.ok) {
-                setErrorKey('registrationFailed');
-                return;
+        if (!result.ok) {
+            if (result.status === 401) {
+                // The Google credential is too old or not valid: the button comes back.
+                setGoogleCredential('');
+                setErrorKey('googleLoginFailed');
+            } else if (result.status === 409) {
+                setErrorKey('emailAlreadyRegistered');
+            } else {
+                setErrorKey(result.status === 0 ? 'connectionError' : 'registrationFailed');
             }
+            return;
+        }
 
-            if (typeof result.data.sessionId !== "string" || !result.data.sessionId) {
-                setErrorKey('invalidSession');
-                return;
-            }
-            setSessionId(result.data.sessionId);
+        if (typeof result.data.sessionId !== "string" || !result.data.sessionId) {
+            setErrorKey('invalidSession');
+            return;
+        }
+        setSessionId(result.data.sessionId);
+
+        // With Google the email is already verified, so the email step is skipped.
+        if (googleCredential) {
+            setEmailVerified(true);
+            setCurrentStep(3);
+        } else {
             setCurrentStep(2);
-        } catch {
-            setErrorKey('connectionError');
-        } finally {
-            setIsSubmitting(false);
         }
     }
 
@@ -283,32 +318,27 @@ export function SignUpPage({
 
         setIsSubmitting(true);
 
-        try {
-            const result = await postToBackend("/auth/register/contact", {
-                sessionId: sessionId,
-                email: email.trim(),
-            });
+        const result = await api("/auth/register/contact", "POST", {
+            sessionId: sessionId,
+            email: email.trim(),
+        });
+        setIsSubmitting(false);
 
-            if (!result.ok) {
-                if (result.status === 429) {
-                    setIsRateLimited(true);
-                } else if (result.status === 409) {
-                    setErrorKey('emailAlreadyRegistered');
-                } else {
-                    setErrorKey('registrationFailed');
-                }
-                return;
+        if (!result.ok) {
+            if (result.status === 429) {
+                setIsRateLimited(true);
+            } else if (result.status === 409) {
+                setErrorKey('emailAlreadyRegistered');
+            } else {
+                setErrorKey(result.status === 0 ? 'connectionError' : 'registrationFailed');
             }
-
-            setCodeSent(true);
-            setVerificationCode("");
-            setResendSeconds(RESEND_COOLDOWN_SECONDS);
-            setCodeSentSuccessfully(true);
-        } catch {
-            setErrorKey('connectionError');
-        } finally {
-            setIsSubmitting(false);
+            return;
         }
+
+        setCodeSent(true);
+        setVerificationCode("");
+        setResendSeconds(RESEND_COOLDOWN_SECONDS);
+        setCodeSentSuccessfully(true);
     }
 
 
@@ -322,30 +352,36 @@ export function SignUpPage({
         }
         setIsSubmitting(true);
 
-        try {
-            const result = await postToBackend("/auth/register/verify", {
-                sessionId: sessionId,
-                code: verificationCode,
-            });
+        const result = await api("/auth/register/verify", "POST", {
+            sessionId: sessionId,
+            code: verificationCode,
+        });
+        setIsSubmitting(false);
 
-            if (!result.ok) {
-                const message = String(result.data?.message ?? '');
-                setErrorKey(
-                    message.startsWith('Too many incorrect attempts') ||
-                    message.startsWith('Request a verification code first')
-                        ? 'tooManyAttempts'
-                        : 'invalidCode',
-                );
-                return;
-            }
-
-            setEmailVerified(true);
-            setCurrentStep(3);
-        } catch {
+        if (result.status === 0) {
             setErrorKey('connectionError');
-        } finally {
-            setIsSubmitting(false);
+            return;
         }
+
+        if (!result.ok) {
+            const tooManyAttempts =
+                result.message.startsWith('Too many incorrect attempts') ||
+                result.message.startsWith('Request a verification code first');
+            const expired = result.message === 'Verification code has expired';
+
+            setErrorKey(tooManyAttempts ? 'tooManyAttempts' : expired ? 'codeExpired' : 'invalidCode');
+
+            // A wrong code can be tried again. A dead code can never work, so its
+            // field is hidden: the only thing left to do is to ask for a new code.
+            if (tooManyAttempts || expired) {
+                setCodeSent(false);
+                setVerificationCode("");
+            }
+            return;
+        }
+
+        setEmailVerified(true);
+        setCurrentStep(3);
     }
 
 
@@ -375,56 +411,38 @@ export function SignUpPage({
 
         setIsSubmitting(true);
 
-        try {
-            const result = await postToBackend("/auth/register/finish", {
-                sessionId: sessionId,
-                password: password,
-            });
+        const result = await api<{ user?: RegistrationUser }>("/auth/register/finish", "POST", {
+            sessionId: sessionId,
+            password: password,
+        });
+        setIsSubmitting(false);
 
-            if (!result.ok) {
-                setErrorKey('registrationFailed');
-                return;
-            }
+        if (!result.ok) {
+            setErrorKey(result.status === 0 ? 'connectionError' : 'registrationFailed');
+            return;
+        }
 
-            if (!result.data.user) {
-                setErrorKey('missingUser');
-                return;
-            }
+        if (!result.data.user) {
+            setErrorKey('missingUser');
+            return;
+        }
 
-            onRegistrationSuccess(result.data.user);
-
-            } catch {
-                setErrorKey('connectionError');
-            } finally {
-                setIsSubmitting(false);
-            }
+        onRegistrationSuccess(result.data.user);
     }
 
 
 
-    let title = "";
-    let description = "";
-
-    if (currentStep === 1) {
-        title = t.createAccountTitle;
-        description = t.personalInfoDescription;
-    } else if (currentStep === 2) {
-        title = t.verifyContactTitle;
-        description = t.verifyContactDescription;
-    } else {
-        title = t.createPasswordTitle;
-        description = t.createPasswordDescription;
-    }
-
-
-    const showStep1 = currentStep === 1;
-    const showStep2 = currentStep === 2;
-    const showStep3 = currentStep === 3;
+    // The title and description of each of the three steps.
+    const { title, description } = [
+        { title: t.createAccountTitle, description: t.personalInfoDescription },
+        { title: t.verifyContactTitle, description: t.verifyContactDescription },
+        { title: t.createPasswordTitle, description: t.createPasswordDescription },
+    ][currentStep - 1];
 
 
 
     return (
-        <main dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
+        <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
             <Card className="w-full max-w-lg">
 
                 <CardHeader className="space-y-3">
@@ -433,9 +451,12 @@ export function SignUpPage({
                             </p>
 
                             <div className="flex gap-2">
-                                <div className={"h-1.5 flex-1 rounded-full " + barColor(1, currentStep)} />
-                                <div className={"h-1.5 flex-1 rounded-full " + barColor(2, currentStep)} />
-                                <div className={"h-1.5 flex-1 rounded-full " + barColor(3, currentStep)} />
+                                {[1, 2, 3].map((step) => (
+                                    <div
+                                        key={step}
+                                        className={"h-1.5 flex-1 rounded-full " + (step <= currentStep ? "bg-primary" : "bg-muted")}
+                                    />
+                                ))}
                             </div>
                         
                     
@@ -452,6 +473,14 @@ export function SignUpPage({
                             className="mb-4 rounded-md border border-red-300 bg-red-50 p-3 text-sm font-medium text-red-700"
                         >
                             {t[errorKey as keyof typeof t] as string}
+                            {errorKey === 'googleAccountNotLinked' && (
+                                <>
+                                    {' '}
+                                    <Link to="/signin" className="font-semibold underline">
+                                        {t.signIn}
+                                    </Link>
+                                </>
+                            )}
                         </p>
                     )}
 
@@ -475,7 +504,11 @@ export function SignUpPage({
 
 
                   
-                    {showStep1 && (
+                    {currentStep === 1 && googleCredential && (
+                        <Alert className="mb-4">{t.googleSignupNotice}</Alert>
+                    )}
+
+                    {currentStep === 1 && (
                         <form onSubmit={handlePersonalInfo}  className="space-y-4">
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <div className="space-y-2">
@@ -508,26 +541,24 @@ export function SignUpPage({
                                 onDayChange={setBirthDay}
                                 onMonthChange={setBirthMonth}
                                 onYearChange={setBirthYear}
-                                lang={lang}
                                 t={t}
                                 currentYear={Number(getTodayDate().slice(0, 4))}
                             />
 
                             <div className="space-y-2">
                                 <Label htmlFor="gender">{t.gender}</Label>
-                                <select
+                                <Select
                                     id="gender"
                                     value={gender}
                                     onChange={(e) => setGender(e.target.value)}
                                     required
-                                    className="h-11 w-full rounded-xl border border-irent-border bg-irent-surface px-3 text-sm text-irent-text outline-none transition focus:border-irent-accent focus:ring-2 focus:ring-irent-accent-soft disabled:opacity-50"
                                 >
                                     <option value="" disabled>
                                         {t.selectGender}
                                     </option>
                                     <option value="male">{t.male}</option>
                                     <option value="female">{t.female}</option>
-                                </select>
+                                </Select>
                             </div>
 
 
@@ -537,8 +568,27 @@ export function SignUpPage({
                         </form>
                     )}
 
+                    {currentStep === 1 && !googleCredential && import.meta.env.VITE_GOOGLE_CLIENT_ID && (
+                        <>
+                            <div className="my-5 flex items-center gap-3">
+                                <div className="h-px flex-1 bg-gray-200" />
+                                <span className="text-xs text-gray-500">{t.or}</span>
+                                <div className="h-px flex-1 bg-gray-200" />
+                            </div>
+
+                            <GoogleSignInButton
+                                lang={lang}
+                                text="signup_with"
+                                disabled={isSubmitting}
+                                onCredential={(credential) => {
+                                    void handleGoogle(credential);
+                                }}
+                            />
+                        </>
+                    )}
+
                 
-                    {showStep2 && (
+                    {currentStep === 2 && (
                         <div className="space-y-6">
 
                    
@@ -549,7 +599,6 @@ export function SignUpPage({
                                         id="contact"
                                         type="text"
                                         inputMode="email"
-                                        dir={isRtl ? "rtl" : "ltr"}
                                         
                                         value={email}
                                         onChange={(e) => setEmail(e.target.value)}
@@ -604,7 +653,7 @@ export function SignUpPage({
                     )}
 
                 
-                    {showStep3 && (
+                    {currentStep === 3 && (
                         <form onSubmit={handlePassword} className="space-y-4 text-start">
 
                             <PasswordField
@@ -614,7 +663,6 @@ export function SignUpPage({
                                     onChange={setPassword}
                                     showPasswordText={t.showPassword}
                                     hidePasswordText={t.hidePassword}
-                                    textDirection={lang === 'ar' ? 'rtl' : 'ltr'}
                                 />
                             
                             <PasswordStrength
@@ -629,7 +677,6 @@ export function SignUpPage({
                                     onChange={setConfirmPassword}
                                     showPasswordText={t.showPassword}
                                     hidePasswordText={t.hidePassword}
-                                    textDirection={lang === 'ar' ? 'rtl' : 'ltr'}
                                 />
                                 {confirmPassword && password !== confirmPassword && (
                                         <p className="text-sm text-red-600">

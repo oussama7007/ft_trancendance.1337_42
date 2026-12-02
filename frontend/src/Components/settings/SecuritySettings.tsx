@@ -12,12 +12,13 @@ import { QRCodeSVG } from 'qrcode.react';
 import { AccountSection } from '../shared/AccountSection';
 import { PasswordField } from '../auth/PasswordField';
 import { PasswordStrength } from '../auth/PasswordStrength';
+import { Badge } from '@/Components/ui/badge';
 
 import { isPasswordValid } from '../../utils/password';
 import type { Language } from '../../types';
 import { translations } from '../../translations';
 
-import { API_URL } from '../../config';
+import { api } from '../../services/api';
 
 interface Props {
     lang: Language;
@@ -25,11 +26,6 @@ interface Props {
 
 interface SecurityInfo {
     totp2faEnabled: boolean;
-}
-
-interface ApiError {
-    ok?: boolean;
-    message?: string | string[];
 }
 
 type PasswordErrorKey =
@@ -46,33 +42,6 @@ type MessageKey =
     | 'recoveryRegenerated';
 
 type SetupStep = 'idle' | 'verifyPassword' | 'showQr' | 'showRecovery';
-
-async function request<T>(
-    path: string,
-    method = 'GET',
-    body?: object,
-): Promise<T> {
-    const response = await fetch(`${API_URL}${path}`, {
-        method,
-        credentials: 'include',
-        headers: body
-            ? { 'Content-Type': 'application/json' }
-            : undefined,
-        body: body ? JSON.stringify(body) : undefined,
-    });
-
-    const data = await response.json().catch(() => null) as ApiError | null;
-
-    if (!response.ok || data?.ok === false) {
-        const serverMessage = Array.isArray(data?.message)
-            ? data.message.join(', ')
-            : data?.message;
-
-        throw new Error(serverMessage || 'Request failed');
-    }
-
-    return data as T;
-}
 
 export function SecuritySettings({ lang }: Props) {
     const t = translations[lang].settings.security;
@@ -103,30 +72,35 @@ export function SecuritySettings({ lang }: Props) {
     const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
 
     // The backend answers in English. Show our translated text, never its raw message.
-    function translateError(error: unknown): string {
+    function translateError(message: string): string {
         const known: Record<string, string> = {
             'Current password is incorrect': t.currentPasswordError,
             'currentPassword should not be empty': t.currentPasswordRequired,
             'code should not be empty': t.totpCodeRequired,
             'tooManyTOTPAttempts': t.totpTooManyAttempts,
+            'TOTP enrollment has expired': t.totpSetupExpired,
+            'No pending TOTP enrollment found': t.totpSetupExpired,
+            'Invalid enrollment token': t.totpSetupExpired,
             'Invalid TOTP verification code': authT.invalidCode,
             'Invalid verification code': authT.invalidCode,
         };
 
-        return (error instanceof Error && known[error.message]) || t.requestFailed;
+        return known[message] || t.requestFailed;
     }
 
     const loadSecurity = useCallback(async () => {
-        const data = await request<SecurityInfo>('/auth/security');
+        const result = await api<SecurityInfo>('/auth/security');
 
-        setSecurity(data);
-    }, []);
+        if (result.ok) {
+            setSecurity(result.data);
+        } else {
+            setSecurityError(t.requestFailed);
+        }
+    }, [t.requestFailed]);
 
     useEffect(() => {
-        loadSecurity().catch(() => {
-            setSecurityError(t.requestFailed);
-        });
-    }, [loadSecurity, t.requestFailed]);
+        void loadSecurity();
+    }, [loadSecurity]);
 
     useEffect(() => {
         setSecurityError('');
@@ -158,28 +132,26 @@ export function SecuritySettings({ lang }: Props) {
             return;
         }
 
-        try {
-            setIsPasswordChanging(true);
+        setIsPasswordChanging(true);
+        const result = await api('/auth/password', 'PATCH', {
+            currentPassword,
+            newPassword,
+        });
+        setIsPasswordChanging(false);
 
-            await request('/auth/password', 'PATCH', {
-                currentPassword,
-                newPassword,
-            });
-
-            setCurrentPassword('');
-            setNewPassword('');
-            setConfirmPassword('');
-
-            setPasswordMessageKey('passwordUpdated');
-        } catch (error) {
+        if (!result.ok) {
             setPasswordErrorKey(
-                error instanceof Error && error.message === 'Current password is incorrect'
+                result.message === 'Current password is incorrect'
                     ? 'currentPasswordError'
                     : 'requestFailed',
             );
-        } finally {
-            setIsPasswordChanging(false);
+            return;
         }
+
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+        setPasswordMessageKey('passwordUpdated');
     }
 
     async function startTotpSetup() {
@@ -192,27 +164,26 @@ export function SecuritySettings({ lang }: Props) {
         setSecurityError('');
         setSecurityMessage('');
 
-        try {
-            setIsTotpLoading(true);
+        setIsTotpLoading(true);
+        const result = await api<{
+            token: string;
+            qrCodeUrl: string;
+            secret: string;
+        }>('/auth/2fa/totp/setup', 'POST', {
+            currentPassword: totpCurrentPassword,
+        });
+        setIsTotpLoading(false);
 
-            const data = await request<{
-                token: string;
-                qrCodeUrl: string;
-                secret: string;
-            }>('/auth/2fa/totp/setup', 'POST', {
-                currentPassword: totpCurrentPassword,
-            });
-
-            setTotpToken(data.token);
-            setTotpSecret(data.secret);
-            setTotpQrCode(data.qrCodeUrl);
-            setTotpSetupStep('showQr');
-            setTotpCurrentPassword('');
-        } catch (error) {
-            setSecurityError(translateError(error));
-        } finally {
-            setIsTotpLoading(false);
+        if (!result.ok) {
+            setSecurityError(translateError(result.message));
+            return;
         }
+
+        setTotpToken(result.data.token);
+        setTotpSecret(result.data.secret);
+        setTotpQrCode(result.data.qrCodeUrl);
+        setTotpSetupStep('showQr');
+        setTotpCurrentPassword('');
     }
 
     async function confirmTotpCode() {
@@ -224,27 +195,31 @@ export function SecuritySettings({ lang }: Props) {
             return;
         }
 
-        try {
-            setIsTotpLoading(true);
+        setIsTotpLoading(true);
+        const result = await api<{ recoveryCodes: string[] }>(
+            '/auth/2fa/totp/verify-setup',
+            'POST',
+            { token: totpToken, code: totpCode },
+        );
 
-            const data = await request<{
-                recoveryCodes: string[];
-                message: string;
-            }>('/auth/2fa/totp/verify-setup', 'POST', {
-                token: totpToken,
-                code: totpCode,
-            });
-
-            setRecoveryCodes(data.recoveryCodes);
+        if (result.ok) {
+            setRecoveryCodes(result.data.recoveryCodes);
             setTotpSetupStep('showRecovery');
             setSecurityMessage(t.totpEnabled);
             setTotpCode('');
             await loadSecurity();
-        } catch (error) {
-            setSecurityError(translateError(error));
-        } finally {
-            setIsTotpLoading(false);
+        } else {
+            const message = translateError(result.message);
+
+            // A wrong code can be tried again. A setup that is too old, or that had
+            // too many wrong codes, is over: the QR code is closed.
+            if (message === t.totpSetupExpired || message === t.totpTooManyAttempts) {
+                cancelTotpSetup();
+            }
+            setSecurityError(message);
         }
+
+        setIsTotpLoading(false);
     }
 
     async function cancelTotpSetup() {
@@ -261,23 +236,22 @@ export function SecuritySettings({ lang }: Props) {
         setSecurityError('');
         setSecurityMessage('');
 
-        try {
-            setIsTotpLoading(true);
+        setIsTotpLoading(true);
+        const result = await api('/auth/2fa/totp/disable', 'POST', {
+            currentPassword: disablePassword,
+            code: totpCode,
+        });
 
-            await request('/auth/2fa/totp/disable', 'POST', {
-                currentPassword: disablePassword,
-                code: totpCode,
-            });
-
+        if (result.ok) {
             setDisablePassword('');
             setTotpCode('');
             await loadSecurity();
             setSecurityMessage(t.totpDisabled);
-        } catch (error) {
-            setSecurityError(translateError(error));
-        } finally {
-            setIsTotpLoading(false);
+        } else {
+            setSecurityError(translateError(result.message));
         }
+
+        setIsTotpLoading(false);
     }
 
     async function regenerateTotpRecoveryCodes() {
@@ -289,26 +263,24 @@ export function SecuritySettings({ lang }: Props) {
             return;
         }
 
-        try {
-            setIsTotpLoading(true);
+        setIsTotpLoading(true);
+        const result = await api<{ recoveryCodes: string[] }>(
+            '/auth/2fa/totp/regenerate-recovery',
+            'POST',
+            { currentPassword: disablePassword },
+        );
 
-            const data = await request<{
-                recoveryCodes: string[];
-                message: string;
-            }>('/auth/2fa/totp/regenerate-recovery', 'POST', {
-                currentPassword: disablePassword,
-            });
-
-            setRecoveryCodes(data.recoveryCodes);
+        if (result.ok) {
+            setRecoveryCodes(result.data.recoveryCodes);
             setTotpSetupStep('showRecovery');
             setDisablePassword('');
             setSecurityMessage(t.recoveryRegenerated);
             await loadSecurity();
-        } catch (error) {
-            setSecurityError(translateError(error));
-        } finally {
-            setIsTotpLoading(false);
+        } else {
+            setSecurityError(translateError(result.message));
         }
+
+        setIsTotpLoading(false);
     }
 
     return (
@@ -329,7 +301,6 @@ export function SecuritySettings({ lang }: Props) {
                         autoComplete="current-password"
                         showPasswordText={authT.showPassword}
                         hidePasswordText={authT.hidePassword}
-                        textDirection={lang === 'ar' ? 'rtl' : 'ltr'}
                     />
 
                     <PasswordField
@@ -341,7 +312,6 @@ export function SecuritySettings({ lang }: Props) {
                         minLength={8}
                         showPasswordText={authT.showPassword}
                         hidePasswordText={authT.hidePassword}
-                        textDirection={lang === 'ar' ? 'rtl' : 'ltr'}
                     />
 
                     <PasswordStrength
@@ -358,7 +328,6 @@ export function SecuritySettings({ lang }: Props) {
                         minLength={8}
                         showPasswordText={authT.showPassword}
                         hidePasswordText={authT.hidePassword}
-                        textDirection={lang === 'ar' ? 'rtl' : 'ltr'}
                     />
 
                     <button
@@ -390,10 +359,10 @@ export function SecuritySettings({ lang }: Props) {
                 <div className="space-y-4">
                     <div className="flex items-center gap-2 text-sm">
                         <ShieldCheck size={18} />
-                        <span>
-                            {t.status}:{' '}
+                        <span>{t.status}:</span>
+                        <Badge variant={totpEnabled ? 'success' : 'outline'}>
                             {totpEnabled ? t.enabled : t.disabled}
-                        </span>
+                        </Badge>
                     </div>
 
                     {totpSetupStep === 'idle' && !totpEnabled && (
@@ -453,7 +422,6 @@ export function SecuritySettings({ lang }: Props) {
                                     autoComplete="current-password"
                                     showPasswordText={authT.showPassword}
                                     hidePasswordText={authT.hidePassword}
-                                    textDirection={lang === 'ar' ? 'rtl' : 'ltr'}
                                 />
                                 <div className="space-y-2">
                                     <label
@@ -501,7 +469,6 @@ export function SecuritySettings({ lang }: Props) {
                                 autoComplete="current-password"
                                 showPasswordText={authT.showPassword}
                                 hidePasswordText={authT.hidePassword}
-                                textDirection={lang === 'ar' ? 'rtl' : 'ltr'}
                             />
                             <div className="flex gap-2">
                                 <button

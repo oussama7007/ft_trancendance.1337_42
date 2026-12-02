@@ -1,7 +1,7 @@
 import StarRating from './StarRating';
 import { translations } from '../../translations';
 import type { Language } from '../../types';
-import { Card } from '@/components/ui/card';
+import { Card } from '@/Components/ui/card';
 
 interface RatingSummaryProps
 {

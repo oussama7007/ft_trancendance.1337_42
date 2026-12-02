@@ -3,13 +3,13 @@ import StarRating from './StarRating';
 import { translations } from '../../translations';
 import type { Language } from '../../types';
 import type { ReviewRole } from '../../services/reviewService';
-import { Alert } from '@/components/ui/alert';
-import { Avatar } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Dialog } from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
+import { Alert } from '@/Components/ui/alert';
+import { Avatar } from '@/Components/ui/avatar';
+import { Badge } from '@/Components/ui/badge';
+import { Button } from '@/Components/ui/button';
+import { Dialog } from '@/Components/ui/dialog';
+import { Label } from '@/Components/ui/label';
+import { Textarea } from '@/Components/ui/textarea';
 
 interface ReviewModalProps
 {

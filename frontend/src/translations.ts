@@ -20,16 +20,6 @@ export const translations = {
                     notAvailable: 'غير متوفر',
                 },
 
-                language: {
-                    title: 'تفضيلات اللغة',
-                    description: 'اختر اللغة التي تفضل استخدامها في التطبيق.',
-                    label: 'لغة التطبيق',
-                    arabic: 'العربية',
-                    french: 'الفرنسية',
-                    english: 'الإنجليزية',
-                    note: 'ستتغير واجهة التطبيق حسب اختيارك.',
-                },
-
             security: {
                     description: 'إدارة كلمة المرور وحماية حسابك.',
                     passwordTitle: 'تغيير كلمة المرور',
@@ -63,11 +53,8 @@ export const translations = {
                     googleTitle: 'الحسابات المرتبطة',
                     googleDescription: 'اربط حساب جوجل لتسجيل الدخول باستخدامه.',
                     googleConnected: 'حساب جوجل المرتبط:',
-                    googleDisconnectPassword: 'أدخل كلمة مرور iRent لإلغاء الربط.',
-                    googleDisconnect: 'إلغاء ربط جوجل',
                     googleNotConfigured: 'لم يتم إعداد Google Authentication.',
                     googleConnectSuccess: 'تم ربط حساب جوجل بنجاح.',
-                    googleDisconnectSuccess: 'تم إلغاء ربط حساب جوجل.',
                     googleAuthFailed: 'فشل التحقق من حساب جوجل.',
                     googleAlreadyLinked: 'هذا حساب جوجل مرتبط بالفعل بمستخدم آخر.',
                     totpTitle: 'المصادقة الثنائية عبر تطبيق المصادقة',
@@ -78,6 +65,7 @@ export const translations = {
                     totpDescription: 'استخدم تطبيقاً مثل Google Authenticator أو Microsoft Authenticator لإنشاء رمز تسجيل دخول آمن.',
                     totpSetupTitle: 'احمِ حسابك برمز من تطبيق المصادقة',
                     totpTooManyAttempts: 'حاولت عدة مرات. يرجى بدء إعداد المصادقة الثنائية مرة أخرى.',
+                    totpSetupExpired: 'انتهت صلاحية هذا الإعداد. يرجى بدء إعداد المصادقة الثنائية مرة أخرى.',
                     totpActive: 'المصادقة عبر التطبيق مفعّلة على حسابك.',
                     totpContinue: 'متابعة الإعداد',
                     totpVerifyAndEnable: 'تحقق وفعّل المصادقة الثنائية',
@@ -134,14 +122,11 @@ export const translations = {
 
         auth: {
 
-            twoFactorDescription: 'أرسلنا رمز تحقق إلى:',
             verifyAndSignIn: 'تأكيد وتسجيل الدخول',
             verifyingCode: 'جار التحقق...',
             googleLoginFailed: 'فشل تسجيل الدخول باستخدام جوجل.',
-            googleAccountNotRegistered: 'هذا البريد المرتبط بحساب جوجل غير مسجل في iRent. يرجى إنشاء حساب أولاً.',
+            googleSignupNotice: 'أنت تسجّل باستخدام جوجل. أكمل هذا النموذج ثم اختر كلمة مرور. بريدك الإلكتروني مؤكَّد من جوجل، فلا حاجة إلى رمز تحقق.',
             googleAccountNotLinked: 'حساب Google غير مرتبط بحساب iRent. سجّل الدخول بكلمة مرور iRent ثم اربطه من الإعدادات.',
-            googleSignIn: 'تسجيل الدخول باستخدام جوجل',
-            createAccount: 'إنشاء حساب',
             verificationFailed: 'فشل التحقق من الرمز.',
             invalidCode: 'رمز التحقق غير صحيح.',
             contact: 'البريد الإلكتروني',
@@ -154,8 +139,6 @@ export const translations = {
                 emailVerificationRequired: 'يرجى تأكيد معلومات الاتصال أولاً.',
                 invalidEmail: 'أدخل بريداً إلكترونياً صحيحاً.',
 
-            accountCreatedTitle: 'تم إنشاء الحساب!',
-            registrationCompleteDescription: 'اكتمل التسجيل بنجاح.',
             createAccountTitle: 'إنشاء حساب',
             personalInfoDescription: 'أدخل معلوماتك الشخصية للبدء.',
             verifyContactTitle: 'تأكيد معلومات الاتصال',
@@ -163,8 +146,6 @@ export const translations = {
             createPasswordTitle: 'إنشاء كلمة المرور',
             createPasswordDescription: 'اختر كلمة مرور لحسابك.',
 
-        signUpTitle: 'إنشاء حساب',
-        signUpDescription: 'أدخل معلوماتك الشخصية للبدء.',
         step: 'الخطوة',
         of: 'من',
         firstName: 'الاسم الشخصي',
@@ -175,8 +156,6 @@ export const translations = {
         female: 'أنثى',
         continue: 'متابعة',
         loading: 'جار التحميل...',
-        verifyContact: 'تأكيد معلومات الاتصال',
-        contactDescription: 'أدخل معلومات الاتصال وأكّدها.',
         verificationCode: 'رمز التحقق',
         sendCode: 'إرسال رمز التحقق',
         sending: 'جار الإرسال...',
@@ -185,7 +164,6 @@ export const translations = {
         tooManyCodeRequests: 'يرجى الانتظار قبل طلب رمز جديد.',
         verifyAndContinue: 'تحقق ومتابعة',
         verifying: 'جار التحقق...',
-        createPassword: 'إنشاء كلمة المرور',
         confirmPassword: 'تأكيد كلمة المرور',
         passwordStrength: {
             title: 'قوة كلمة المرور',
@@ -206,19 +184,14 @@ export const translations = {
         back: 'رجوع',
         completeSignup: 'إكمال التسجيل',
         creatingAccount: 'جار إنشاء الحساب...',
-        accountCreated: 'تم إنشاء الحساب!',
-        registrationComplete: 'اكتمل التسجيل بنجاح.',
         signIn: 'تسجيل الدخول',
-        registerAnother: 'تسجيل حساب آخر',
         ageRequirement: 'يجب أن يكون عمرك 18 سنة على الأقل.',
         registrationFailed: 'فشل إنشاء الحساب.',
         invalidSession: 'جلسة التسجيل غير صالحة.',
         sessionMissing: 'جلسة التسجيل غير موجودة. يرجى إعادة التسجيل.',
-        contactRequired: 'أدخل بريدك الإلكتروني أو رقم هاتفك.',
         emailAlreadyRegistered: 'هذا البريد الإلكتروني مسجل بالفعل. استخدم بريداً آخر أو سجّل الدخول.',
         codeSent: 'تم إرسال رمز التحقق!',
        
-        verificationRequired: 'يرجى تأكيد معلومات الاتصال أولاً.',
 
             dateOfBirth: 'تاريخ الميلاد',
             selectDay: 'اليوم',
@@ -246,7 +219,6 @@ export const translations = {
             enterEmailForReset: 'أدخل بريدك الإلكتروني لإعادة تعيين كلمة المرور',
             sendResetCode: 'إرسال رمز إعادة التعيين',
 
-            sendingCode: 'جار الإرسال...',
             enterVerificationCode: 'أدخل رمز التحقق الذي أرسل إلى بريدك',
             verificationCodeSent: 'تم إرسال رمز التحقق إلى',
             verifyCode: 'تحقق من الرمز',
@@ -260,8 +232,10 @@ export const translations = {
             cancel: 'إلغاء',
             tooManyRequests: 'يرجى الانتظار قبل طلب رمز جديد.',
             emailNotFound: 'البريد الإلكتروني غير موجود في نظامنا.',
-            codeExpired: 'انتهت صلاحية الرمز.',
-            tooManyAttempts: 'عدد محاولات كثير جداً.',
+            codeExpired: 'انتهت صلاحية الرمز. اطلب رمزاً جديداً.',
+            tooManyAttempts: 'محاولات خاطئة كثيرة. هذا الرمز لم يعد صالحاً. اطلب رمزاً جديداً.',
+            loginTooManyCodes: 'لقد جرّبت رموزاً كثيرة. يرجى تسجيل الدخول من جديد.',
+            loginAttemptExpired: 'انتهت محاولة تسجيل الدخول. يرجى تسجيل الدخول من جديد.',
             failedToSend: 'فشل الإرسال. حاول مرة أخرى.',
             totpTitle: 'المصادقة الثنائية عبر تطبيق المصادقة',
             totpEnabled: 'تم تفعيل المصادقة الثنائية عبر التطبيق.',
@@ -427,6 +401,13 @@ export const translations = {
             location: 'الموقع',
             owner: 'المالك',
             yourListing: 'إعلانك',
+            deleteListing: 'حذف الإعلان',
+            deleteListingTitle: 'حذف هذا الإعلان؟',
+            deleteListingText: 'سيختفي الإعلان نهائيا ولا يمكن استرجاعه.',
+            deleteListingCancel: 'إلغاء',
+            deleteListingError: 'تعذر حذف الإعلان، حاول مرة أخرى.',
+            deleteListingHasReviews: 'لا يمكن حذف إعلان عليه تقييمات.',
+            results: 'نتيجة',
             price: 'السعر',
             perMonth: '/ الشهر',      
             currency: 'درهم',
@@ -724,9 +705,7 @@ export const translations = {
                         dashboard: 'لوحة التحكم',
                         profile: 'الملف الشخصي',
                         messages: 'الرسائل',
-                        favorites: 'المفضلة',
                         settings: 'الإعدادات',
-                        comingSoon: 'قريباً',
                     },
                     header: {
                         title: 'الملف الشخصي للمستأجر',
@@ -735,7 +714,6 @@ export const translations = {
                         male: 'ذكر',
                         female: 'أنثى',
                         notSpecified: 'غير محدد',
-                        tenantSince: 'مستأجر منذ',
                     },
                     avatar: {
                         upload: 'رفع صورة شخصية',
@@ -746,14 +724,6 @@ export const translations = {
                         readError: 'تعذرت قراءة الصورة. حاول مرة أخرى.',
                         formats: 'JPG أو PNG أو WebP · الحد الأقصى 5 ميغابايت',
                     },
-                    cin: {
-                        title: 'بطاقة التعريف الوطنية',
-                        number: 'رقم البطاقة الوطنية',
-                        notProvided: 'غير متوفر',
-                        show: 'إظهار رقم البطاقة',
-                        hide: 'إخفاء رقم البطاقة',
-                        privacy: 'تظهر معلومات بطاقة التعريف داخل ملفك الشخصي فقط.',
-                    },
                     description: {
                         title: 'الوصف',
                         edit: 'تعديل',
@@ -763,6 +733,7 @@ export const translations = {
                         characters: 'حرفاً',
                         previewOnly:  'سيتم حفظ التغييرات في ملفك الشخصي عند الضغط على حفظ.',
                         empty: 'لم تضف وصفاً بعد. اضغط على تعديل لكتابة نبذة عن نفسك.',
+                        saveError: 'تعذر حفظ الوصف. حاول مرة أخرى.',
                     },
                     social: {
                         title: 'وسائل التواصل الاجتماعي',
@@ -774,10 +745,6 @@ export const translations = {
                         invalidLink: 'تحقق من صحة روابط وسائل التواصل الاجتماعي.',
                         saveSuccess: 'تم تحديث روابط التواصل الاجتماعي.',
                         saveError: 'تعذر حفظ روابط التواصل الاجتماعي.',
-                    },
-                    feedback: {
-                        title: 'التقييمات والآراء',
-                        placeholder: 'ستظهر التقييمات هنا بعد دمج مكوّن زميل الفريق.',
                     },
                 },
                 dashboardPage: {
@@ -827,16 +794,6 @@ export const translations = {
                     notAvailable: 'Not available',
                 },
 
-                language: {
-                    title: 'Language preferences',
-                    description: 'Choose your preferred application language.',
-                    label: 'Application language',
-                    arabic: 'Arabic',
-                    french: 'French',
-                    english: 'English',
-                    note: 'The application interface will change according to your selection.',
-                },
-
 
 
 
@@ -873,11 +830,8 @@ export const translations = {
                     googleTitle: 'Connected accounts',
                     googleDescription: 'Connect your Google account to use it when signing in.',
                     googleConnected: 'Connected Google account:',
-                    googleDisconnectPassword: 'Enter your iRent password to disconnect Google.',
-                    googleDisconnect: 'Disconnect Google',
                     googleNotConfigured: 'Google Authentication is not configured.',
                     googleConnectSuccess: 'Google account connected successfully.',
-                    googleDisconnectSuccess: 'Google account disconnected.',
                     googleAuthFailed: 'Google authentication failed.',
                     googleAlreadyLinked: 'This Google account is already linked to another user.',
                     totpTitle: 'Authenticator Two-Factor Authentication',
@@ -888,6 +842,7 @@ export const translations = {
                     totpDescription: 'Use an app such as Google Authenticator or Microsoft Authenticator to generate secure login codes.',
                     totpSetupTitle: 'Protect your account with an authenticator app',
                     totpTooManyAttempts: 'Too many attempts. Please start TOTP setup again.',
+                    totpSetupExpired: 'This setup has expired. Please start TOTP setup again.',
                     totpActive: 'Authenticator 2FA is active on your account.',
                     totpContinue: 'Continue setup',
                     totpDone: 'I saved the codes — Done',
@@ -941,14 +896,11 @@ export const translations = {
 
 
         auth: {
-            twoFactorDescription: 'We sent a verification code to:',
             verifyAndSignIn: 'Verify and sign in',
             verifyingCode: 'Verifying...',
             googleLoginFailed: 'Google login failed.',
-            googleAccountNotRegistered: 'This Google email is not registered in iRent. Please create an account first.',
+            googleSignupNotice: 'You are signing up with Google. Complete this form, then choose a password. Google already verified your email, so no code is needed.',
             googleAccountNotLinked: 'This Google account is not linked to iRent. Sign in with your iRent password, then link it in Settings.',
-            googleSignIn: 'Sign in with Google',
-            createAccount: 'Create an account',
             verificationFailed: 'Code verification failed.',
             invalidCode: 'Invalid verification code.',
             contact: 'Email address',
@@ -961,8 +913,6 @@ export const translations = {
             invalidName: 'Name must contain only letters.',
             nameTooLong: 'Name is too long. Maximum 20 characters.',
 
-            accountCreatedTitle: 'Account created!',
-            registrationCompleteDescription: 'Your registration is complete.',
             createAccountTitle: 'Create your account',
             personalInfoDescription: 'Enter your personal information to get started.',
             verifyContactTitle: 'Verify your contact',
@@ -970,8 +920,6 @@ export const translations = {
             createPasswordTitle: 'Create your password',
             createPasswordDescription: 'Choose a password for your account.',
 
-            signUpTitle: 'Create Account',
-            signUpDescription: 'Enter your personal information to get started.',
             step: 'Step',
             of: 'of',
             firstName: 'First Name',
@@ -982,8 +930,6 @@ export const translations = {
             female: 'Female',
             continue: 'Continue',
             loading: 'Loading...',
-            verifyContact: 'Verify Contact Information',
-            contactDescription: 'Enter and verify your contact information.',
             verificationCode: 'Verification Code',
             sendCode: 'Send Verification Code',
             sending: 'Sending...',
@@ -992,7 +938,6 @@ export const translations = {
             tooManyCodeRequests: 'Please wait before requesting a new code.',
             verifyAndContinue: 'Verify & Continue',
             verifying: 'Verifying...',
-            createPassword: 'Create Password',
             confirmPassword: 'Confirm Password',
             passwordStrength: {
                 title: 'Password strength',
@@ -1013,18 +958,13 @@ export const translations = {
             back: 'Back',
             completeSignup: 'Complete Sign Up',
             creatingAccount: 'Creating account...',
-            accountCreated: 'Account Created!',
-            registrationComplete: 'Registration completed successfully.',
 
-            registerAnother: 'Register Another Account',
             ageRequirement: 'You must be at least 18 years old.',
             registrationFailed: 'Account creation failed.',
             invalidSession: 'Invalid registration session.',
             sessionMissing: 'Registration session not found. Please register again.',
-            contactRequired: 'Enter your email address or phone number.',
             emailAlreadyRegistered: 'This email address is already registered. Use another email or sign in.',
             codeSent: 'Verification code sent!',
-            verificationRequired: 'Please verify your contact information first.',
 
             dateOfBirth: 'Date of birth',
             selectDay: 'Day',
@@ -1052,7 +992,6 @@ export const translations = {
             resetPassword: 'Reset Password',
             enterEmailForReset: 'Enter your email to reset your password',
             sendResetCode: 'Send Reset Code',
-            sendingCode: 'Sending...',
             enterVerificationCode: 'Enter the verification code sent to your email',
             verificationCodeSent: 'Verification code sent to',
             verifyCode: 'Verify Code',
@@ -1066,8 +1005,10 @@ export const translations = {
             cancel: 'Cancel',
             tooManyRequests: 'Please wait before requesting another code.',
             emailNotFound: 'Email not found in our system.',
-            codeExpired: 'Verification code has expired.',
-            tooManyAttempts: 'Too many incorrect attempts.',
+            codeExpired: 'The code has expired. Request a new code.',
+            tooManyAttempts: 'Too many wrong attempts. This code no longer works. Request a new code.',
+            loginTooManyCodes: 'You tried too many codes. Please sign in again.',
+            loginAttemptExpired: 'This sign-in attempt has expired. Please sign in again.',
             failedToSend: 'Failed to send. Please try again.',
             totpTitle: 'Authenticator Two-Factor Authentication',
             totpEnabled: 'Authenticator 2FA enabled',
@@ -1097,9 +1038,7 @@ export const translations = {
                 dashboard: 'Dashboard',
                 profile: 'Profile',
                 messages: 'Messages',
-                favorites: 'Favorites',
                 settings: 'Settings',
-                comingSoon: 'Coming soon',
             },
             header: {
                 title: 'Tenant profile',
@@ -1108,7 +1047,6 @@ export const translations = {
                 male: 'Male',
                 female: 'Female',
                 notSpecified: 'Not specified',
-                tenantSince: 'Tenant since',
             },
             avatar: {
                 upload: 'Upload a profile picture',
@@ -1119,14 +1057,6 @@ export const translations = {
                 readError: 'Could not read this image. Please try again.',
                 formats: 'JPG, PNG or WebP · 5 MB max',
             },
-            cin: {
-                title: 'Identity card',
-                number: 'CIN number',
-                notProvided: 'Not provided',
-                show: 'Show CIN number',
-                hide: 'Hide CIN number',
-                privacy: 'Your identity card information is only displayed in your profile.',
-            },
             description: {
                 title: 'Description',
                 edit: 'Edit',
@@ -1136,6 +1066,7 @@ export const translations = {
                 characters: 'characters',
                 previewOnly:  'Your changes will be saved to your profile when you click Save.',
                 empty: 'You have not added a description yet. Click Edit to introduce yourself.',
+                saveError: 'Could not save the description. Please try again.',
             },
             social: {
                 title: 'Social Media',
@@ -1148,10 +1079,6 @@ export const translations = {
                     saveSuccess: 'Social media links updated successfully.',
                     saveError: 'Could not save social media links.',
               
-            },
-            feedback: {
-                title: 'Feedback',
-                placeholder: "Feedback will appear here when the teammate's component is integrated.",
             },
         },
         navbar: {
@@ -1295,6 +1222,13 @@ export const translations = {
             location: 'Location',
             owner: 'Owner',
             yourListing: 'Your listing',
+            deleteListing: 'Delete listing',
+            deleteListingTitle: 'Delete this listing?',
+            deleteListingText: 'The listing will be removed for good and cannot be restored.',
+            deleteListingCancel: 'Cancel',
+            deleteListingError: 'Could not delete the listing, please try again.',
+            deleteListingHasReviews: 'A listing with reviews cannot be deleted.',
+            results: 'results',
             price: 'Price',
             perMonth: '/ month',
             currency: 'DH',
@@ -1635,16 +1569,6 @@ export const translations = {
                 notAvailable: 'Non disponible',
             },
 
-            language: {
-                title: 'Préférences linguistiques',
-                description: 'Choisissez votre langue préférée.',
-                label: 'Langue de l’application',
-                arabic: 'Arabe',
-                french: 'Français',
-                english: 'Anglais',
-                note: 'L’interface changera selon votre sélection.',
-            },
-
 
 
             security: {
@@ -1680,11 +1604,8 @@ export const translations = {
                 googleTitle: 'Comptes connectés',
                 googleDescription: 'Connectez votre compte Google pour l’utiliser lors de la connexion.',
                 googleConnected: 'Compte Google connecté :',
-                googleDisconnectPassword: 'Saisissez votre mot de passe iRent pour déconnecter Google.',
-                googleDisconnect: 'Déconnecter Google',
                 googleNotConfigured: 'Google Authentication n’est pas configuré.',
                 googleConnectSuccess: 'Compte Google connecté avec succès.',
-                googleDisconnectSuccess: 'Compte Google déconnecté.',
                 googleAuthFailed: 'Échec de l’authentification Google.',
                     googleAlreadyLinked: 'Ce compte Google est déjà lié à un autre utilisateur.',
                     totpTitle: 'Authentification à deux facteurs par application',
@@ -1695,6 +1616,7 @@ export const translations = {
                     totpDescription: 'Utilisez une application comme Google Authenticator ou Microsoft Authenticator pour générer des codes de connexion sécurisés.',
                     totpSetupTitle: 'Protégez votre compte avec une application d’authentification',
                     totpTooManyAttempts: 'Trop de tentatives. Veuillez recommencer la configuration de l’authentification à deux facteurs.',
+                    totpSetupExpired: 'Cette configuration a expiré. Veuillez recommencer la configuration de l’authentification à deux facteurs.',
                     totpActive: 'L’authentification par application est active sur votre compte.',
                     totpContinue: 'Continuer la configuration',
                     totpDone: 'J’ai enregistré les codes — Terminer',
@@ -1746,14 +1668,11 @@ export const translations = {
 
         auth: {
 
-            twoFactorDescription: 'Nous avons envoyé un code de vérification à :',
             verifyAndSignIn: 'Vérifier et se connecter',
             verifyingCode: 'Vérification...',
             googleLoginFailed: 'Échec de la connexion avec Google.',
-            googleAccountNotRegistered: "Cette adresse Google n'est pas enregistrée dans iRent. Veuillez créer un compte d'abord.",
+            googleSignupNotice: "Vous vous inscrivez avec Google. Complétez ce formulaire, puis choisissez un mot de passe. Google a déjà vérifié votre adresse e-mail, aucun code n'est donc nécessaire.",
             googleAccountNotLinked: "Ce compte Google n'est pas lié à iRent. Connectez-vous avec votre mot de passe iRent, puis liez-le dans les paramètres.",
-            googleSignIn: 'Se connecter avec Google',
-            createAccount: 'Créer un compte',
             verificationFailed: 'Échec de la vérification du code.',
             invalidCode: 'Code de vérification invalide.',
             contact: 'Adresse e-mail',
@@ -1768,8 +1687,6 @@ export const translations = {
 
 
 
-            accountCreatedTitle: 'Compte créé !',
-            registrationCompleteDescription: 'Votre inscription est terminée.',
             createAccountTitle: 'Créer votre compte',
             personalInfoDescription: 'Saisissez vos informations personnelles pour commencer.',
             verifyContactTitle: 'Vérifier vos coordonnées',
@@ -1777,8 +1694,6 @@ export const translations = {
             createPasswordTitle: 'Créer votre mot de passe',
             createPasswordDescription: 'Choisissez un mot de passe pour votre compte.',
 
-            signUpTitle: 'Créer un compte',
-            signUpDescription: 'Entrez vos informations personnelles pour commencer.',
             step: 'Étape',
             of: 'sur',
             firstName: 'Prénom',
@@ -1789,8 +1704,6 @@ export const translations = {
             female: 'Femme',
             continue: 'Continuer',
             loading: 'Chargement...',
-            verifyContact: 'Vérifier les coordonnées',
-            contactDescription: 'Entrez et vérifiez vos coordonnées.',
             verificationCode: 'Code de vérification',
             sendCode: 'Envoyer le code de vérification',
             sending: 'Envoi en cours...',
@@ -1799,7 +1712,6 @@ export const translations = {
             tooManyCodeRequests: 'Veuillez patienter avant de demander un nouveau code.',
             verifyAndContinue: 'Vérifier et continuer',
             verifying: 'Vérification en cours...',
-            createPassword: 'Créer un mot de passe',
             confirmPassword: 'Confirmer le mot de passe',
             passwordStrength: {
                 title: 'Force du mot de passe',
@@ -1820,18 +1732,13 @@ export const translations = {
             back: 'Retour',
             completeSignup: "Terminer l'inscription",
             creatingAccount: 'Création du compte...',
-            accountCreated: 'Compte créé !',
-            registrationComplete: 'Inscription terminée avec succès.',
        
-            registerAnother: 'Inscrire un autre compte',
             ageRequirement: 'Vous devez avoir au moins 18 ans.',
             registrationFailed: 'Échec de la création du compte.',
             invalidSession: "Session d'inscription invalide.",
             sessionMissing: "Session d'inscription introuvable. Veuillez recommencer.",
-            contactRequired: 'Entrez votre adresse e-mail ou votre numéro de téléphone.',
             emailAlreadyRegistered: 'Cette adresse e-mail est déjà utilisée. Utilisez une autre adresse ou connectez-vous.',
             codeSent: 'Code de vérification envoyé !',
-            verificationRequired: "Veuillez d'abord vérifier vos coordonnées.",
 
 
 
@@ -1861,7 +1768,6 @@ export const translations = {
             resetPassword: 'Réinitialiser le mot de passe',
             enterEmailForReset: 'Entrez votre email pour réinitialiser votre mot de passe',
             sendResetCode: 'Envoyer le code de réinitialisation',
-            sendingCode: 'Envoi en cours...',
             enterVerificationCode: 'Entrez le code de vérification envoyé à votre email',
             verificationCodeSent: 'Code de vérification envoyé à',
             verifyCode: 'Vérifier le code',
@@ -1875,8 +1781,10 @@ export const translations = {
             cancel: 'Annuler',
             tooManyRequests: 'Veuillez attendre avant de demander un nouveau code.',
             emailNotFound: 'Email non trouvé dans notre système.',
-            codeExpired: 'Le code de vérification a expiré.',
-            tooManyAttempts: 'Trop de tentatives incorrectes.',
+            codeExpired: 'Le code a expiré. Demandez un nouveau code.',
+            tooManyAttempts: "Trop de tentatives incorrectes. Ce code n'est plus valable. Demandez un nouveau code.",
+            loginTooManyCodes: 'Vous avez essayé trop de codes. Veuillez vous reconnecter.',
+            loginAttemptExpired: 'Cette tentative de connexion a expiré. Veuillez vous reconnecter.',
             failedToSend: "Échec de l'envoi. Veuillez réessayer.",
             totpTitle: 'Authentification à deux facteurs par application',
             totpEnabled: 'Authentification à deux facteurs activée',
@@ -1906,9 +1814,7 @@ export const translations = {
                     dashboard: 'Tableau de bord',
                     profile: 'Profil',
                     messages: 'Messages',
-                    favorites: 'Favoris',
                     settings: 'Paramètres',
-                    comingSoon: 'Bientôt disponible',
                 },
                 header: {
                     title: 'Profil du locataire',
@@ -1917,7 +1823,6 @@ export const translations = {
                     male: 'Homme',
                     female: 'Femme',
                     notSpecified: 'Non précisé',
-                    tenantSince: 'Locataire depuis',
                 },
                 avatar: {
                     upload: 'Télécharger une photo de profil',
@@ -1928,14 +1833,6 @@ export const translations = {
                     readError: "Impossible de lire l'image. Veuillez réessayer.",
                     formats: 'JPG, PNG ou WebP · 5 Mo maximum',
                 },
-                cin: {
-                    title: "Carte d'identité",
-                    number: 'Numéro CIN',
-                    notProvided: 'Non renseigné',
-                    show: 'Afficher le numéro CIN',
-                    hide: 'Masquer le numéro CIN',
-                    privacy: "Les informations de votre carte d'identité sont uniquement affichées dans votre profil.",
-                },
                 description: {
                     title: 'Description',
                     edit: 'Modifier',
@@ -1945,6 +1842,7 @@ export const translations = {
                     characters: 'caractères',
                     previewOnly:  'Vos modifications seront enregistrées dans votre profil lorsque vous cliquez sur Enregistrer.',
                     empty: "Vous n'avez pas encore ajouté de description. Cliquez sur Modifier pour vous présenter.",
+                    saveError: "Impossible d'enregistrer la description. Veuillez réessayer.",
                 },
                 social: {
                     title: 'Réseaux sociaux',
@@ -1957,10 +1855,6 @@ export const translations = {
                         saveSuccess: 'Les liens ont été mis à jour avec succès.',
                         saveError: "Impossible d'enregistrer les liens.",
                     
-                },
-                feedback: {
-                    title: 'Avis et commentaires',
-                    placeholder: "Les avis apparaîtront ici lorsque le composant de votre coéquipier sera intégré.",
                 },
             },
         navbar: { 
@@ -2100,6 +1994,13 @@ export const translations = {
             location: 'Emplacement',
             owner: 'Propriétaire',
             yourListing: 'Votre annonce',
+            deleteListing: "Supprimer l'annonce",
+            deleteListingTitle: 'Supprimer cette annonce ?',
+            deleteListingText: "L'annonce sera supprimée définitivement et ne pourra pas être récupérée.",
+            deleteListingCancel: 'Annuler',
+            deleteListingError: "Impossible de supprimer l'annonce, réessayez.",
+            deleteListingHasReviews: "Une annonce avec des avis ne peut pas être supprimée.",
+            results: 'résultats',
             price: 'Prix',
             perMonth: '/ mois',
             currency: 'DH',
@@ -2418,9 +2319,7 @@ export const translations = {
 };
 
 export type ProfileTranslations = typeof translations.en.profile;
-export type SecurityTranslations = typeof translations.en.settings.security;
 export type AuthTranslations = typeof translations.en.auth;
 export type FriendsTranslations = typeof translations.en.friends;
 export type HandshakeTranslations = typeof translations.en.handshake;
-export type SettingsTranslations = typeof translations.en.settings;
 export type ChatTranslations = typeof translations.en.chat;

@@ -3,9 +3,9 @@ import StarRating from './StarRating';
 import { translations } from '../../translations';
 import type { Language } from '../../types';
 import type { Review } from '../../services/reviewService';
-import { Avatar } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
-import { Card } from '@/components/ui/card';
+import { Avatar } from '@/Components/ui/avatar';
+import { Badge } from '@/Components/ui/badge';
+import { Card } from '@/Components/ui/card';
 
 const locales = { ar: 'ar-MA', fr: 'fr-FR', en: 'en-US' };
 

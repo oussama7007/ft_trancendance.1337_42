@@ -16,7 +16,7 @@ import type { Roommate } from '../types/roommate';
 import { cameraForRooms, roomsToMarkers } from '../utils/roommateMap';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { filtersFromParams, filtersToParams, PRICE_LIMITS } from '../utils/searchFilters';
-import { CITIES, findCity, type City } from '../data/cities';
+import { CITIES, findCity } from '../data/cities';
 import { chatPathFor } from '../services/interestService';
 
 interface HomePageProps {
@@ -40,12 +40,6 @@ const DEFAULT_CAMERA : MapCameraProps = {
   heading: 0,
 
 };
-
-// The map falls back to Khouribga when the typed city is unknown
-const DEFAULT_CITY = CITIES.find((city) => city.en === 'Khouribga') ?? CITIES[0];
-
-const resolveCity = (query: string): City | undefined =>
-  query.trim() ? findCity(query) ?? DEFAULT_CITY : undefined;
 
 const cameraAt = (point: { lat: number; lng: number }): MapCameraProps => ({
   center: { lat: point.lat, lng: point.lng },
@@ -101,8 +95,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       gender: roommateGender,
     });
 
-    const searchCity = resolveCity(searchQuery);
-    const searchCityName = searchCity?.en ?? '';
+    const searchCity = findCity(searchQuery);
+    const searchCityName = searchCity?.en ?? searchQuery.trim();
 
     const [cameraProps, setCameraProps] = useState<MapCameraProps>(() =>
         searchCity ? cameraAt(searchCity) : DEFAULT_CAMERA
@@ -166,7 +160,7 @@ useEffect(() => {
   const handleSearchChange = (value: string) =>{
     setSearchQuery(value);
 
-    const targetCity = resolveCity(value);
+    const targetCity = findCity(value);
     setCameraProps(targetCity ? cameraAt(targetCity) : DEFAULT_CAMERA);
   };
 
@@ -225,7 +219,7 @@ useEffect(() => {
     }
 
     const homeFilters: SearchFilters = {
-      city: searchCity ? searchCity[lang] : '',
+      city: searchCity ? searchCity[lang] : searchQuery.trim(),
       type: propertyType,
       priceRange,
     };
@@ -392,6 +386,7 @@ const visibleMarkers = activeTab === 'roommate'
       )}
 
       <PropertyDetailsDrawer
+        key={activeDetailItem?.id ?? 'closed'}
         item={activeDetailItem}
         lang={lang}
         title={currentLang.detailsTitle}
@@ -407,6 +402,7 @@ const visibleMarkers = activeTab === 'roommate'
 
         onClose={() => setActiveDetailItem(null)}
         onContact={handleContactListing}
+        onDeleted={(id) => setListings((prev) => prev.filter((listing) => listing.id !== id))}
       />
 
       </main>

@@ -7,10 +7,10 @@ import { translations } from '../../translations';
 
 import { AccountSection } from '../shared/AccountSection';
 import { PasswordField } from '../auth/PasswordField';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Input } from '@/Components/ui/input';
+import { Label } from '@/Components/ui/label';
 
-import { API_URL } from '../../config';
+import { api } from '../../services/api';
 
 interface Props {
     lang: Language;
@@ -37,7 +37,6 @@ export function EmailChangeSettings({
 }: Props) {
     const t = translations[lang].settings.emailChange;
     const authT = translations[lang].auth;
-    const direction = lang === 'ar' ? 'rtl' : 'ltr';
 
     const [newEmail, setNewEmail] = useState('');
     const [currentPassword, setCurrentPassword] = useState('');
@@ -56,47 +55,6 @@ export function EmailChangeSettings({
         if (status === 409) return 'emailAlreadyUsed';
         if (status === 429) return 'tooManyRequests';
         return 'requestFailed';
-    }
-
-    async function request(
-        path: string,
-        body: object,
-        badRequestKey: ErrorKey,
-    ) {
-        const response = await fetch(`${API_URL}${path}`, {
-            method: 'POST',
-            credentials: 'include',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-        });
-
-        const data = await response.json().catch(() => ({}));
-
-        if (!response.ok || data?.ok === false) {
-            const status = response.ok ? Number(data.status) : response.status;
-
-            throw new Error(errorKeyForStatus(status, badRequestKey));
-        }
-
-        return data;
-    }
-
-    function setRequestError(error: unknown) {
-        const value = error instanceof Error ? error.message : '';
-        const validKeys: ErrorKey[] = [
-            'invalidEmail',
-            'currentPasswordRequired',
-            'currentPasswordError',
-            'emailAlreadyUsed',
-            'emailSameAsCurrent',
-            'tooManyRequests',
-            'invalidCode',
-            'requestFailed',
-        ];
-
-        setErrorKey(validKeys.includes(value as ErrorKey)
-            ? value as ErrorKey
-            : 'requestFailed');
     }
 
     async function sendCode(event: React.FormEvent<HTMLFormElement>) {
@@ -124,25 +82,21 @@ export function EmailChangeSettings({
             return;
         }
 
-        try {
-            setLoading(true);
-            await request(
-                '/auth/email/change/start',
-                {
-                    email: newEmail,
-                    currentPassword,
-                },
-                'emailSameAsCurrent',
-            );
+        setLoading(true);
+        const result = await api('/auth/email/change/start', 'POST', {
+            email: newEmail,
+            currentPassword,
+        });
+        setLoading(false);
 
-            setCodeSent(true);
-            setCode('');
-            setMessageKey('codeSent');
-        } catch (error) {
-            setRequestError(error);
-        } finally {
-            setLoading(false);
+        if (!result.ok) {
+            setErrorKey(errorKeyForStatus(result.status, 'emailSameAsCurrent'));
+            return;
         }
+
+        setCodeSent(true);
+        setCode('');
+        setMessageKey('codeSent');
     }
 
     async function verifyEmail(event: React.FormEvent<HTMLFormElement>) {
@@ -155,25 +109,21 @@ export function EmailChangeSettings({
             return;
         }
 
-        try {
-            setLoading(true);
-            const data = await request(
-                '/auth/email/change/verify',
-                { code },
-                'invalidCode',
-            );
+        setLoading(true);
+        const result = await api<{ email: string }>('/auth/email/change/verify', 'POST', { code });
+        setLoading(false);
 
-            onEmailChanged(data.email);
-            setNewEmail('');
-            setCurrentPassword('');
-            setCode('');
-            setCodeSent(false);
-            setMessageKey('success');
-        } catch (error) {
-            setRequestError(error);
-        } finally {
-            setLoading(false);
+        if (!result.ok) {
+            setErrorKey(errorKeyForStatus(result.status, 'invalidCode'));
+            return;
         }
+
+        onEmailChanged(result.data.email);
+        setNewEmail('');
+        setCurrentPassword('');
+        setCode('');
+        setCodeSent(false);
+        setMessageKey('success');
     }
 
     function cancelChange() {
@@ -187,7 +137,7 @@ export function EmailChangeSettings({
 
     return (
         <AccountSection title={t.title} icon={Mail}>
-            <div className="max-w-2xl space-y-5" dir={direction}>
+            <div className="max-w-2xl space-y-5">
                 <p className="text-sm leading-6 text-irent-muted">
                     {t.description}
                 </p>
@@ -206,7 +156,6 @@ export function EmailChangeSettings({
                             id="newEmail"
                             type="text"
                             inputMode="email"
-                            dir={direction}
                             autoComplete="email"
                             value={newEmail}
                             onChange={(event) => setNewEmail(event.target.value)}
@@ -221,7 +170,6 @@ export function EmailChangeSettings({
                             autoComplete="current-password"
                             showPasswordText={authT.showPassword}
                             hidePasswordText={authT.hidePassword}
-                            textDirection={direction}
                         />
 
                         <button

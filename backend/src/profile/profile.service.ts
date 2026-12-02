@@ -20,7 +20,7 @@ export class ProfileService {
     private readonly userRepository: Repository<User>,
   ) {}
 
-  async updateAvatar(userId: number, avatarUrl: string) {
+  private async requireUser(userId: number) {
     const user = await this.userRepository.findOne({
       where: { id: userId },
     });
@@ -29,6 +29,11 @@ export class ProfileService {
       throw new NotFoundException('User not found');
     }
 
+    return user;
+  }
+
+  async updateAvatar(userId: number, avatarUrl: string) {
+    const user = await this.requireUser(userId);
     const oldAvatar = user.avatarUrl;
 
     user.avatarUrl = avatarUrl;
@@ -53,25 +58,11 @@ export class ProfileService {
   }
 
   async getMyProfile(userId: number) {
-    const user = await this.userRepository.findOne({
-      where: { id: userId },
-    });
-
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
-
-    return toPublicUser(user);
+    return toPublicUser(await this.requireUser(userId));
   }
 
   async updateMyProfile(userId: number, data: UpdateProfileDto) {
-    const user = await this.userRepository.findOne({
-      where: { id: userId },
-    });
-
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
+    const user = await this.requireUser(userId);
 
     if (data.firstName !== undefined) {
       user.firstName = data.firstName;
@@ -85,21 +76,16 @@ export class ProfileService {
       user.bio = data.bio.trim() || null;
     }
 
-    if (data.linkedin !== undefined) {
-      user.linkedin = this.validateSocialUrl(data.linkedin, 'linkedin.com');
+    // Each link must belong to its own site: linkedin.com, instagram.com, facebook.com.
+    for (const network of ['linkedin', 'instagram', 'facebook'] as const) {
+      const link = data[network];
+
+      if (link !== undefined) {
+        user[network] = this.validateSocialUrl(link, `${network}.com`);
+      }
     }
 
-    if (data.instagram !== undefined) {
-      user.instagram = this.validateSocialUrl(data.instagram, 'instagram.com');
-    }
-
-    if (data.facebook !== undefined) {
-      user.facebook = this.validateSocialUrl(data.facebook, 'facebook.com');
-    }
-
-    const updatedUser = await this.userRepository.save(user);
-
-    return toPublicUser(updatedUser);
+    return toPublicUser(await this.userRepository.save(user));
   }
 
   private validateSocialUrl(

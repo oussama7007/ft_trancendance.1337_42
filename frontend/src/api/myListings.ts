@@ -47,6 +47,17 @@ export async function uploadFiles(files: File[]): Promise<string[]> {
   return response.json();
 }
 
+export async function deleteListing(listingId: number): Promise<void> {
+  const response = await fetch(`${API_URL}/listings/${listingId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+
+  if (!response.ok) {
+    throw new ApiError(response.status);
+  }
+}
+
 export async function createListing(listing: NewListing): Promise<Listing> {
   const response = await fetch(`${API_URL}/listings`, {
     method: 'POST',

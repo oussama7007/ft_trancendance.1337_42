@@ -3,9 +3,9 @@ import { Check, Clock, Search, UserCheck, UserPlus } from 'lucide-react';
 import { searchUsers } from '../../services/friendService';
 import type { FriendRequests, FriendshipStatus, SearchResult } from '../../services/friendService';
 import type { FriendsTranslations } from '../../translations';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Badge } from '@/Components/ui/badge';
+import { Button } from '@/Components/ui/button';
+import { Input } from '@/Components/ui/input';
 import { FriendRow } from './FriendRow';
 
 type Action = (userId: number) => Promise<FriendshipStatus | null>;

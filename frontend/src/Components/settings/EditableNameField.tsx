@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Check, Pencil, X } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Button } from '@/Components/ui/button';
+import { Input } from '@/Components/ui/input';
 import { isLettersOnlyName } from '@/utils/name';
 
 interface EditableNameFieldProps {
