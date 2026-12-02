@@ -621,8 +621,15 @@ export class AuthService {
       !challenge.used &&
       now - challenge.createdAt.getTime() < VERIFICATION_RESEND_COOLDOWN_MS
     ) {
+      // The answer says how long the wait still is, so the page can show it.
+      const waitMs =
+        VERIFICATION_RESEND_COOLDOWN_MS - (now - challenge.createdAt.getTime());
+
       throw new HttpException(
-        'Please wait before requesting another code',
+        {
+          message: 'Please wait before requesting another code',
+          retryAfterSeconds: Math.ceil(waitMs / 1000),
+        },
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
@@ -660,6 +667,7 @@ export class AuthService {
     return {
       message: 'If this email exists, a reset code will be sent',
       expiresInSeconds: 300,
+      retryAfterSeconds: VERIFICATION_RESEND_COOLDOWN_MS / 1000,
     };
   }
 

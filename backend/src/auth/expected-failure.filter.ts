@@ -27,8 +27,11 @@ export class ExpectedFailureFilter extends BaseExceptionFilter {
     }
 
     const body = exception.getResponse();
-    const details: { code?: unknown; message?: unknown } =
-      typeof body === 'object' ? body : {};
+    const details: {
+      code?: unknown;
+      message?: unknown;
+      retryAfterSeconds?: unknown;
+    } = typeof body === 'object' ? body : {};
     // A validation error carries a list of messages: keep the first one.
     const message = Array.isArray(details.message)
       ? details.message[0]
@@ -46,6 +49,8 @@ export class ExpectedFailureFilter extends BaseExceptionFilter {
             ? details.code
             : DEFAULT_CODES[status],
         message: typeof message === 'string' ? message : exception.message,
+        // Only a "please wait" answer has it: how many seconds are left.
+        retryAfterSeconds: details.retryAfterSeconds,
       });
   }
 }

@@ -32,6 +32,22 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [countdown, setCountdown] = useState(0);
     const [grantToken, setGrantToken] = useState("");
+    // Seconds left before a new code can be requested. The backend gives the number.
+    const [resendSeconds, setResendSeconds] = useState(0);
+
+    useEffect(() => {
+        if (resendSeconds <= 0) return;
+
+        const timeout = setTimeout(() => {
+            setResendSeconds(resendSeconds - 1);
+
+            // The wait is over: the "please wait" message goes away with it.
+            if (resendSeconds === 1) {
+                setError((current) => (current === t.tooManyRequests ? "" : current));
+            }
+        }, 1000);
+        return () => clearTimeout(timeout);
+    }, [resendSeconds, t.tooManyRequests]);
 
     useEffect(() => {
         if (step !== "verify") return;
@@ -98,10 +114,13 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
 
         setIsSubmitting(true);
 
-        const result = await api("/auth/password/reset/request", "POST", {
+        const result = await api<{ retryAfterSeconds?: number }>("/auth/password/reset/request", "POST", {
             email: email.trim().toLowerCase(),
         });
         setIsSubmitting(false);
+
+        // The wait before the next code: sent with a new code, and with "please wait".
+        setResendSeconds(result.data.retryAfterSeconds ?? 0);
 
         if (!result.ok) {
             setError(getTranslatedError(result.message || "Failed to send reset code"));
@@ -218,16 +237,26 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
                                     inputMode="email"
                                     
                                     value={email}
-                                    onChange={(e) => setEmail(e.target.value)}
+                                    onChange={(e) => {
+                                        setEmail(e.target.value);
+                                        // The wait belongs to the email it was started for.
+                                        setResendSeconds(0);
+                                    }}
                                     autoComplete="email"
                                     required
                                 />
                             </div>
 
+                            {resendSeconds > 0 && (
+                                <p className="text-xs text-muted-foreground text-center">
+                                    {t.resendIn} {resendSeconds} {t.seconds}
+                                </p>
+                            )}
+
                             <div className="grid grid-cols-2 gap-2 pt-2">
                                 <Button
                                     type="submit"
-                                    disabled={isSubmitting}
+                                    disabled={isSubmitting || resendSeconds > 0}
                                 >
                                     {isSubmitting
                                         ? t.sending
