@@ -8,6 +8,8 @@ import {
   OnGatewayDisconnect,
 } from '@nestjs/websockets';
 import { JwtService } from '@nestjs/jwt';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { Server, Socket } from 'socket.io';
 import { ChatService, fullNameOf, safeAvatarUrl } from './chat.service.js';
 import { PresenceService } from './presence.service.js';
@@ -16,6 +18,7 @@ import { TYPING_RATE_LIMIT } from './chat.constants.js';
 import type { Conversation } from './entities/conversation.entity.js';
 import type { Message } from './entities/message.entity.js';
 import { isAllowedOrigin } from '../allowed-origins.js';
+import { Friendship } from '../friends/entities/friendship.entity.js';
 
 interface JwtPayload {
   sub: number | string;
@@ -46,6 +49,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly chatService: ChatService,
     private readonly jwtService: JwtService,
     private readonly presence: PresenceService,
+    @InjectRepository(Friendship) private readonly friendshipRepository: Repository<Friendship>,
   ) {}
 
   async handleConnection(client: Socket) {
@@ -74,6 +78,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
       if (this.presence.add(userId, client.id)) {
         await this.broadcastPresence(userId, true);
+        await this.broadcastFriendPresence(userId, true);
       }
     } catch {
       client.disconnect(true);
@@ -86,6 +91,23 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     if (this.presence.remove(userId, client.id)) {
       await this.broadcastPresence(userId, false).catch(() => undefined);
+      await this.broadcastFriendPresence(userId, false).catch(() => undefined);
+    }
+  }
+
+  // tells my friends that i came online or left
+  private async broadcastFriendPresence(userId: number, online: boolean) {
+    const rows = await this.friendshipRepository.find({
+      where: [
+        { requesterId: userId, status: 'accepted' },
+        { addresseeId: userId, status: 'accepted' },
+      ],
+    });
+
+    for (const row of rows) {
+      const friendId = row.requesterId === userId ? row.addresseeId : row.requesterId;
+      if (await this.chatService.isBlockedBetween(userId, friendId)) continue;
+      this.server.to(userRoom(friendId)).emit('friendPresence', { userId, online });
     }
   }
 
@@ -99,17 +121,27 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
-  emitNewMessage(conversation: Conversation, message: Message, senderName: string) {
+  async emitNewMessage(conversation: Conversation, message: Message, senderName: string) {
     for (const viewerId of [conversation.participantOneId, conversation.participantTwoId]) {
+      // The receiver's app needs to know if this chat is muted, to skip the toast, sound and desktop notification.
+      const muted = viewerId !== message.senderId && (await this.chatService.isMuted(viewerId, conversation.id));
       this.server.to(userRoom(viewerId)).emit('newMessage', {
         ...this.chatService.toPublicMessage(message, viewerId),
         senderName,
+        muted,
       });
     }
   }
 
-  emitMessageDeleted(conversation: Conversation, message: Message) {
+  emitMuteChanged(userId: number, conversationId: number, muted: boolean) {
+    // Keeps the user's other tabs and devices in sync.
+    this.server.to(userRoom(userId)).emit('muteChanged', { conversationId, muted });
+  }
+
+  async emitMessageDeleted(conversation: Conversation, message: Message) {
     for (const viewerId of [conversation.participantOneId, conversation.participantTwoId]) {
+      // Someone who already deleted it "for me" must not see "This message was deleted" appear.
+      if (await this.chatService.isHiddenFor(message.id, viewerId)) continue;
       this.server
         .to(userRoom(viewerId))
         .emit('messageDeleted', this.chatService.toPublicMessage(message, viewerId));
@@ -159,6 +191,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     });
     this.server.to(userRoom(userId)).emit('presence', presenceFor(peerId));
     this.server.to(userRoom(peerId)).emit('presence', presenceFor(userId));
+    this.emitFriendsChanged(userId, peerId);
   }
 
   emitMessagesRead(conversation: Conversation, readerId: number) {
@@ -174,6 +207,16 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   emitSentInterest(tenantId: number, request: InterestRequestView, event: InterestEvent) {
     this.server.to(userRoom(tenantId)).emit('sentInterestRequest', { event, request });
+  }
+
+  // tells the owner and the client that the handshake changed
+  emitHandshakeChanged(listingId: number, clientId: number, ownerId: number) {
+    this.server.to([userRoom(ownerId), userRoom(clientId)]).emit('handshakeChanged', { listingId, clientId });
+  }
+
+  // tells both users that their friends lists changed
+  emitFriendsChanged(userId: number, otherId: number) {
+    this.server.to([userRoom(userId), userRoom(otherId)]).emit('friendsChanged');
   }
 
   @SubscribeMessage('typing')

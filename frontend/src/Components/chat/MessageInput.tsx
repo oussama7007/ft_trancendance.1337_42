@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, ClipboardEvent, KeyboardEvent } from "react";
-import { FileText, Loader2, Mic, Paperclip, Send, Smile, Square, Trash2, X } from "lucide-react";
+import { FileText, Loader2, Mic, Paperclip, Send, Smile, Trash2, X } from "lucide-react";
 import { translations } from "../../translations";
 import type { Language } from "../../types";
 import {
@@ -13,13 +13,20 @@ import {
 import type { AttachmentKind } from "../../services/chatService";
 import { fmt, formatBytes, formatDuration } from "./chatUtils";
 import EmojiPicker from "./EmojiPicker";
+import type { ChatErrorMessage } from "./chatErrorFormatter";
 
 interface MessageInputProps {
   lang: Language;
   onSendText: (text: string) => Promise<boolean>;
-  onSendAttachment: (file: Blob, fileName: string, caption: string, duration?: number) => Promise<boolean>;
+  onSendAttachment: (
+    file: Blob,
+    fileName: string,
+    caption: string,
+    duration?: number,
+    onProgress?: (percent: number) => void,
+  ) => Promise<boolean>;
   onTyping: (isTyping: boolean) => void;
-  onError: (message: string) => void;
+  onError: (message: ChatErrorMessage) => void;
 }
 
 interface PendingFile {
@@ -31,6 +38,7 @@ interface PendingFile {
 const MAX_TEXTAREA_HEIGHT = 128;
 const TYPING_SEND_EVERY_MS = 2500;
 const TYPING_STOP_AFTER_MS = 3500;
+const LIVE_BARS = 36;
 
 const TYPE_BY_EXTENSION: Record<string, string> = {
   jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp",
@@ -38,7 +46,8 @@ const TYPE_BY_EXTENSION: Record<string, string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  mp3: "audio/mpeg", m4a: "audio/mp4", ogg: "audio/ogg", wav: "audio/wav", webm: "audio/webm",
+  mp3: "audio/mpeg", m4a: "audio/mp4", ogg: "audio/ogg", wav: "audio/wav",
+  mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm",
 };
 
 function pickRecordingType(): string | undefined {
@@ -59,8 +68,12 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
   const [text, setText] = useState("");
   const [pending, setPending] = useState<PendingFile | null>(null);
   const [sending, setSending] = useState(false);
+  // Upload progress in percent while a file or voice message is being sent, null otherwise.
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
+  // Microphone loudness while recording (newest last), drawn as moving bars.
+  const [levels, setLevels] = useState<number[]>([]);
   const [emojiOpen, setEmojiOpen] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -149,17 +162,18 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
     const kind = ALLOWED_ATTACHMENTS[mime];
 
     if (!kind) {
-      onError(t.errors.fileType);
+      onError((l) => translations[l].chat.errors.fileType);
       return;
     }
     if (file.size > maxSizeFor(kind)) {
-      onError(fmt(t.errors.fileTooLarge, { max: formatBytes(maxSizeFor(kind), lang) }));
+      onError((l) => fmt(translations[l].chat.errors.fileTooLarge, { max: formatBytes(maxSizeFor(kind), l) }));
       return;
     }
 
     const typed = file.type === mime ? file : new File([file], file.name, { type: mime });
     clearPending();
-    setPending({ file: typed, kind, previewUrl: kind === "image" ? URL.createObjectURL(typed) : null });
+    const hasPreview = kind === "image" || kind === "video";
+    setPending({ file: typed, kind, previewUrl: hasPreview ? URL.createObjectURL(typed) : null });
     requestAnimationFrame(() => textareaRef.current?.focus());
   }
 
@@ -180,7 +194,7 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
   async function startRecording() {
     const mimeType = pickRecordingType();
     if (!navigator.mediaDevices?.getUserMedia || !mimeType) {
-      onError(t.micUnsupported);
+      onError((l) => translations[l].chat.micUnsupported);
       return;
     }
 
@@ -188,7 +202,7 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
-      onError(t.micDenied);
+      onError((l) => translations[l].chat.micDenied);
       return;
     }
 
@@ -216,19 +230,24 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
       if (blob.size === 0 || duration < 0.5) return;
 
       if (blob.size > CHAT_LIMITS.maxAudioSize) {
-        onError(fmt(t.errors.fileTooLarge, { max: formatBytes(CHAT_LIMITS.maxAudioSize, lang) }));
+        onError((l) => fmt(translations[l].chat.errors.fileTooLarge, { max: formatBytes(CHAT_LIMITS.maxAudioSize, l) }));
         return;
       }
 
       const fileName = `voice-${new Date().toISOString().replace(/[:.]/g, "-")}.${extensionFor(blob.type)}`;
       setSending(true);
-      void onSendAttachment(blob, fileName, "", duration).finally(() => setSending(false));
+      setUploadProgress(0);
+      void onSendAttachment(blob, fileName, "", duration, setUploadProgress).finally(() => {
+        setSending(false);
+        setUploadProgress(null);
+      });
     };
 
     startedAtRef.current = Date.now();
     recorder.start(1000);
     setRecording(true);
     setElapsed(0);
+    setLevels([]);
 
     timerRef.current = window.setInterval(() => {
       const seconds = (Date.now() - startedAtRef.current) / 1000;
@@ -239,6 +258,55 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
       }
     }, 250);
   }
+
+  // Keyboard while recording, like for text: Enter sends the voice message, Escape cancels it.
+  useEffect(() => {
+    if (!recording) return;
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.isComposing || event.repeat) return;
+      if (event.key !== "Enter" && event.key !== "Escape") return;
+      event.preventDefault();
+      sendOnStopRef.current = event.key === "Enter";
+      const recorder = recorderRef.current;
+      if (recorder && recorder.state === "recording") recorder.stop();
+      else releaseMicrophone();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [recording, releaseMicrophone]);
+
+  // Back to the text box when recording ends, so the user can keep typing.
+  const wasRecording = useRef(false);
+  useEffect(() => {
+    if (wasRecording.current && !recording) textareaRef.current?.focus();
+    wasRecording.current = recording;
+  }, [recording]);
+
+  // Live microphone meter. Created after the user clicked "record", so the browser allows the AudioContext.
+  useEffect(() => {
+    const stream = streamRef.current;
+    if (!recording || !stream || typeof AudioContext === "undefined") return;
+
+    const context = new AudioContext();
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 512;
+    context.createMediaStreamSource(stream).connect(analyser);
+    const samples = new Uint8Array(analyser.fftSize);
+
+    const timer = window.setInterval(() => {
+      analyser.getByteTimeDomainData(samples);
+      let sum = 0;
+      for (const sample of samples) sum += ((sample - 128) / 128) ** 2;
+      // Square root = closer to how loud it sounds, so a normal voice fills the bars.
+      const level = Math.min(1, Math.sqrt(Math.sqrt(sum / samples.length)) * 1.6);
+      setLevels((previous) => [...previous.slice(-(LIVE_BARS - 1)), level]);
+    }, 90);
+
+    return () => {
+      window.clearInterval(timer);
+      void context.close();
+    };
+  }, [recording]);
 
   function finishRecording(send: boolean) {
     const recorder = recorderRef.current;
@@ -253,9 +321,17 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
 
     if (pending) {
       setSending(true);
+      setUploadProgress(0);
       stopTyping();
-      const ok = await onSendAttachment(pending.file, pending.file.name, message.slice(0, CHAT_LIMITS.maxCaptionLength));
+      const ok = await onSendAttachment(
+        pending.file,
+        pending.file.name,
+        message.slice(0, CHAT_LIMITS.maxCaptionLength),
+        undefined,
+        setUploadProgress,
+      );
       setSending(false);
+      setUploadProgress(null);
       if (ok) {
         clearPending();
         setText("");
@@ -284,24 +360,40 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
     "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--color-muted)] transition hover:bg-[var(--color-background)] hover:text-[var(--color-text)] disabled:opacity-50";
 
   if (recording) {
+    const bars = [...Array.from({ length: LIVE_BARS - levels.length }, () => 0), ...levels];
     return (
       <div className="flex w-full min-w-0 items-center gap-2 border-t border-[var(--color-border)] bg-[var(--color-surface)] p-2 sm:gap-3 sm:p-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <button type="button" onClick={() => finishRecording(false)} aria-label={t.cancelRecording} title={t.cancelRecording}
-          className={`${iconButton} hover:text-red-600`}>
+        <button type="button" onClick={() => finishRecording(false)} aria-label={t.cancelRecording} title={`${t.cancelRecording} (Esc)`}
+          aria-keyshortcuts="Escape" className={`${iconButton} hover:bg-red-50 hover:text-red-600`}>
           <Trash2 size={20} />
         </button>
 
-        <div className="flex min-w-0 flex-1 items-center gap-3 rounded-xl bg-[var(--color-background)] px-4 py-2.5" role="status">
-          <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
-          <span className="truncate text-sm text-[var(--color-text)]">{t.recording}</span>
-          <span dir="ltr" className="ms-auto shrink-0 text-sm tabular-nums text-[var(--color-muted)]">
-            {formatDuration(elapsed)} / {formatDuration(CHAT_LIMITS.maxAudioSeconds)}
+        <div className="flex min-w-0 flex-1 items-center gap-3 rounded-full bg-[var(--color-accent-soft)] px-4 py-2" role="status" aria-live="off">
+          <span className="relative flex h-3 w-3 shrink-0" aria-hidden="true">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
+            <span className="relative inline-flex h-3 w-3 rounded-full bg-red-500" />
+          </span>
+          <span dir="ltr" className="w-10 shrink-0 text-sm font-semibold tabular-nums text-[var(--color-text)]">
+            {formatDuration(elapsed)}
+          </span>
+          <span className="sr-only">{t.recording}</span>
+          <div className="flex h-8 min-w-0 flex-1 items-center gap-[2px] overflow-hidden" aria-hidden="true">
+            {bars.map((level, index) => (
+              <span
+                key={index}
+                className="min-w-[2px] flex-1 rounded-full bg-[var(--color-accent)] transition-[height] duration-100"
+                style={{ height: `${Math.max(8, Math.round(level * 100))}%`, opacity: level > 0 ? 1 : 0.3 }}
+              />
+            ))}
+          </div>
+          <span dir="ltr" className="hidden shrink-0 text-xs tabular-nums text-[var(--color-muted)] sm:inline">
+            {formatDuration(CHAT_LIMITS.maxAudioSeconds)}
           </span>
         </div>
 
-        <button type="button" onClick={() => finishRecording(true)} aria-label={t.stopAndSend} title={t.stopAndSend}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--color-accent)] text-white transition hover:bg-[var(--color-accent-dark)]">
-          <Square size={16} className="fill-white" />
+        <button type="button" onClick={() => finishRecording(true)} aria-label={t.stopAndSend} title={`${t.stopAndSend} (Enter)`}
+          aria-keyshortcuts="Enter" autoFocus className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-white shadow-md transition hover:bg-[var(--color-accent-dark)] active:scale-95">
+          <Send size={18} className={lang === "ar" ? "-scale-x-100" : undefined} />
         </button>
       </div>
     );
@@ -313,7 +405,9 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
 
       {pending && (
         <div className="flex min-w-0 items-center gap-3 border-b border-[var(--color-border)] px-3 py-2 sm:px-4">
-          {pending.previewUrl ? (
+          {pending.previewUrl && pending.kind === "video" ? (
+            <video src={pending.previewUrl} muted playsInline preload="metadata" aria-hidden="true" className="h-14 w-20 shrink-0 rounded-lg bg-black object-cover" />
+          ) : pending.previewUrl ? (
             <img src={pending.previewUrl} alt="" className="h-14 w-14 shrink-0 rounded-lg object-cover" />
           ) : pending.kind === "audio" ? (
             <Mic size={28} className="shrink-0 text-[var(--color-muted)]" />
@@ -327,6 +421,27 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
           <button type="button" onClick={clearPending} disabled={sending} aria-label={t.removeAttachment} className={iconButton}>
             <X size={18} />
           </button>
+        </div>
+      )}
+
+      {uploadProgress !== null && (
+        <div className="flex min-w-0 items-center gap-3 border-b border-[var(--color-border)] px-3 py-2 sm:px-4">
+          <div
+            role="progressbar"
+            aria-label={t.uploading}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={uploadProgress}
+            className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--color-border)]"
+          >
+            <div
+              className="h-full rounded-full bg-[var(--color-accent)] transition-[width] duration-200"
+              style={{ width: `${uploadProgress}%` }}
+            />
+          </div>
+          <span className="shrink-0 text-xs font-semibold tabular-nums text-[var(--color-muted)]">
+            {fmt(t.uploadProgress, { percent: uploadProgress })}
+          </span>
         </div>
       )}
 

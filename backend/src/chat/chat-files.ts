@@ -2,9 +2,10 @@ import {
   MAX_AUDIO_SIZE,
   MAX_FILE_SIZE,
   MAX_IMAGE_SIZE,
+  MAX_VIDEO_SIZE,
 } from './chat.constants.js';
 
-export type AttachmentKind = 'image' | 'audio' | 'file';
+export type AttachmentKind = 'image' | 'video' | 'audio' | 'file';
 
 interface AllowedType {
   kind: AttachmentKind;
@@ -30,6 +31,9 @@ const isZip = (b: Buffer) => startsWith(b, [0x50, 0x4b, 0x03, 0x04]);
 const isEbml = (b: Buffer) => startsWith(b, [0x1a, 0x45, 0xdf, 0xa3]);
 const isOgg = (b: Buffer) => startsWith(b, ascii('OggS'));
 const isMp4 = (b: Buffer) => startsWith(b, ascii('ftyp'), 4);
+// Older QuickTime files can start with another box than "ftyp".
+const isQuickTime = (b: Buffer) =>
+  isMp4(b) || ['moov', 'mdat', 'wide', 'free', 'skip'].some((box) => startsWith(b, ascii(box), 4));
 const isMp3 = (b: Buffer) =>
   startsWith(b, ascii('ID3')) || (b.length > 1 && b[0] === 0xff && (b[1] & 0xe0) === 0xe0);
 const isWav = (b: Buffer) => startsWith(b, ascii('RIFF')) && startsWith(b, ascii('WAVE'), 8);
@@ -49,6 +53,10 @@ export const ALLOWED_TYPES: Record<string, AllowedType> = {
   'image/png': { kind: 'image', extension: '.png', matches: isPng },
   'image/gif': { kind: 'image', extension: '.gif', matches: isGif },
   'image/webp': { kind: 'image', extension: '.webp', matches: isWebp },
+
+  'video/mp4': { kind: 'video', extension: '.mp4', matches: isMp4 },
+  'video/webm': { kind: 'video', extension: '.webm', matches: isEbml },
+  'video/quicktime': { kind: 'video', extension: '.mov', matches: isQuickTime },
 
   'audio/webm': { kind: 'audio', extension: '.webm', matches: isEbml },
   'audio/ogg': { kind: 'audio', extension: '.ogg', matches: isOgg },
@@ -72,6 +80,7 @@ export const ALLOWED_TYPES: Record<string, AllowedType> = {
 
 export const MAX_SIZE_BY_KIND: Record<AttachmentKind, number> = {
   image: MAX_IMAGE_SIZE,
+  video: MAX_VIDEO_SIZE,
   audio: MAX_AUDIO_SIZE,
   file: MAX_FILE_SIZE,
 };

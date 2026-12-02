@@ -3,6 +3,7 @@ import type { FriendRequests as Requests } from '../../services/friendService';
 import type { FriendsTranslations } from '../../translations';
 import type { Language } from '../../types';
 import { formatDate } from '../../utils/formatDate';
+import { Button } from '@/components/ui/button';
 import { FriendRow } from './FriendRow';
 
 interface FriendRequestsProps {
@@ -14,8 +15,8 @@ interface FriendRequestsProps {
   onCancel: (userId: number) => void;
 }
 
-const titleClass = 'mx-2 mt-2 mb-1 text-xs font-bold uppercase tracking-wider text-(--color-muted)';
-const emptyClass = 'mx-2 py-3 text-sm text-(--color-muted)';
+const titleClass = 'mx-2 mt-2 mb-1 text-xs font-bold uppercase tracking-wider text-irent-muted';
+const emptyClass = 'mx-2 py-3 text-sm text-irent-muted';
 
 // requests i got and requests i sent
 export function FriendRequests({ requests, lang, t, onAccept, onReject, onCancel }: FriendRequestsProps) {
@@ -30,24 +31,25 @@ export function FriendRequests({ requests, lang, t, onAccept, onReject, onCancel
             user={request.user}
             subtitle={`${t.sentOn} ${formatDate(request.sentAt, lang)}`}
           >
-            <button
-              type="button"
+            <Button
+              size="icon"
               onClick={() => onAccept(request.user.id)}
               aria-label={t.accept}
               title={t.accept}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-(--color-primary) text-white hover:bg-(--color-primary-dark)"
+              className="size-11 shrink-0"
             >
               <Check size={18} />
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
               onClick={() => onReject(request.user.id)}
               aria-label={t.reject}
               title={t.reject}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-(--color-border) text-(--color-muted) hover:text-(--color-accent)"
+              className="size-11 shrink-0 text-irent-muted hover:text-irent-accent"
             >
               <X size={18} />
-            </button>
+            </Button>
           </FriendRow>
         ))}
       </ul>
@@ -61,13 +63,9 @@ export function FriendRequests({ requests, lang, t, onAccept, onReject, onCancel
             user={request.user}
             subtitle={`${t.sentOn} ${formatDate(request.sentAt, lang)}`}
           >
-            <button
-              type="button"
-              onClick={() => onCancel(request.user.id)}
-              className="h-11 shrink-0 rounded-xl border border-(--color-border) px-4 text-sm font-bold text-(--color-primary) hover:text-(--color-accent)"
-            >
+            <Button variant="outline" size="lg" onClick={() => onCancel(request.user.id)} className="shrink-0 px-4">
               {t.cancel}
-            </button>
+            </Button>
           </FriendRow>
         ))}
       </ul>

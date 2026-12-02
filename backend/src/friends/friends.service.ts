@@ -7,6 +7,9 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { User } from '../auth/user.entity.js';
+import { ChatGateway } from '../chat/chat.gateway.js';
+import { ChatService } from '../chat/chat.service.js';
+import { PresenceService } from '../chat/presence.service.js';
 import {
   FriendDto,
   FriendRequestsDto,
@@ -34,6 +37,9 @@ export class FriendsService
   constructor(
     @InjectRepository(Friendship) private readonly friendshipRepository: Repository<Friendship>,
     @InjectRepository(User) private readonly userRepository: Repository<User>,
+    private readonly chatGateway: ChatGateway,
+    private readonly chatService: ChatService,
+    private readonly presence: PresenceService,
   ) {}
 
   // my friends newest first
@@ -47,10 +53,17 @@ export class FriendsService
       order: { updatedAt: 'DESC' },
     });
 
-    return rows.map((row) => ({
-      user: toFriendUser(getOtherUser(row, me)),
-      since: row.updatedAt,
-    }));
+    const friends: FriendDto[] = [];
+    for (const row of rows) {
+      const user = getOtherUser(row, me);
+      const blocked = await this.chatService.isBlockedBetween(me, user.id);
+      friends.push({
+        user: toFriendUser(user),
+        since: row.updatedAt,
+        online: !blocked && this.presence.isOnline(user.id),
+      });
+    }
+    return friends;
   }
 
   // pending requests i got and i sent
@@ -144,6 +157,7 @@ export class FriendsService
       throw error;
     }
 
+    this.chatGateway.emitFriendsChanged(me, otherId);
     return { status: 'pending_sent' };
   }
 
@@ -156,6 +170,7 @@ export class FriendsService
     if (!result.affected) {
       throw new NotFoundException('No pending friend request from this user');
     }
+    this.chatGateway.emitFriendsChanged(me, otherId);
     return { status: 'friends' };
   }
 
@@ -169,6 +184,7 @@ export class FriendsService
     if (!result.affected) {
       throw new NotFoundException('No pending friend request from this user');
     }
+    this.chatGateway.emitFriendsChanged(me, otherId);
     return { status: 'none' };
   }
 
@@ -182,6 +198,7 @@ export class FriendsService
     if (!result.affected) {
       throw new NotFoundException('No pending friend request to this user');
     }
+    this.chatGateway.emitFriendsChanged(me, otherId);
     return { status: 'none' };
   }
 
@@ -199,6 +216,7 @@ export class FriendsService
     if (!result.affected) {
       throw new NotFoundException('This user is not your friend');
     }
+    this.chatGateway.emitFriendsChanged(me, otherId);
     return { status: 'none' };
   }
 

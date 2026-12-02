@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { CheckCircle, Home, MessageCircle } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useChat } from '../../context/chatContextValue';
 import { listingTitleOf } from '../../services/interestService';
 import { translations } from '../../translations';
 import type { Language } from '../../types';
 import ChatAvatar from '../chat/ChatAvatar';
 import { getLocale } from '../chat/chatUtils';
+import { useVisibleItemsLimit } from '../../hooks/useVisibleItemsLimit';
 
 interface OwnerInterestRequestsProps {
   lang: Language;
@@ -19,6 +20,7 @@ export const OwnerInterestRequests: React.FC<OwnerInterestRequestsProps> = ({ la
   const navigate = useNavigate();
   const [busyId, setBusyId] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
+  const listRef = useVisibleItemsLimit<HTMLDivElement>(4);
 
   async function run(requestId: number, action: () => Promise<void>) {
     setBusyId(requestId);
@@ -46,7 +48,7 @@ export const OwnerInterestRequests: React.FC<OwnerInterestRequestsProps> = ({ la
       {incomingRequests.length === 0 ? (
         <p className="py-4 text-center text-sm text-[var(--color-muted)]">{t.empty}</p>
       ) : (
-        <div className="space-y-3">
+        <div ref={listRef} className="space-y-3 overflow-y-auto overscroll-contain pe-1">
           {incomingRequests.map((req) => {
             const busy = busyId === req.id;
             return (
@@ -54,7 +56,7 @@ export const OwnerInterestRequests: React.FC<OwnerInterestRequestsProps> = ({ la
                 key={req.id}
                 className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] p-4"
               >
-                <div className="flex min-w-0 items-center gap-3">
+                <Link to={`/users/${req.personId}`} className="flex min-w-0 items-center gap-3 hover:opacity-80">
                   <ChatAvatar name={req.personName} avatarUrl={req.personAvatarUrl} size="sm" />
                   <div className="min-w-0 text-start">
                     <p className="truncate text-sm font-semibold text-[var(--color-text)]">
@@ -64,7 +66,7 @@ export const OwnerInterestRequests: React.FC<OwnerInterestRequestsProps> = ({ la
                       <bdi>{listingTitleOf(req, lang, t.listing)}</bdi> • <bdi>{dateFormat.format(new Date(req.createdAt))}</bdi>
                     </p>
                   </div>
-                </div>
+                </Link>
 
                 {req.status === 'PENDING' ? (
                   <div className="flex items-center gap-2">

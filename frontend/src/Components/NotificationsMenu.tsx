@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Bell, Check, MessageCircle, X } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useChat } from "../context/chatContextValue";
 import { translations } from "../translations";
 import type { Language } from "../types";
@@ -152,7 +152,14 @@ export function NotificationsMenu({ lang }: NotificationsMenuProps) {
                         key={`in-${request.id}`}
                         className={`flex gap-3 px-4 py-3 ${request.status === "PENDING" ? "bg-(--color-accent-soft)/40" : ""}`}
                       >
-                        <ChatAvatar name={request.personName} avatarUrl={request.personAvatarUrl} size="sm" />
+                        <Link
+                          to={`/users/${request.personId}`}
+                          onClick={() => setNotificationsOpen(false)}
+                          aria-label={fmt(translations[lang].userProfile.openProfile, { name: request.personName || t.someone })}
+                          className="h-fit shrink-0"
+                        >
+                          <ChatAvatar name={request.personName} avatarUrl={request.personAvatarUrl} size="sm" />
+                        </Link>
                         <div className="min-w-0 flex-1">
                           <p className="text-start text-sm text-(--color-text)">
                             {fmt(t.newRequest, {
@@ -214,13 +221,27 @@ export function NotificationsMenu({ lang }: NotificationsMenuProps) {
                 <ul>
                   {sent.map((request) => (
                     <li key={`out-${request.id}`} className="flex gap-3 px-4 py-3">
-                      <ChatAvatar name={request.personName} avatarUrl={request.personAvatarUrl} size="sm" />
+                      <Link
+                        to={`/users/${request.personId}`}
+                        onClick={() => setNotificationsOpen(false)}
+                        tabIndex={-1}
+                        aria-hidden="true"
+                        className="h-fit shrink-0"
+                      >
+                        <ChatAvatar name={request.personName} avatarUrl={request.personAvatarUrl} size="sm" />
+                      </Link>
                       <div className="min-w-0 flex-1">
                         <p className="text-start text-sm text-(--color-text)">
                           {fmt(t.youAsked, { listing: listingTitleOf(request, lang, t.listing) })}
                         </p>
                         <p className="mt-0.5 text-start text-xs text-(--color-muted)">
-                          <bdi>{request.personName || t.owner}</bdi> · {shortDate(request.updatedAt, lang)}
+                          <Link
+                            to={`/users/${request.personId}`}
+                            onClick={() => setNotificationsOpen(false)}
+                            className="hover:text-(--color-accent)"
+                          >
+                            <bdi>{request.personName || t.owner}</bdi>
+                          </Link> · {shortDate(request.updatedAt, lang)}
                         </p>
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                           {statusChip(request)}

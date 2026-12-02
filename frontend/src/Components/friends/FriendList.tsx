@@ -4,6 +4,7 @@ import type { Friend } from '../../services/friendService';
 import type { FriendsTranslations } from '../../translations';
 import type { Language } from '../../types';
 import { formatDate } from '../../utils/formatDate';
+import { Button } from '@/components/ui/button';
 import { FriendRow } from './FriendRow';
 
 interface FriendListProps
@@ -30,15 +31,11 @@ export function FriendList({ friends, lang, t, onRemove, onFindPeople }: FriendL
   if (friends.length === 0) {
     return (
       <div className="px-4 py-8 text-center">
-        <p className="font-bold text-(--color-primary)">{t.noFriends}</p>
-        <p className="mt-1 mb-4 text-sm text-(--color-muted)">{t.noFriendsHint}</p>
-        <button
-          type="button"
-          onClick={onFindPeople}
-          className="h-11 rounded-xl bg-(--color-primary) px-5 text-sm font-bold text-white hover:bg-(--color-primary-dark)"
-        >
+        <p className="font-bold text-irent-primary">{t.noFriends}</p>
+        <p className="mt-1 mb-4 text-sm text-irent-muted">{t.noFriendsHint}</p>
+        <Button size="lg" onClick={onFindPeople}>
           {t.tabFind}
-        </button>
+        </Button>
       </div>
     );
   }
@@ -52,35 +49,30 @@ export function FriendList({ friends, lang, t, onRemove, onFindPeople }: FriendL
           <FriendRow
             key={friend.user.id}
             user={friend.user}
+            online={friend.online}
+            statusText={friend.online ? t.online : t.offline}
             subtitle={isConfirming ? t.removeQuestion : `${t.since} ${formatDate(friend.since, lang)}`}
           >
             {isConfirming ? (
               <>
-                <button
-                  type="button"
-                  onClick={() => remove(friend.user.id)}
-                  className="h-10 shrink-0 rounded-xl bg-red-600 px-3 text-sm font-bold text-white hover:bg-red-700"
-                >
+                <Button variant="destructive" onClick={() => remove(friend.user.id)} className="shrink-0 px-3">
                   {t.removeYes}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmingId(null)}
-                  className="h-10 shrink-0 rounded-xl border border-(--color-border) px-3 text-sm font-bold text-(--color-primary) hover:bg-(--color-background)"
-                >
+                </Button>
+                <Button variant="outline" onClick={() => setConfirmingId(null)} className="shrink-0 px-3">
                   {t.cancel}
-                </button>
+                </Button>
               </>
             ) : (
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="icon"
                 onClick={() => setConfirmingId(friend.user.id)}
                 aria-label={t.remove}
                 title={t.remove}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-(--color-border) text-(--color-muted) hover:text-(--color-accent)"
+                className="size-11 shrink-0 text-irent-muted hover:text-irent-accent"
               >
                 <UserMinus size={18} />
-              </button>
+              </Button>
             )}
           </FriendRow>
         );

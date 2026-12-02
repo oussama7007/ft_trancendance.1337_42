@@ -7,6 +7,7 @@ import
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
+import { ChatGateway } from '../chat/chat.gateway.js';
 import { InterestRequest, InterestRequestStatus } from '../chat/entities/interest-request.entity.js';
 import { Listing } from '../listings/listing.entity.js';
 import { ChatHandshakeDto, HandshakeResponseDto } from './dto/handshake-response.dto.js';
@@ -19,6 +20,7 @@ export class HandshakeService {
     @InjectRepository(Handshake) private readonly handshakeRepository: Repository<Handshake>,
     @InjectRepository(Listing) private readonly listingRepository: Repository<Listing>,
     @InjectRepository(InterestRequest) private readonly interestRequestRepository: Repository<InterestRequest>,
+    private readonly chatGateway: ChatGateway,
   ) {}
 
   // finds the listing of a chat from its accepted interest request
@@ -62,6 +64,7 @@ export class HandshakeService {
   {
     const ownerId = await this.getListingOwnerId(listingId);
     this.assertParticipant(userId, ownerId, clientId);
+    await this.assertAccepted(listingId, clientId);
 
     await this.handshakeRepository
       .createQueryBuilder()
@@ -84,6 +87,8 @@ export class HandshakeService {
       { confirmedAt: new Date() },
     );
 
+    this.chatGateway.emitHandshakeChanged(listingId, clientId, ownerId);
+
     const handshake = await this.handshakeRepository.findOneBy({ listingId, clientId });
     return toResponse(handshake, userId);
   }
@@ -96,6 +101,18 @@ export class HandshakeService {
     if (userId !== ownerId && userId !== clientId) {
       throw new ForbiddenException('You are not part of this handshake');
     }
+  }
+
+  // the owner must have accepted the client interest first
+  private async assertAccepted(listingId: number, clientId: number): Promise<void>
+  {
+    const accepted = await this.interestRequestRepository.existsBy({
+      listingId,
+      tenantId: clientId,
+      status: InterestRequestStatus.ACCEPTED,
+    });
+    if (!accepted)
+      throw new ForbiddenException('The owner has not accepted this client yet');
   }
 
   // gets the owner of the listing

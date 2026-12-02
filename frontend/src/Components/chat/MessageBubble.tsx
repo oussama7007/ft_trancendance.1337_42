@@ -1,9 +1,10 @@
-import { Ban, Check, CheckCheck, Download, FileText, Mic, Trash2 } from "lucide-react";
+import { Ban, Check, CheckCheck, Download, FileText, Trash2 } from "lucide-react";
 import { attachmentUrl } from "../../services/chatService";
 import type { ApiMessage } from "../../services/chatService";
 import type { ChatTranslations } from "../../translations";
 import type { Language } from "../../types";
-import { formatBytes, formatDuration, formatTime, isBigEmoji } from "./chatUtils";
+import { formatBytes, formatTime, isBigEmoji } from "./chatUtils";
+import VoiceMessagePlayer from "./VoiceMessagePlayer";
 
 interface MessageBubbleProps {
   message: ApiMessage;
@@ -59,20 +60,26 @@ export default function MessageBubble({ message, lang, t, onDelete, onMediaLoad 
           </a>
         )}
 
+        {attachment && message.type === "video" && (
+          <video
+            controls
+            playsInline
+            preload="metadata"
+            src={attachmentUrl(attachment)}
+            onLoadedMetadata={onMediaLoad}
+            aria-label={caption || attachment.name || t.video}
+            className="max-h-80 w-full max-w-sm rounded-xl bg-black"
+          />
+        )}
+
         {attachment && message.type === "audio" && (
-          <div className="flex min-w-0 items-center gap-2 py-1">
-            <Mic size={18} className="shrink-0" aria-hidden="true" />
-            <audio
-              controls
-              preload="metadata"
-              src={attachmentUrl(attachment)}
-              className="h-10 w-56 max-w-full"
-              aria-label={t.voiceMessage}
-            />
-            {attachment.duration != null && (
-              <span dir="ltr" className={`shrink-0 text-xs tabular-nums ${mutedText}`}>{formatDuration(attachment.duration)}</span>
-            )}
-          </div>
+          <VoiceMessagePlayer
+            src={attachmentUrl(attachment)}
+            messageId={message.id}
+            durationHint={attachment.duration ?? null}
+            isMine={isMine}
+            t={t}
+          />
         )}
 
         {attachment && message.type === "file" && (
