@@ -78,6 +78,9 @@ export function SecuritySettings({ lang }: Props) {
             'currentPassword should not be empty': t.currentPasswordRequired,
             'code should not be empty': t.totpCodeRequired,
             'tooManyTOTPAttempts': t.totpTooManyAttempts,
+            'TOTP enrollment has expired': t.totpSetupExpired,
+            'No pending TOTP enrollment found': t.totpSetupExpired,
+            'Invalid enrollment token': t.totpSetupExpired,
             'Invalid TOTP verification code': authT.invalidCode,
             'Invalid verification code': authT.invalidCode,
         };
@@ -206,7 +209,14 @@ export function SecuritySettings({ lang }: Props) {
             setTotpCode('');
             await loadSecurity();
         } else {
-            setSecurityError(translateError(result.message));
+            const message = translateError(result.message);
+
+            // A wrong code can be tried again. A setup that is too old, or that had
+            // too many wrong codes, is over: the QR code is closed.
+            if (message === t.totpSetupExpired || message === t.totpTooManyAttempts) {
+                cancelTotpSetup();
+            }
+            setSecurityError(message);
         }
 
         setIsTotpLoading(false);
