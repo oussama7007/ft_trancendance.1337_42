@@ -22,6 +22,7 @@ import { chatError, type ChatErrorMessage } from '../chat/chatErrorFormatter';
 import { recordListingView } from '../../api/analytics';
 import ConfirmDialog from '../chat/ConfirmDialog';
 import { deleteListing } from '../../api/myListings';
+import { ApiError } from '../../api/apiError';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
@@ -81,7 +82,7 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
   const [showLoginPrompt, setShowLoginPrompt] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [deleteFailed, setDeleteFailed] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     // Visitors have no interest requests: asking would only answer 401.
@@ -139,18 +140,22 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
 
   const handleDeleteConfirmed = async () => {
     setDeleting(true);
-    setDeleteFailed(false);
+    setDeleteError(null);
     try {
       await deleteListing(item.id);
-      setShowDeleteConfirm(false);
-      onClose();
-      onDeleted?.(item.id);
-    } catch {
-      setShowDeleteConfirm(false);
-      setDeleteFailed(true);
-    } finally {
-      setDeleting(false);
+    } catch (error) {
+      const status = error instanceof ApiError ? error.status : 0;
+      if (status !== 404) {
+        setShowDeleteConfirm(false);
+        setDeleteError(status === 409 ? tHome.deleteListingHasReviews : tHome.deleteListingError);
+        setDeleting(false);
+        return;
+      }
     }
+    setDeleting(false);
+    setShowDeleteConfirm(false);
+    onClose();
+    onDeleted?.(item.id);
   };
 
   const goToSignIn = () => {
@@ -371,7 +376,7 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  setDeleteFailed(false);
+                  setDeleteError(null);
                   setShowDeleteConfirm(true);
                 }}
                 disabled={deleting}
@@ -380,9 +385,9 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
                 <Trash2 className="w-4 h-4" />
                 {tHome.deleteListing}
               </button>
-              {deleteFailed && (
+              {deleteError && (
                 <p role="alert" className="mt-2 text-center text-xs font-bold text-red-500">
-                  {tHome.deleteListingError}
+                  {deleteError}
                 </p>
               )}
             </>
