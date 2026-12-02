@@ -68,7 +68,7 @@ export function ForgotPasswordModal({ lang, onClose }: ForgotPasswordModalProps)
         const errorMap: Record<string, string> = {
             'Please wait before requesting another code': t.tooManyRequests,
             'Email not found in our system': t.emailNotFound,
-            'Invalid verification code': t.verificationFailed,
+            'Invalid verification code': t.invalidCode,
             'Verification code has expired': t.codeExpired,
             'No password reset request was found': t.codeExpired,
             'Too many incorrect attempts. Please request a new code.': t.tooManyAttempts,
