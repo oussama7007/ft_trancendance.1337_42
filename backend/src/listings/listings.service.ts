@@ -1,12 +1,21 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { rm } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { Repository } from 'typeorm';
 import { User } from '../auth/user.entity.js';
 import { CreateListingDto } from './dto/create-listing.dto.js';
 import { Listing } from './listing.entity.js';
 import { Handshake } from '../handshake/entities/handshake.entity.js';
+import { Review } from '../reviews/entities/review.entity.js';
 import { FilterListingsDto } from './dto/filter-listings.dto.js';
-import { uploadsBaseUrl } from './upload-options.js';
+import { UPLOADS_FOLDER, uploadsBaseUrl } from './upload-options.js';
 
 const SORT_COLUMNS = {
   id: 'listing.id',
@@ -150,9 +159,33 @@ export class ListingsService {
     }
 
     await this.listingRepository.manager.transaction(async (manager) => {
+      const hasReviews = await manager
+        .createQueryBuilder(Review, 'review')
+        .innerJoin('review.handshake', 'handshake')
+        .where('handshake.listingId = :listingId', { listingId })
+        .getExists();
+
+      if (hasReviews) {
+        throw new ConflictException('Listings with reviews cannot be deleted');
+      }
+
       await manager.delete(Handshake, { listingId });
       await manager.delete(Listing, { id: listingId });
     });
+
+    await this.removeUploadedFiles([listing.imageUrl, ...(listing.images ?? []), listing.video]);
+  }
+
+  private async removeUploadedFiles(urls: (string | undefined)[]) {
+    const names = new Set(
+      urls
+        .filter((url): url is string => !!url && url.startsWith(uploadsBaseUrl()))
+        .map((url) => basename(url)),
+    );
+
+    await Promise.allSettled(
+      [...names].map((name) => rm(join(process.cwd(), UPLOADS_FOLDER, name), { force: true })),
+    );
   }
 
   // same struct libghay  frontend (Listing فـ types/index.ts)
