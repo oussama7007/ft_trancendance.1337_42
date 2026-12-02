@@ -31,4 +31,6 @@ export class FriendRequestsDto {
 export class UserSearchResultDto {
   user!: FriendUserDto;
   status!: FriendshipStatus;
+  // one of us blocked the other in the chat: no friend request possible
+  blocked!: boolean;
 }

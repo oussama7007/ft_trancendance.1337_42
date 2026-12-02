@@ -35,6 +35,8 @@ export interface SearchResult
 {
   user: FriendUser;
   status: FriendshipStatus;
+  // one of us blocked the other in the chat
+  blocked?: boolean;
 }
 
 // fetch with the login cookie

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Clock, Search, UserCheck, UserPlus } from 'lucide-react';
+import { Ban, Check, Clock, Search, UserCheck, UserPlus } from 'lucide-react';
 import { searchUsers } from '../../services/friendService';
 import type { FriendRequests, FriendshipStatus, SearchResult } from '../../services/friendService';
 import type { FriendsTranslations } from '../../translations';
@@ -59,6 +59,14 @@ export function FindPeople({ t, requests, onAdd, onCancel, onAccept }: FindPeopl
   function renderButton(result: SearchResult) {
     const id = result.user.id;
 
+    // one of us blocked the other in the chat: no request can be sent or accepted
+    if (result.blocked && (result.status === 'none' || result.status === 'pending_received')) {
+      return (
+        <Badge variant="outline" title={t.blockedHint} className="h-10 shrink-0 gap-1.5 rounded-xl px-3 text-sm text-irent-muted">
+          <Ban size={16} /> {t.blocked}
+        </Badge>
+      );
+    }
     if (result.status === 'none') {
       return (
         <Button onClick={() => handle(onAdd, id)} className="shrink-0 px-3">

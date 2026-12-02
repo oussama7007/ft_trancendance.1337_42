@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ApiError } from '../api/apiError';
 import { useChat } from '../context/chatContextValue';
 import * as friendService from '../services/friendService';
 import type { Friend, FriendRequests, FriendshipStatus } from '../services/friendService';
@@ -10,7 +11,8 @@ export function useFriends()
 {
   const [friends, setFriends] = useState<Friend[]>([]);
   const [requests, setRequests] = useState<FriendRequests>({ incoming: [], outgoing: [] });
-  const [failed, setFailed] = useState(false);
+  // 'blocked': refused because one of us blocked the other in the chat
+  const [failed, setFailed] = useState<false | 'error' | 'blocked'>(false);
   const [refresh, setRefresh] = useState(0);
   const { socket } = useChat();
 
@@ -27,7 +29,7 @@ export function useFriends()
         }
       })
       .catch(() => {
-        if (!ignore) setFailed(true);
+        if (!ignore) setFailed('error');
       });
 
     return () => {
@@ -72,9 +74,9 @@ export function useFriends()
 	{
       return await action(userId);
     }
-	catch
+	catch (error)
 	{
-      setFailed(true);
+      setFailed(error instanceof ApiError && error.status === 403 ? 'blocked' : 'error');
       return null;
     }
 	finally

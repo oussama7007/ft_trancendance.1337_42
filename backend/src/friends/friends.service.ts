@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -121,10 +122,15 @@ export class FriendsService
         { requesterId: In(ids), addresseeId: me },
       ],
     });
+    const blocks = await this.chatService.getBlocksWith(me, ids);
 
     return users.map((user) => {
       const row = rows.find((r) => r.requesterId === user.id || r.addresseeId === user.id) ?? null;
-      return { user: toFriendUser(user), status: getFriendshipStatus(row, me) };
+      return {
+        user: toFriendUser(user),
+        status: getFriendshipStatus(row, me),
+        blocked: blocks.blockedByMe.has(user.id) || blocks.blockedByPeer.has(user.id),
+      };
     });
   }
 
@@ -132,6 +138,7 @@ export class FriendsService
   async sendRequest(me: number, otherId: number): Promise<FriendshipStatusDto> {
     this.assertNotSelf(me, otherId);
     await this.assertUserExists(otherId);
+    await this.assertNotBlocked(me, otherId);
 
     const existing = await this.findPair(me, otherId);
     if (existing) {
@@ -163,6 +170,7 @@ export class FriendsService
 
   // accepts a request they sent me
   async acceptRequest(me: number, otherId: number): Promise<FriendshipStatusDto> {
+    await this.assertNotBlocked(me, otherId);
     const result = await this.friendshipRepository.update(
       { requesterId: otherId, addresseeId: me, status: 'pending' },
       { status: 'accepted' },
@@ -242,6 +250,13 @@ export class FriendsService
     const exists = await this.userRepository.existsBy({ id: userId });
     if (!exists) {
       throw new NotFoundException('User not found');
+    }
+  }
+
+  // 403 if one of us blocked the other in the chat
+  private async assertNotBlocked(me: number, otherId: number): Promise<void> {
+    if (await this.chatService.isBlockedBetween(me, otherId)) {
+      throw new ForbiddenException('You can not send a friend request: one of you blocked the other');
     }
   }
 

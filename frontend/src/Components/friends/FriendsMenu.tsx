@@ -97,7 +97,7 @@ export function FriendsMenu({ lang }: FriendsMenuProps)
 
           {failed && (
             <Alert variant="danger" className="mx-4 mt-3">
-              {t.error}
+              {failed === 'blocked' ? t.blockedError : t.error}
             </Alert>
           )}
 
