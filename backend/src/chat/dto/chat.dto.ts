@@ -8,9 +8,16 @@ import {
 } from '../chat.constants.js';
 
 export class SendMessageDto {
+  // Optional only when the message carries a house card (listingId).
+  @IsOptional()
   @IsString()
   @MaxLength(MAX_MESSAGE_LENGTH)
-  content!: string;
+  content?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  listingId?: number;
 }
 
 export class SendAttachmentDto {

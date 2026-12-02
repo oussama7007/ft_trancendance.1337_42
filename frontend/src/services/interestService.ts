@@ -70,8 +70,12 @@ export const interestService = {
     return text ? (JSON.parse(text) as InterestStatusResponse | null) : null;
   },
 
+  /** When the two people already talk, nothing is sent: the answer is ACCEPTED with their conversation. */
   send(listingId: number, kind: InterestKind) {
-    return send<InterestRequest>("/chat/interest-requests", { listingId, kind });
+    return send<InterestRequest | (InterestStatusResponse & { listingId: number; kind: InterestKind })>(
+      "/chat/interest-requests",
+      { listingId, kind },
+    );
   },
 
   getIncoming() {
@@ -90,6 +94,12 @@ export const interestService = {
     return request<{ request: InterestRequest }>(`/chat/interest-requests/${requestId}/decline`, "PATCH");
   },
 };
+
+/** Chat link opened by a Contact button: with the house, so the send bar shows it ready to ask about. */
+export function chatPathFor(conversationId?: number, listingId?: number): string {
+  if (!conversationId) return "/chat";
+  return `/chat?conversationId=${conversationId}${listingId ? `&about=${listingId}` : ""}`;
+}
 
 export function listingTitleOf(request: InterestRequest, lang: Language, fallback: string): string {
   return request.listingTitle[lang] || request.listingTitle.en || `${fallback} #${request.listingId}`;

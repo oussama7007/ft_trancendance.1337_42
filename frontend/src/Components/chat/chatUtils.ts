@@ -50,9 +50,13 @@ export function formatLastSeen(value: string | null, lang: Language): string | n
     : new Intl.DateTimeFormat(getLocale(lang), { day: "numeric", month: "short", ...TIME_OPTIONS }).format(date);
 }
 
-export function messagePreview(message: ApiMessage | null, t: ChatTranslations): string {
+export function messagePreview(message: ApiMessage | null, t: ChatTranslations, lang: Language = "en"): string {
   if (!message) return "";
   if (message.deleted) return t.deletedMessage;
+  if (message.type === "text" && message.listing) {
+    const house = message.listing.title[lang] || message.listing.title.en;
+    return message.content?.trim() ? `🏠 ${message.content}` : `🏠 ${house}`;
+  }
 
   const caption = message.content?.trim();
   switch (message.type) {

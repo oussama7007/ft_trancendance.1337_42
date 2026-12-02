@@ -27,7 +27,7 @@ function ConversationItem({ conversation, isSelected, isTyping, lang, t, onClick
   const last = conversation.lastMessage;
   const unread = conversation.unreadCount;
   const youPrefix = last?.isMine && !last.deleted ? `${t.you}: ` : "";
-  const preview = last ? messagePreview(last, t) : "";
+  const preview = last ? messagePreview(last, t, lang) : "";
 
   return (
     <button

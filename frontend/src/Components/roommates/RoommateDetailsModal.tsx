@@ -12,7 +12,7 @@ interface RoommateDetailsModalProps {
   currentUserId?: number;
   onClose: () => void;
   /** Opens the chat once the poster accepted the roommate request. */
-  onContact: (conversationId?: number) => void;
+  onContact: (conversationId?: number, listingId?: number) => void;
 }
 
 export const RoommateDetailsModal: React.FC<RoommateDetailsModalProps> = ({ lang, room, currentUserId, onClose, onContact }) => {

@@ -8,7 +8,7 @@ import ChatAvatar from "./ChatAvatar";
 import PeerProfilePanel from "./PeerProfilePanel";
 import type { Language } from "../../types";
 import { ChatApiError, chatService } from "../../services/chatService";
-import type { ApiConversation, ApiMessage } from "../../services/chatService";
+import type { ApiConversation, ApiListingRef, ApiMessage } from "../../services/chatService";
 import { translations } from "../../translations";
 import { chatError, type ChatErrorMessage } from "./chatErrorFormatter";
 import { fmt, formatLastSeen } from "./chatUtils";
@@ -60,8 +60,11 @@ function Chat({ lang }: ChatProps) {
   // Open while a file waits for the user to free storage; resolve(true) sends it, resolve(false) cancels.
   const [storagePrompt, setStoragePrompt] = useState<{ needed: number; resolve: (send: boolean) => void } | null>(null);
 
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const requestedId = Number(searchParams.get("conversationId")) || null;
+  // ?about=<listing id>: the user came from a house's Contact button; the send bar shows that house.
+  const aboutId = Number(searchParams.get("about")) || null;
+  const [aboutListing, setAboutListing] = useState<ApiListingRef | null>(null);
 
   const selectedIdRef = useRef<number | null>(null);
   const conversationsRef = useRef<ApiConversation[]>([]);
@@ -120,7 +123,29 @@ function Chat({ lang }: ChatProps) {
     };
   }, [searchQuery, reloadKey, requestedId]);
 
+  useEffect(() => {
+    if (!aboutId || !requestedId) return;
+    let cancelled = false;
+    chatService
+      .getListingRef(requestedId, aboutId)
+      .then((listing) => { if (!cancelled) setAboutListing(listing); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [requestedId, aboutId]);
+
+  const clearAboutListing = useCallback(() => {
+    setAboutListing(null);
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.delete("about");
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
+
   const selected = conversations.find((c) => c.id === selectedId) ?? null;
+  // Only in the conversation it was opened for, and only while the URL still asks about it.
+  const shownListing =
+    aboutListing && selected?.id === requestedId && aboutListing.id === aboutId ? aboutListing : null;
   const thread = selectedId !== null ? threads[selectedId] : undefined;
 
   useEffect(() => {
@@ -382,7 +407,9 @@ function Chat({ lang }: ChatProps) {
     if (!selected) return false;
     setError(null);
     try {
-      addMessage(await chatService.sendMessage(selected.id, content));
+      const listingId = shownListing?.id;
+      addMessage(await chatService.sendMessage(selected.id, content, listingId));
+      if (listingId) clearAboutListing();
       return true;
     } catch (err) {
       setError(() => chatError(err, "sendError"));
@@ -684,6 +711,8 @@ function Chat({ lang }: ChatProps) {
                     onSendAttachment={handleSendAttachment}
                     onTyping={handleTypingSignal}
                     onError={(message) => setError(() => message)}
+                    listing={shownListing}
+                    onRemoveListing={clearAboutListing}
                   />
                 )}
               </div>

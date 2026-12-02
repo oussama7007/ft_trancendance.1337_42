@@ -93,10 +93,19 @@ export class ChatController {
     @Req() request: AuthenticatedRequest,
   ) {
     const userId = request.user.userId;
-    const { conversation, message } = await this.chatService.sendText(conversationId, userId, body.content);
+    const { conversation, message } = await this.chatService.sendText(conversationId, userId, body.content, body.listingId);
 
     await this.chatGateway.emitNewMessage(conversation, message, await this.chatService.getUserName(userId));
     return this.chatService.toPublicMessage(message, userId);
+  }
+
+  @Get('conversations/:id/listings/:listingId')
+  getListingRef(
+    @Param('id', ParseIntPipe) conversationId: number,
+    @Param('listingId', ParseIntPipe) listingId: number,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.chatService.getListingRef(conversationId, request.user.userId, listingId);
   }
 
   @Post('conversations/:id/attachments')
@@ -228,7 +237,10 @@ export class ChatController {
     @Body('kind', interestKindPipe) kind?: InterestRequestKind,
   ) {
     const tenantId = request.user.userId;
-    const { request: saved, created } = await this.chatService.sendInterestRequest(tenantId, listingId, kind);
+    const { request: saved, created, conversationId } = await this.chatService.sendInterestRequest(tenantId, listingId, kind);
+
+    // Already talking with this person: nothing is sent, the button opens the chat.
+    if (!saved) return { status: 'ACCEPTED', conversationId, listingId, kind: kind ?? InterestRequestKind.LISTING };
 
     if (created) {
       const { tenantView } = await this.broadcastInterest(saved.ownerId, tenantId, saved.id, 'created');

@@ -39,7 +39,8 @@ interface PropertyDetailsDrawerProps {
   closeLabel: string;
 
   onClose: () => void;
-  onContact: (conversationId?: number) => void;
+  /** Opens the chat with the owner; listingId lets the send bar show this house. */
+  onContact: (conversationId?: number, listingId?: number) => void;
 }
 
 export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
@@ -153,7 +154,7 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
     if (requestStatus === 'ACCEPTED') {
       const targetConversationId = conversationId;
       onClose();
-      onContact(targetConversationId);
+      onContact(targetConversationId, item.id);
       return;
     }
 
@@ -176,6 +177,12 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
 
       if (res.ok) {
         const created = await res.json().catch(() => null);
+        // Already talking with this owner: no request was sent, go straight to the chat.
+        if (created?.status === 'ACCEPTED' && typeof created.conversationId === 'number') {
+          onClose();
+          onContact(Number(created.conversationId), item.id);
+          return;
+        }
         setRequestStatus(created?.status === 'ACCEPTED' ? 'ACCEPTED' : 'PENDING');
         if (typeof created?.conversationId === 'number') {
           setConversationId(Number(created.conversationId));

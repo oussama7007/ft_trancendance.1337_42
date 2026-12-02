@@ -17,8 +17,8 @@ interface RoommateContactButtonProps {
   room: Roommate;
   currentUserId?: number;
   onClose: () => void;
-  /** Called once the poster accepted the request, to open that conversation. */
-  onOpenChat: (conversationId?: number) => void;
+  /** Called once the poster accepted the request, to open that conversation about this house. */
+  onOpenChat: (conversationId?: number, listingId?: number) => void;
 }
 
 /**
@@ -90,7 +90,7 @@ export const RoommateContactButton: React.FC<RoommateContactButtonProps> = ({
     }
 
     if (requestStatus === 'ACCEPTED') {
-      onOpenChat(conversationId);
+      onOpenChat(conversationId, listingId);
       return;
     }
 
@@ -99,6 +99,11 @@ export const RoommateContactButton: React.FC<RoommateContactButtonProps> = ({
     setLoading(true);
     try {
       const created = await interestService.send(listingId, 'ROOMMATE');
+      // Already talking with the poster: no request was sent, go straight to the chat.
+      if (created?.status === 'ACCEPTED' && typeof created.conversationId === 'number') {
+        onOpenChat(created.conversationId, listingId);
+        return;
+      }
       setStoredStatus(created?.status === 'ACCEPTED' ? 'ACCEPTED' : 'PENDING');
       if (typeof created?.conversationId === 'number') {
         setStoredConversationId(created.conversationId);

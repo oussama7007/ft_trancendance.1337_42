@@ -10,7 +10,8 @@ import {
   maxSizeFor,
   normalizeMime,
 } from "../../services/chatService";
-import type { AttachmentKind } from "../../services/chatService";
+import type { ApiListingRef, AttachmentKind } from "../../services/chatService";
+import ListingRefCard from "./ListingRefCard";
 import { fmt, formatBytes, formatDuration } from "./chatUtils";
 import EmojiPicker from "./EmojiPicker";
 import type { ChatErrorMessage } from "./chatErrorFormatter";
@@ -27,6 +28,9 @@ interface MessageInputProps {
   ) => Promise<boolean>;
   onTyping: (isTyping: boolean) => void;
   onError: (message: ChatErrorMessage) => void;
+  /** The house the user came to ask about; it goes with the next text message. */
+  listing?: ApiListingRef | null;
+  onRemoveListing?: () => void;
 }
 
 interface PendingFile {
@@ -63,7 +67,7 @@ function extensionFor(mime: string): string {
   return "webm";
 }
 
-function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }: MessageInputProps) {
+function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError, listing, onRemoveListing }: MessageInputProps) {
   const t = translations[lang].chat;
   const [text, setText] = useState("");
   const [pending, setPending] = useState<PendingFile | null>(null);
@@ -339,7 +343,7 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
       return;
     }
 
-    if (!message) return;
+    if (!message && !listing) return;
     setSending(true);
     stopTyping();
     const ok = await onSendText(message);
@@ -355,7 +359,7 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
     }
   }
 
-  const canSend = !sending && (Boolean(text.trim()) || pending !== null);
+  const canSend = !sending && (Boolean(text.trim()) || pending !== null || Boolean(listing));
   const iconButton =
     "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--color-muted)] transition hover:bg-[var(--color-background)] hover:text-[var(--color-text)] disabled:opacity-50";
 
@@ -402,6 +406,19 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
   return (
     <div className="relative w-full min-w-0 border-t border-[var(--color-border)] bg-[var(--color-surface)]">
       {emojiOpen && <EmojiPicker t={t} onPick={insertEmoji} onClose={() => setEmojiOpen(false)} />}
+
+      {listing && !pending && (
+        <div className="flex min-w-0 items-center gap-2 border-b border-[var(--color-border)] px-3 py-2 sm:px-4">
+          <div className="min-w-0 flex-1">
+            <ListingRefCard listing={listing} lang={lang} t={t} tone="composer" />
+          </div>
+          {onRemoveListing && (
+            <button type="button" onClick={onRemoveListing} disabled={sending} aria-label={t.removeListing} title={t.removeListing} className={iconButton}>
+              <X size={18} />
+            </button>
+          )}
+        </div>
+      )}
 
       {pending && (
         <div className="flex min-w-0 items-center gap-3 border-b border-[var(--color-border)] px-3 py-2 sm:px-4">
@@ -478,7 +495,7 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError }:
           dir={text ? "auto" : undefined}
           maxLength={pending ? CHAT_LIMITS.maxCaptionLength : CHAT_LIMITS.maxMessageLength}
           className="min-w-0 max-h-32 flex-1 resize-none break-words [overflow-wrap:anywhere] rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 py-2.5 text-sm leading-5 text-[var(--color-text)] outline-none transition placeholder:text-[var(--color-muted)] focus:border-[var(--color-accent)] focus:bg-[var(--color-surface)] focus:ring-2 focus:ring-[var(--color-accent)]/20"
-          placeholder={pending ? t.captionPlaceholder : t.typeMessage}
+          placeholder={pending ? t.captionPlaceholder : listing ? t.askAboutListing : t.typeMessage}
           value={text}
           onChange={(event) => {
             setText(event.target.value);
