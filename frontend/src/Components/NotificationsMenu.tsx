@@ -162,7 +162,7 @@ export function NotificationsMenu({ lang }: NotificationsMenuProps) {
                         </Link>
                         <div className="min-w-0 flex-1">
                           <p className="text-start text-sm text-(--color-text)">
-                            {fmt(t.newRequest, {
+                            {fmt(request.kind === "ROOMMATE" ? t.newRoommateRequest : t.newRequest, {
                               name: request.personName || t.someone,
                               listing: listingTitleOf(request, lang, t.listing),
                             })}
@@ -232,7 +232,9 @@ export function NotificationsMenu({ lang }: NotificationsMenuProps) {
                       </Link>
                       <div className="min-w-0 flex-1">
                         <p className="text-start text-sm text-(--color-text)">
-                          {fmt(t.youAsked, { listing: listingTitleOf(request, lang, t.listing) })}
+                          {fmt(request.kind === "ROOMMATE" ? t.youAskedRoommate : t.youAsked, {
+                            listing: listingTitleOf(request, lang, t.listing),
+                          })}
                         </p>
                         <p className="mt-0.5 text-start text-xs text-(--color-muted)">
                           <Link

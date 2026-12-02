@@ -16,9 +16,14 @@ import { basename, join, resolve } from 'node:path';
 import { Conversation } from './entities/conversation.entity.js';
 import { Message } from './entities/message.entity.js';
 import type { MessageType } from './entities/message.entity.js';
-import { InterestRequest, InterestRequestStatus } from './entities/interest-request.entity.js';
+import {
+  InterestRequest,
+  InterestRequestKind,
+  InterestRequestStatus,
+} from './entities/interest-request.entity.js';
 import { User } from '../auth/user.entity.js';
 import { Listing } from '../listings/listing.entity.js';
+import { RoommatePost } from '../roommates/roommate-post.entity.js';
 import { PresenceService } from './presence.service.js';
 import { RateLimiter } from './rate-limiter.js';
 import {
@@ -106,6 +111,9 @@ export class ChatService implements OnModuleInit {
 
     @InjectRepository(Listing)
     private readonly listingRepository: Repository<Listing>,
+
+    @InjectRepository(RoommatePost)
+    private readonly roommatePostRepository: Repository<RoommatePost>,
 
     private readonly presence: PresenceService,
   ) {}
@@ -770,7 +778,11 @@ export class ChatService implements OnModuleInit {
     }
   }
 
-  async sendInterestRequest(tenantId: number, listingId: number) {
+  async sendInterestRequest(
+    tenantId: number,
+    listingId: number,
+    kind: InterestRequestKind = InterestRequestKind.LISTING,
+  ) {
     this.validateId(tenantId, 'tenantId');
     this.validateId(listingId, 'listingId');
 
@@ -787,9 +799,17 @@ export class ChatService implements OnModuleInit {
     if (await this.isBlockedBetween(tenantId, ownerId)) {
       throw chatError(HttpStatus.FORBIDDEN, 'BLOCKED', 'You can not contact this owner');
     }
+    // A roommate request only makes sense while the owner is looking for roommates.
+    if (
+      kind === InterestRequestKind.ROOMMATE &&
+      !(await this.roommatePostRepository.existsBy({ listing: { id: listingId } }))
+    ) {
+      throw new NotFoundException('Roommate post not found');
+    }
 
+    // Asking to rent a listing and asking to share it are two separate requests.
     const existing = await this.interestRequestRepository.findOne({
-      where: { tenantId, listingId },
+      where: { tenantId, listingId, kind },
     });
 
     if (existing && existing.status !== InterestRequestStatus.REJECTED) {
@@ -807,15 +827,20 @@ export class ChatService implements OnModuleInit {
         tenantId,
         ownerId,
         listingId,
+        kind,
         status: InterestRequestStatus.PENDING,
       }),
     );
     return { request, created: true };
   }
 
-  async getInterestStatus(tenantId: number, listingId: number) {
+  async getInterestStatus(
+    tenantId: number,
+    listingId: number,
+    kind: InterestRequestKind = InterestRequestKind.LISTING,
+  ) {
     const request = await this.interestRequestRepository.findOne({
-      where: { tenantId, listingId },
+      where: { tenantId, listingId, kind },
     });
     return request ? { status: request.status, conversationId: request.conversationId ?? null } : null;
   }
@@ -884,6 +909,7 @@ export class ChatService implements OnModuleInit {
         'req.tenantId',
         'req.ownerId',
         'req.listingId',
+        'req.kind',
         'req.status',
         'req.conversationId',
         'req.createdAt',
@@ -908,6 +934,7 @@ export class ChatService implements OnModuleInit {
       return {
         id: req.id,
         listingId: req.listingId,
+        kind: req.kind,
         status: req.status,
         conversationId: req.conversationId ?? null,
         createdAt: req.createdAt,

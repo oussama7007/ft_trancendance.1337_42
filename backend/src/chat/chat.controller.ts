@@ -7,6 +7,7 @@ import {
   HttpStatus,
   NotFoundException,
   Param,
+  ParseEnumPipe,
   ParseIntPipe,
   Patch,
   Post,
@@ -32,6 +33,10 @@ import {
   SendAttachmentDto,
   SendMessageDto,
 } from './dto/chat.dto.js';
+import { InterestRequestKind } from './entities/interest-request.entity.js';
+
+// Optional everywhere: a missing kind means a listing request, as before roommate requests existed.
+const interestKindPipe = new ParseEnumPipe(InterestRequestKind, { optional: true });
 
 interface AuthenticatedRequest extends Request {
   user: {
@@ -220,9 +225,10 @@ export class ChatController {
   async sendInterestRequest(
     @Req() request: AuthenticatedRequest,
     @Body('listingId', ParseIntPipe) listingId: number,
+    @Body('kind', interestKindPipe) kind?: InterestRequestKind,
   ) {
     const tenantId = request.user.userId;
-    const { request: saved, created } = await this.chatService.sendInterestRequest(tenantId, listingId);
+    const { request: saved, created } = await this.chatService.sendInterestRequest(tenantId, listingId, kind);
 
     if (created) {
       const { tenantView } = await this.broadcastInterest(saved.ownerId, tenantId, saved.id, 'created');
@@ -235,8 +241,9 @@ export class ChatController {
   getInterestStatus(
     @Req() request: AuthenticatedRequest,
     @Param('listingId', ParseIntPipe) listingId: number,
+    @Query('kind', interestKindPipe) kind?: InterestRequestKind,
   ) {
-    return this.chatService.getInterestStatus(request.user.userId, listingId);
+    return this.chatService.getInterestStatus(request.user.userId, listingId, kind);
   }
 
   @Get('interest-requests/owner')

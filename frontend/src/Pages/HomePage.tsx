@@ -194,13 +194,10 @@ useEffect(() => {
     reloadRooms();
   };
 
-  const handleRoomContact = (room: Roommate) => {
-    if (!isLoggedIn) {
-      navigate('/signin');
-      return;
-    }
+  // The roommate modal sends the request itself; this runs once the poster accepted it.
+  const handleRoomContact = (conversationId?: number) => {
     setActiveRoom(null);
-    setActiveDetailItem(room.listing);
+    navigate(conversationId ? `/chat?conversationId=${conversationId}` : '/chat');
   };
 
   const handleRoomMarkerClick = (marker: MapMarker) => {
@@ -380,6 +377,7 @@ const visibleMarkers = activeTab === 'roommate'
       <RoommateDetailsModal
         lang={lang}
         room={activeRoom}
+        currentUserId={currentUserId}
         onClose={() => setActiveRoom(null)}
         onContact={handleRoomContact}
       />

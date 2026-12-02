@@ -65,7 +65,10 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
   const { sentRequests } = useChat();
   const [storedStatus, setRequestStatus] = useState<'NONE' | 'PENDING' | 'ACCEPTED' | 'REJECTED'>('NONE');
   const [storedConversationId, setConversationId] = useState<number | undefined>(undefined);
-  const liveRequest = item && !isMine ? sentRequests.find((request) => request.listingId === item.id) : undefined;
+  // Only listing requests: a roommate request for the same listing belongs to the roommate post.
+  const liveRequest = item && !isMine
+    ? sentRequests.find((request) => request.listingId === item.id && request.kind !== 'ROOMMATE')
+    : undefined;
   const requestStatus = liveRequest?.status ?? storedStatus;
   const conversationId = liveRequest?.conversationId ?? storedConversationId;
   const [loading, setLoading] = useState<boolean>(false);

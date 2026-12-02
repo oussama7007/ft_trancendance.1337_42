@@ -12,6 +12,12 @@ export enum InterestRequestStatus {
   REJECTED = 'REJECTED',
 }
 
+// What the tenant asked for: to rent the listing, or to share it as a roommate.
+export enum InterestRequestKind {
+  LISTING = 'LISTING',
+  ROOMMATE = 'ROOMMATE',
+}
+
 @Entity('interest_requests')
 export class InterestRequest {
   @PrimaryGeneratedColumn()
@@ -25,6 +31,13 @@ export class InterestRequest {
 
   @Column()
   listingId: number;
+
+  @Column({
+    type: 'enum',
+    enum: InterestRequestKind,
+    default: InterestRequestKind.LISTING,
+  })
+  kind: InterestRequestKind;
 
   @Column({
     type: 'enum',

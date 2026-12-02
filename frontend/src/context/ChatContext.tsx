@@ -204,7 +204,8 @@ export function ChatProvider({ currentUserId, lang, children }: ChatProviderProp
       setIncomingRequests((previous) => upsertRequest(previous, request));
       if (event !== "created") return;
 
-      const title = fmt(t().interests.newRequest, {
+      const roommate = request.kind === "ROOMMATE";
+      const title = fmt(roommate ? t().interests.newRoommateRequest : t().interests.newRequest, {
         name: request.personName || t().interests.someone,
         listing: listingTitleOf(request, langRef.current, t().interests.listing),
       });
@@ -217,7 +218,10 @@ export function ChatProvider({ currentUserId, lang, children }: ChatProviderProp
       setSentRequests((previous) => upsertRequest(previous, request));
       if (event === "created") return;
 
-      const template = event === "accepted" ? t().interests.requestAccepted : t().interests.requestDeclined;
+      const roommate = request.kind === "ROOMMATE";
+      const template = event === "accepted"
+        ? (roommate ? t().interests.roommateAccepted : t().interests.requestAccepted)
+        : (roommate ? t().interests.roommateDeclined : t().interests.requestDeclined);
       const title = fmt(template, {
         name: request.personName || t().interests.owner,
         listing: listingTitleOf(request, langRef.current, t().interests.listing),

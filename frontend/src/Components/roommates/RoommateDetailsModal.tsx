@@ -1,18 +1,21 @@
 import type React from 'react';
-import { MapPin, MessageCircle } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import type { Language } from '../../types';
 import type { Roommate } from '../../types/roommate';
 import { translations } from '../../translations';
 import { ModalShell } from './ModalShell';
+import { RoommateContactButton } from './RoommateContactButton';
 
 interface RoommateDetailsModalProps {
   lang: Language;
   room: Roommate | null;
+  currentUserId?: number;
   onClose: () => void;
-  onContact: (room: Roommate) => void;
+  /** Opens the chat once the poster accepted the roommate request. */
+  onContact: (conversationId?: number) => void;
 }
 
-export const RoommateDetailsModal: React.FC<RoommateDetailsModalProps> = ({ lang, room, onClose, onContact }) => {
+export const RoommateDetailsModal: React.FC<RoommateDetailsModalProps> = ({ lang, room, currentUserId, onClose, onContact }) => {
   if (!room) {
     return null;
   }
@@ -59,14 +62,14 @@ export const RoommateDetailsModal: React.FC<RoommateDetailsModalProps> = ({ lang
         ))}
       </dl>
 
-      <button
-        type="button"
-        onClick={() => onContact(room)}
-        className="w-full flex items-center justify-center gap-2 bg-(--color-accent) text-white font-black py-3 rounded-2xl cursor-pointer"
-      >
-        <MessageCircle className="w-4 h-4" />
-        {t.contact}
-      </button>
+      <RoommateContactButton
+        key={room.id}
+        lang={lang}
+        room={room}
+        currentUserId={currentUserId}
+        onClose={onClose}
+        onOpenChat={onContact}
+      />
     </ModalShell>
   );
 };
