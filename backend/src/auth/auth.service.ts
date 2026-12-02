@@ -402,11 +402,32 @@ export class AuthService {
     };
   }
 
-  async startRegistration(data: StartRegistrationDto) {
+  // Finds a user who already has this email or this Google account.
+  private findRegisteredUser(email: string, googleId?: string | null) {
+    return this.userRepository.findOne({
+      where: googleId ? [{ email }, { googleId }] : { email },
+    });
+  }
+
+  async startRegistration({ credential, ...profile }: StartRegistrationDto) {
     const session = this.registrationSessionRepository.create({
-      ...data,
+      ...profile,
       token: randomUUID(),
     });
+
+    // Sign up with Google: Google already verified the email, so the session
+    // starts verified and the email code step is skipped.
+    if (credential) {
+      const identity = await this.verifyGoogleCredential(credential);
+      const email = identity.googleEmail.trim().toLowerCase();
+
+      if (await this.findRegisteredUser(email, identity.googleId))
+        throw new ConflictException('This contact is already registered');
+
+      session.email = email;
+      session.googleId = identity.googleId;
+      session.isVerified = true;
+    }
 
     const savedSession = await this.registrationSessionRepository.save(session);
 
@@ -451,6 +472,8 @@ export class AuthService {
     session.verificationCodeExpiresAt = new Date(Date.now() + 5 * 60 * 1000);
     session.verificationAttempts = 0;
     session.isVerified = false;
+    // A typed email replaces the Google one, so the Google link is dropped.
+    session.googleId = null;
 
     await this.registrationSessionRepository.save(session);
 
@@ -484,8 +507,9 @@ export class AuthService {
       session.verificationAttempts = (session.verificationAttempts || 0) + 1;
 
       if (session.verificationAttempts >= REGISTRATION_MAX_ATTEMPTS) {
+        // The code is dead. Its expiry time stays, because the wait before
+        // a new code is counted from it.
         session.verificationCode = null;
-        session.verificationCodeExpiresAt = null;
         await this.registrationSessionRepository.save(session);
         throw new BadRequestException(
           'Too many incorrect attempts. Please request a new code.',
@@ -519,11 +543,7 @@ export class AuthService {
     if (!session.isVerified || !session.email)
       throw new BadRequestException('Verify your email first');
 
-    const existingUser = await this.userRepository.findOne({
-      where: { email: session.email },
-    });
-
-    if (existingUser)
+    if (await this.findRegisteredUser(session.email, session.googleId))
       throw new ConflictException('This contact is already registered');
 
     const passwordHash = await bcrypt.hash(data.password, 12);
@@ -536,6 +556,10 @@ export class AuthService {
 
       email: session.email,
       passwordHash,
+
+      // After a Google sign-up the account is linked to Google from the start.
+      googleId: session.googleId,
+      googleEmail: session.googleId ? session.email : null,
     });
 
     const savedUser = await this.userRepository.save(user);
@@ -597,8 +621,15 @@ export class AuthService {
       !challenge.used &&
       now - challenge.createdAt.getTime() < VERIFICATION_RESEND_COOLDOWN_MS
     ) {
+      // The answer says how long the wait still is, so the page can show it.
+      const waitMs =
+        VERIFICATION_RESEND_COOLDOWN_MS - (now - challenge.createdAt.getTime());
+
       throw new HttpException(
-        'Please wait before requesting another code',
+        {
+          message: 'Please wait before requesting another code',
+          retryAfterSeconds: Math.ceil(waitMs / 1000),
+        },
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
@@ -636,6 +667,7 @@ export class AuthService {
     return {
       message: 'If this email exists, a reset code will be sent',
       expiresInSeconds: 300,
+      retryAfterSeconds: VERIFICATION_RESEND_COOLDOWN_MS / 1000,
     };
   }
 
@@ -673,11 +705,18 @@ export class AuthService {
 
     if (!isValid) {
       challenge.attempts = (challenge.attempts || 0) + 1;
-      if (challenge.attempts >= 5) {
-        await this.passwordResetTokenRepository.delete(challenge.id);
-      } else {
-        await this.passwordResetTokenRepository.save(challenge);
-      }
+      await this.passwordResetTokenRepository.save(challenge);
+    }
+
+    // After five wrong codes the code is dead, even if the right one comes
+    // next. The row stays, so the wait before a new code still applies.
+    if (challenge.attempts >= 5) {
+      throw new BadRequestException(
+        'Too many incorrect attempts. Please request a new code.',
+      );
+    }
+
+    if (!isValid) {
       throw new BadRequestException('Invalid verification code');
     }
 

@@ -34,4 +34,8 @@ export class RegistrationSession {
 
   @Column({ default: false })
   isVerified: boolean;
+
+  // Set when the user signs up with Google: the email comes from Google.
+  @Column({ type: 'varchar', nullable: true })
+  googleId: string | null;
 }

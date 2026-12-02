@@ -5,8 +5,8 @@ import type { ProfileTranslations } from '../../translations';
 
 
 import { AccountSection } from '../shared/AccountSection';
-import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
+import { Button } from '@/Components/ui/button';
+import { Textarea } from '@/Components/ui/textarea';
 
 interface ProfileDescriptionProps {
     description?: string;
@@ -31,12 +31,8 @@ export function ProfileDescription({ description, onSave, t }: ProfileDescriptio
             setSaving(true);
             await onSave?.(draft.trim());
             setIsEditing(false);
-        } catch (err) {
-            setError(
-                err instanceof Error
-                    ? err.message
-                    : 'Could not save description',
-            );
+        } catch {
+            setError(t.saveError);
         } finally {
             setSaving(false);
         }

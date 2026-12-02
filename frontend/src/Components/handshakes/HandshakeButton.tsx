@@ -2,7 +2,7 @@ import { Check, Handshake as HandshakeIcon } from 'lucide-react';
 import { useHandshake } from '../../hooks/useHandshake';
 import type { Handshake } from '../../services/handshakeService';
 import type { HandshakeTranslations } from '../../translations';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/Components/ui/button';
 
 interface HandshakeButtonProps
 {

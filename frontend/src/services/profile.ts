@@ -1,4 +1,6 @@
 import { API_URL } from '../config';
+import type { User } from '../types';
+import { api } from './api';
 
 export interface ProfileUpdate {
     firstName?: string;
@@ -9,62 +11,31 @@ export interface ProfileUpdate {
     facebook?: string | null;
 }
 
-async function handleResponse(response: Response) {
-    const data = await response.json().catch(() => ({}));
+// The profile pages expect an error to be thrown when a request fails.
+async function send(path: string, method = 'GET', body?: object): Promise<User> {
+    const result = await api<User>(path, method, body);
 
-    if (!response.ok) {
-        throw new Error(
-            data.message || 'Request failed',
-        );
+    if (!result.ok) {
+        throw new Error(result.message || 'Request failed');
     }
 
-    return data;
+    return result.data;
 }
 
-export async function getMyProfile() {
-    const response = await fetch(
-        `${API_URL}/profile/me`,
-        {
-            credentials: 'include',
-        },
-    );
-
-    return handleResponse(response);
+export function getMyProfile() {
+    return send('/profile/me');
 }
 
-export async function updateMyProfile(
-    data: ProfileUpdate,
-) {
-    const response = await fetch(
-        `${API_URL}/profile/me`,
-        {
-            method: 'PATCH',
-            credentials: 'include',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(data),
-        },
-    );
-
-    return handleResponse(response);
+export function updateMyProfile(data: ProfileUpdate) {
+    return send('/profile/me', 'PATCH', data);
 }
 
-export async function uploadMyAvatar(file: File) {
+export function uploadMyAvatar(file: File) {
     const formData = new FormData();
 
     formData.append('avatar', file);
 
-    const response = await fetch(
-        `${API_URL}/profile/avatar`,
-        {
-            method: 'POST',
-            credentials: 'include',
-            body: formData,
-        },
-    );
-
-    return handleResponse(response);
+    return send('/profile/avatar', 'POST', formData);
 }
 
 export function getAvatarUrl(

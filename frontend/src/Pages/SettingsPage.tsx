@@ -19,37 +19,26 @@ import { updateMyProfile } from '../services/profile';
 interface SettingsPageProps {
     user: User;
     lang: Language;
-    onEmailChanged: (newEmail: string) => void;
     onUserUpdated: (user: Partial<User>) => void;
 }
 
 export function SettingsPage({
     user,
     lang,
-    onEmailChanged,
     onUserUpdated,
-
 }: SettingsPageProps) {
     const t = translations[lang].settings;
     const sidebarT = translations[lang].profile.sidebar;
 
     const notAvailable = t.account.notAvailable;
-    const direction = lang === 'ar' ? 'rtl' : 'ltr';
 
-    async function saveFirstName(firstName: string) {
-        const updated = await updateMyProfile({ firstName });
-        onUserUpdated(updated);
-    }
-
-    async function saveLastName(lastName: string) {
-        const updated = await updateMyProfile({ lastName });
-        onUserUpdated(updated);
+    async function saveName(field: 'firstName' | 'lastName', value: string) {
+        onUserUpdated(await updateMyProfile({ [field]: value }));
     }
 
     return (
         <main
             lang={lang}
-            dir={lang === 'ar' ? 'rtl' : 'ltr'}
             className="min-h-[65vh] bg-irent-background px-4 py-5 md:px-8 lg:py-7"
         >
             <div className="mx-auto grid w-full grid-cols-1 items-start gap-4 md:grid-cols-[72px_minmax(0,1fr)] md:gap-5 lg:gap-6">
@@ -71,32 +60,22 @@ export function SettingsPage({
                             title={t.account.title}
                             icon={UserRound}
                         >
-                            <div className="grid gap-5 sm:grid-cols-2" dir={direction}>
-                                <EditableNameField
-                                    id="settings-first-name"
-                                    label={t.account.firstName}
-                                    value={user.firstName}
-                                    editLabel={t.account.edit}
-                                    saveLabel={t.account.save}
-                                    cancelLabel={t.account.cancel}
-                                    savingLabel={t.account.saving}
-                                    errorLabel={t.account.nameRequired}
-                                    invalidLabel={translations[lang].auth.invalidName}
-                                    onSave={saveFirstName}
-                                />
-
-                                <EditableNameField
-                                    id="settings-last-name"
-                                    label={t.account.lastName}
-                                    value={user.lastName}
-                                    editLabel={t.account.edit}
-                                    saveLabel={t.account.save}
-                                    cancelLabel={t.account.cancel}
-                                    savingLabel={t.account.saving}
-                                    errorLabel={t.account.nameRequired}
-                                    invalidLabel={translations[lang].auth.invalidName}
-                                    onSave={saveLastName}
-                                />
+                            <div className="grid gap-5 sm:grid-cols-2">
+                                {(['firstName', 'lastName'] as const).map((field) => (
+                                    <EditableNameField
+                                        key={field}
+                                        id={`settings-${field}`}
+                                        label={t.account[field]}
+                                        value={user[field]}
+                                        editLabel={t.account.edit}
+                                        saveLabel={t.account.save}
+                                        cancelLabel={t.account.cancel}
+                                        savingLabel={t.account.saving}
+                                        errorLabel={t.account.nameRequired}
+                                        invalidLabel={translations[lang].auth.invalidName}
+                                        onSave={(value) => saveName(field, value)}
+                                    />
+                                ))}
 
                                 <div>
                                     <p className="text-xs font-medium text-irent-muted">
@@ -126,7 +105,7 @@ export function SettingsPage({
                         <EmailChangeSettings
                             lang={lang}
                             currentEmail={user.email}
-                            onEmailChanged={onEmailChanged}
+                            onEmailChanged={(email) => onUserUpdated({ email })}
                         />
                         <SecuritySettings lang={lang} />
 

@@ -9,7 +9,7 @@ import { ProfileHeader } from '../Components/profile/ProfileHeader';
 import { ProfileDescription } from '../Components/profile/ProfileDescription';
 import { SocialMediaCard } from '../Components/profile/SocialMediaCard';
 import ReviewsSection from '../Components/reviews/ReviewsSection';
-import { Alert } from '@/components/ui/alert';
+import { Alert } from '@/Components/ui/alert';
 
 interface UserProfilePageProps
 {
@@ -75,7 +75,7 @@ function UserProfile({ userId, currentUserId, lang }: UserProfileProps)
                   description={user.bio ?? ''}
                   t={{ ...t.profile.description, empty: t.userProfile.noDescription }}
                 />
-                <SocialMediaCard user={user} lang={lang} t={t.profile.social} />
+                <SocialMediaCard user={user} t={t.profile.social} />
               </div>
 
               <ReviewsSection

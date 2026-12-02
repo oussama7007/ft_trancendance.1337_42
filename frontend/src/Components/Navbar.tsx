@@ -4,7 +4,7 @@ import { Menu, X, ChevronDown, Globe, UserCircle } from 'lucide-react';
 import type {Language, User} from '../types';
 import {translations} from '../translations';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { Avatar } from '@/components/ui/avatar';
+import { Avatar } from '@/Components/ui/avatar';
 import { getAvatarUrl } from '../services/profile';
 import { useChat } from '../context/chatContextValue';
 import { NotificationsMenu } from './NotificationsMenu';
