@@ -7,6 +7,7 @@ type GoogleIdentity = {
     initialize: (config: {
         client_id: string;
         callback: (response: { credential?: string }) => void;
+        use_fedcm_for_button: boolean;
     }) => void;
     renderButton: (
         parent: HTMLElement,
@@ -109,6 +110,9 @@ export function GoogleSignInButton({
                 if (!initialized) {
                     googleId.initialize({
                         client_id: GOOGLE_CLIENT_ID,
+                        // Chrome shows the Google window itself (FedCM). Without it, Google's
+                        // popup page makes Chrome print a cross-origin error in the console.
+                        use_fedcm_for_button: true,
                         callback: (response) => {
                             if (response?.credential) {
                                 activeCredentialHandler?.(response.credential);
