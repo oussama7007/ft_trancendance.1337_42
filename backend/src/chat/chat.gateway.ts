@@ -27,7 +27,8 @@ interface JwtPayload {
 }
 
 export type InterestRequestView = Awaited<ReturnType<ChatService['getOwnerInterestRequests']>>[number];
-export type InterestEvent = 'created' | 'accepted' | 'declined';
+// linked: accepted at once because the two people already have a chat (no pop-up for it).
+export type InterestEvent = 'created' | 'accepted' | 'declined' | 'linked';
 
 const userRoom = (userId: number) => `user_${userId}`;
 

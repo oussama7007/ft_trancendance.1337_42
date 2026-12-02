@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Bell, Check, MessageCircle, X } from "lucide-react";
+import { Bell, Check, CheckCheck, MessageCircle, X } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useChat } from "../context/chatContextValue";
 import { translations } from "../translations";
@@ -34,6 +34,8 @@ export function NotificationsMenu({ lang }: NotificationsMenuProps) {
     notificationsOpen,
     setNotificationsOpen,
     markNotificationsSeen,
+    notificationsClearedAt,
+    clearNotifications,
   } = useChat();
 
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -75,11 +77,16 @@ export function NotificationsMenu({ lang }: NotificationsMenuProps) {
     }
   }
 
-  const incoming = [...incomingRequests]
+  // "Clear all" hides what changed before it; requests waiting for your answer always stay.
+  const isNew = (request: InterestRequest) => new Date(request.updatedAt).getTime() > notificationsClearedAt;
+  const incoming = incomingRequests
+    .filter((request) => request.status === "PENDING" || isNew(request))
     .sort((a, b) => Number(b.status === "PENDING") - Number(a.status === "PENDING"))
     .slice(0, MAX_ITEMS);
-  const sent = sentRequests.slice(0, MAX_ITEMS);
+  const sent = sentRequests.filter(isNew).slice(0, MAX_ITEMS);
   const isEmpty = incoming.length === 0 && sent.length === 0;
+  const canClear = sent.length > 0 || incoming.some((request) => request.status !== "PENDING");
+  const hasCleared = incomingRequests.length + sentRequests.length > 0;
 
   const statusChip = (request: InterestRequest) => {
     if (request.status === "PENDING") {
@@ -121,6 +128,17 @@ export function NotificationsMenu({ lang }: NotificationsMenuProps) {
         >
           <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
             <h2 className="font-bold text-(--color-text)">{t.notifications}</h2>
+            <div className="ms-auto flex items-center gap-1">
+            {canClear && (
+              <button
+                type="button"
+                onClick={clearNotifications}
+                title={t.clearAllHint}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold text-(--color-accent-dark) transition hover:bg-(--color-accent-soft)"
+              >
+                <CheckCheck size={14} aria-hidden="true" /> {t.clearAll}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setNotificationsOpen(false)}
@@ -129,6 +147,7 @@ export function NotificationsMenu({ lang }: NotificationsMenuProps) {
             >
               <X size={16} />
             </button>
+            </div>
           </div>
 
           <div className="overflow-y-auto">
@@ -136,8 +155,8 @@ export function NotificationsMenu({ lang }: NotificationsMenuProps) {
 
             {isEmpty && (
               <div className="flex flex-col items-center gap-2 px-6 py-10 text-center text-sm text-(--color-muted)">
-                <Bell size={28} className="text-gray-300" />
-                {t.nothing}
+                {hasCleared ? <CheckCheck size={28} className="text-gray-300" /> : <Bell size={28} className="text-gray-300" />}
+                {hasCleared ? t.allCleared : t.nothing}
               </div>
             )}
 
@@ -162,7 +181,7 @@ export function NotificationsMenu({ lang }: NotificationsMenuProps) {
                         </Link>
                         <div className="min-w-0 flex-1">
                           <p className="text-start text-sm text-(--color-text)">
-                            {fmt(t.newRequest, {
+                            {fmt(request.kind === "ROOMMATE" ? t.newRoommateRequest : t.newRequest, {
                               name: request.personName || t.someone,
                               listing: listingTitleOf(request, lang, t.listing),
                             })}
@@ -232,7 +251,9 @@ export function NotificationsMenu({ lang }: NotificationsMenuProps) {
                       </Link>
                       <div className="min-w-0 flex-1">
                         <p className="text-start text-sm text-(--color-text)">
-                          {fmt(t.youAsked, { listing: listingTitleOf(request, lang, t.listing) })}
+                          {fmt(request.kind === "ROOMMATE" ? t.youAskedRoommate : t.youAsked, {
+                            listing: listingTitleOf(request, lang, t.listing),
+                          })}
                         </p>
                         <p className="mt-0.5 text-start text-xs text-(--color-muted)">
                           <Link

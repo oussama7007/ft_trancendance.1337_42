@@ -7,6 +7,7 @@ import {
   HttpStatus,
   NotFoundException,
   Param,
+  ParseEnumPipe,
   ParseIntPipe,
   Patch,
   Post,
@@ -32,6 +33,12 @@ import {
   SendAttachmentDto,
   SendMessageDto,
 } from './dto/chat.dto.js';
+import { InterestRequestKind } from './entities/interest-request.entity.js';
+
+// Optional everywhere: a missing kind means a listing request, as before roommate requests existed.
+const interestKindPipe = new ParseEnumPipe(InterestRequestKind, { optional: true });
+// The optional pipe lets null through; null means "not given" here, like a missing kind.
+const orDefaultKind = (kind?: InterestRequestKind | null) => kind ?? InterestRequestKind.LISTING;
 
 interface AuthenticatedRequest extends Request {
   user: {
@@ -88,10 +95,19 @@ export class ChatController {
     @Req() request: AuthenticatedRequest,
   ) {
     const userId = request.user.userId;
-    const { conversation, message } = await this.chatService.sendText(conversationId, userId, body.content);
+    const { conversation, message } = await this.chatService.sendText(conversationId, userId, body.content, body.listingId);
 
     await this.chatGateway.emitNewMessage(conversation, message, await this.chatService.getUserName(userId));
     return this.chatService.toPublicMessage(message, userId);
+  }
+
+  @Get('conversations/:id/listings/:listingId')
+  getListingRef(
+    @Param('id', ParseIntPipe) conversationId: number,
+    @Param('listingId', ParseIntPipe) listingId: number,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.chatService.getListingRef(conversationId, request.user.userId, listingId);
   }
 
   @Post('conversations/:id/attachments')
@@ -220,12 +236,13 @@ export class ChatController {
   async sendInterestRequest(
     @Req() request: AuthenticatedRequest,
     @Body('listingId', ParseIntPipe) listingId: number,
+    @Body('kind', interestKindPipe) kind?: InterestRequestKind,
   ) {
     const tenantId = request.user.userId;
-    const { request: saved, created } = await this.chatService.sendInterestRequest(tenantId, listingId);
+    const { request: saved, created, linked } = await this.chatService.sendInterestRequest(tenantId, listingId, orDefaultKind(kind));
 
-    if (created) {
-      const { tenantView } = await this.broadcastInterest(saved.ownerId, tenantId, saved.id, 'created');
+    if (created || linked) {
+      const { tenantView } = await this.broadcastInterest(saved.ownerId, tenantId, saved.id, created ? 'created' : 'linked');
       return tenantView;
     }
     return this.chatService.getSentInterestRequest(tenantId, saved.id);
@@ -235,8 +252,9 @@ export class ChatController {
   getInterestStatus(
     @Req() request: AuthenticatedRequest,
     @Param('listingId', ParseIntPipe) listingId: number,
+    @Query('kind', interestKindPipe) kind?: InterestRequestKind,
   ) {
-    return this.chatService.getInterestStatus(request.user.userId, listingId);
+    return this.chatService.getInterestStatus(request.user.userId, listingId, orDefaultKind(kind));
   }
 
   @Get('interest-requests/owner')

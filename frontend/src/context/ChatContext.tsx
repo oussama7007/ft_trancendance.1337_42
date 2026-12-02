@@ -13,12 +13,20 @@ import { fmt, messagePreview } from "../Components/chat/chatUtils";
 import { interestService, listingTitleOf, OPEN_NOTIFICATIONS, upsertRequest } from "../services/interestService";
 import type { InterestRequest, InterestSocketEvent } from "../services/interestService";
 
-function readLastSeen(userId: number | undefined): number {
+function readStoredTime(name: "lastSeen" | "clearedAt", userId: number | undefined): number {
   if (userId == null) return 0;
   try {
-    return Number(localStorage.getItem(`notifications.lastSeen.${userId}`)) || 0;
+    return Number(localStorage.getItem(`notifications.${name}.${userId}`)) || 0;
   } catch {
     return 0;
+  }
+}
+
+function storeTime(name: "lastSeen" | "clearedAt", userId: number | undefined, value: number) {
+  if (userId == null) return;
+  try {
+    localStorage.setItem(`notifications.${name}.${userId}`, String(value));
+  } catch {
   }
 }
 
@@ -97,8 +105,11 @@ export function ChatProvider({ currentUserId, lang, children }: ChatProviderProp
   const [incomingRequests, setIncomingRequests] = useState<InterestRequest[]>([]);
   const [sentRequests, setSentRequests] = useState<InterestRequest[]>([]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [seen, setSeen] = useState<{ userId?: number; at: number }>(() => ({ userId: currentUserId, at: readLastSeen(currentUserId) }));
-  const lastSeen = seen.userId === currentUserId ? seen.at : readLastSeen(currentUserId);
+  const [seen, setSeen] = useState<{ userId?: number; at: number }>(() => ({ userId: currentUserId, at: readStoredTime("lastSeen", currentUserId) }));
+  const lastSeen = seen.userId === currentUserId ? seen.at : readStoredTime("lastSeen", currentUserId);
+  // Requests last changed before this time are hidden from the bell menu ("Clear all").
+  const [cleared, setCleared] = useState<{ userId?: number; at: number }>(() => ({ userId: currentUserId, at: readStoredTime("clearedAt", currentUserId) }));
+  const notificationsClearedAt = cleared.userId === currentUserId ? cleared.at : readStoredTime("clearedAt", currentUserId);
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -192,7 +203,7 @@ export function ChatProvider({ currentUserId, lang, children }: ChatProviderProp
       if (message.muted) return;
 
       const title = fmt(t().newMessageFrom, { name: message.senderName || "…" });
-      const body = messagePreview(message, t()).slice(0, 140);
+      const body = messagePreview(message, t(), langRef.current).slice(0, 140);
       const link = `/chat?conversationId=${message.conversationId}`;
 
       if (!onChatPage || document.visibilityState === "visible") pushToast({ title, body, link, kind: "message" });
@@ -204,7 +215,8 @@ export function ChatProvider({ currentUserId, lang, children }: ChatProviderProp
       setIncomingRequests((previous) => upsertRequest(previous, request));
       if (event !== "created") return;
 
-      const title = fmt(t().interests.newRequest, {
+      const roommate = request.kind === "ROOMMATE";
+      const title = fmt(roommate ? t().interests.newRoommateRequest : t().interests.newRequest, {
         name: request.personName || t().interests.someone,
         listing: listingTitleOf(request, langRef.current, t().interests.listing),
       });
@@ -215,9 +227,13 @@ export function ChatProvider({ currentUserId, lang, children }: ChatProviderProp
 
     const handleSentInterest = ({ event, request }: InterestSocketEvent) => {
       setSentRequests((previous) => upsertRequest(previous, request));
-      if (event === "created") return;
+      // The user just clicked Contact themselves: no pop-up for their own request.
+      if (event === "created" || event === "linked") return;
 
-      const template = event === "accepted" ? t().interests.requestAccepted : t().interests.requestDeclined;
+      const roommate = request.kind === "ROOMMATE";
+      const template = event === "accepted"
+        ? (roommate ? t().interests.roommateAccepted : t().interests.requestAccepted)
+        : (roommate ? t().interests.roommateDeclined : t().interests.requestDeclined);
       const title = fmt(template, {
         name: request.personName || t().interests.owner,
         listing: listingTitleOf(request, langRef.current, t().interests.listing),
@@ -271,12 +287,20 @@ export function ChatProvider({ currentUserId, lang, children }: ChatProviderProp
   const markNotificationsSeen = useCallback(() => {
     const now = Date.now();
     setSeen({ userId: currentUserId, at: now });
-    if (currentUserId == null) return;
-    try {
-      localStorage.setItem(`notifications.lastSeen.${currentUserId}`, String(now));
-    } catch {
-    }
+    storeTime("lastSeen", currentUserId, now);
   }, [currentUserId]);
+
+  const clearNotifications = useCallback(() => {
+    // The newest change the server reported (not this device's clock, which may be ahead):
+    // anything that changes after it shows up again.
+    const newest = Math.max(
+      notificationsClearedAt,
+      ...[...incomingRequests, ...sentRequests].map((r) => new Date(r.updatedAt).getTime() || 0),
+    );
+    setCleared({ userId: currentUserId, at: newest });
+    storeTime("clearedAt", currentUserId, newest);
+    markNotificationsSeen();
+  }, [currentUserId, incomingRequests, sentRequests, notificationsClearedAt, markNotificationsSeen]);
 
   const notificationCount = useMemo(() => {
     const pending = incomingRequests.filter((r) => r.status === "PENDING").length;
@@ -336,9 +360,12 @@ export function ChatProvider({ currentUserId, lang, children }: ChatProviderProp
       notificationsOpen,
       setNotificationsOpen,
       markNotificationsSeen,
+      notificationsClearedAt,
+      clearNotifications,
     }),
     [socket, unreadTotal, refreshUnread, setActiveConversation, desktopNotifications, setDesktopNotifications,
-      incomingRequests, sentRequests, notificationCount, acceptInterest, declineInterest, notificationsOpen, markNotificationsSeen],
+      incomingRequests, sentRequests, notificationCount, acceptInterest, declineInterest, notificationsOpen, markNotificationsSeen,
+      notificationsClearedAt, clearNotifications],
   );
 
   const tChat = (translations[lang] ?? translations.en).chat;

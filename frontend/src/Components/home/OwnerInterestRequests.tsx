@@ -63,6 +63,11 @@ export const OwnerInterestRequests: React.FC<OwnerInterestRequestsProps> = ({ la
                       <bdi>{req.personName ?? t.applicant}</bdi>
                     </p>
                     <p className="truncate text-xs text-[var(--color-muted)]">
+                      {req.kind === 'ROOMMATE' && (
+                        <span className="me-1.5 rounded-full bg-[var(--color-accent-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--color-accent)]">
+                          {t.roommateBadge}
+                        </span>
+                      )}
                       <bdi>{listingTitleOf(req, lang, t.listing)}</bdi> • <bdi>{dateFormat.format(new Date(req.createdAt))}</bdi>
                     </p>
                   </div>

@@ -69,6 +69,15 @@ export interface ApiAttachment {
   url: string;
 }
 
+/** The house a message asks about (sent from a listing's Contact button). */
+export interface ApiListingRef {
+  id: number;
+  title: Record<"en" | "fr" | "ar", string>;
+  city: Record<"en" | "fr" | "ar", string>;
+  price: number;
+  imageUrl: string | null;
+}
+
 export interface ApiMessage {
   id: number;
   conversationId: number;
@@ -79,6 +88,7 @@ export interface ApiMessage {
   readAt: string | null;
   deleted: boolean;
   attachment: ApiAttachment | null;
+  listing?: ApiListingRef | null;
   senderName?: string;
   // Only on live "newMessage" events: true when the receiver muted this conversation.
   muted?: boolean;
@@ -241,11 +251,16 @@ export const chatService = {
     return request<MessagesPage>(`/chat/conversations/${conversationId}/messages${query ? `?${query}` : ""}`);
   },
 
-  sendMessage(conversationId: number, content: string) {
+  sendMessage(conversationId: number, content: string, listingId?: number) {
     return request<ApiMessage>(`/chat/conversations/${conversationId}/messages`, {
       method: "POST",
-      body: JSON.stringify({ content }),
+      body: JSON.stringify(listingId ? { content, listingId } : { content }),
     });
+  },
+
+  /** The house card to show in the send bar; only works for a house of one of the two people. */
+  getListingRef(conversationId: number, listingId: number) {
+    return request<ApiListingRef>(`/chat/conversations/${conversationId}/listings/${listingId}`);
   },
 
   sendAttachment(

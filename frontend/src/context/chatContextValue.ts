@@ -24,6 +24,10 @@ export interface ChatContextValue {
   notificationsOpen: boolean;
   setNotificationsOpen: (open: boolean) => void;
   markNotificationsSeen: () => void;
+  /** Requests last changed before this time (ms) are hidden from the bell menu. */
+  notificationsClearedAt: number;
+  /** Hides every answered or sent request; requests waiting for your answer stay. */
+  clearNotifications: () => void;
 }
 
 export const ChatContext = createContext<ChatContextValue>({
@@ -41,6 +45,8 @@ export const ChatContext = createContext<ChatContextValue>({
   notificationsOpen: false,
   setNotificationsOpen: () => undefined,
   markNotificationsSeen: () => undefined,
+  notificationsClearedAt: 0,
+  clearNotifications: () => undefined,
 });
 
 export function useChat() {

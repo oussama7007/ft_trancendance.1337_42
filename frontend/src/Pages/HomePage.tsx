@@ -17,6 +17,7 @@ import { cameraForRooms, roomsToMarkers } from '../utils/roommateMap';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { filtersFromParams, filtersToParams, PRICE_LIMITS } from '../utils/searchFilters';
 import { CITIES, findCity } from '../data/cities';
+import { chatPathFor } from '../services/interestService';
 
 interface HomePageProps {
     lang: Language;
@@ -188,13 +189,10 @@ useEffect(() => {
     reloadRooms();
   };
 
-  const handleRoomContact = (room: Roommate) => {
-    if (!isLoggedIn) {
-      navigate('/signin');
-      return;
-    }
+  // The roommate modal sends the request itself; this runs once the poster accepted it.
+  const handleRoomContact = (conversationId?: number, listingId?: number) => {
     setActiveRoom(null);
-    setActiveDetailItem(room.listing);
+    navigate(chatPathFor(conversationId, listingId));
   };
 
   const handleRoomMarkerClick = (marker: MapMarker) => {
@@ -248,8 +246,8 @@ const visibleMarkers = activeTab === 'roommate'
   };
 
 	// The drawer closes itself before calling this
-	const handleContactListing = (conversationId?: number) => {
-		navigate(conversationId ? `/chat?conversationId=${conversationId}` : '/chat');
+	const handleContactListing = (conversationId?: number, listingId?: number) => {
+		navigate(chatPathFor(conversationId, listingId));
 	};
 
     return(
@@ -374,6 +372,7 @@ const visibleMarkers = activeTab === 'roommate'
       <RoommateDetailsModal
         lang={lang}
         room={activeRoom}
+        currentUserId={currentUserId}
         onClose={() => setActiveRoom(null)}
         onContact={handleRoomContact}
       />

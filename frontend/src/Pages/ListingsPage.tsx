@@ -7,6 +7,7 @@ import { fetchListings, type PaginationMeta, type SortBy, type SortOrder, } from
 import { ListingCard } from '../Components/ListingCard';
 import { HomeFilterFields } from '../Components/home/HomeFilterFields';
 import { PropertyDetailsDrawer } from '../Components/home/PropertyDetailsDrawer';
+import { chatPathFor } from '../services/interestService';
 
 import { ArrowDownWideNarrow, Check, ChevronDown, ChevronLeft, ChevronRight} from 'lucide-react';
 
@@ -107,8 +108,9 @@ export const ListingsPage: React.FC<ListingsPageProps> = ({ lang, currentUserId 
         };
     }, [city, propertyType, priceRange,sortBy, sortOrder, page, reloadKey]);
 
-    const handleContactListing = (conversationId?: number) => {
-        navigate(conversationId ? `/chat?conversationId=${conversationId}` : '/chat');
+    // The drawer closes itself before calling this.
+    const handleContactListing = (conversationId?: number, listingId?: number) => {
+        navigate(chatPathFor(conversationId, listingId));
     };
 
     return (

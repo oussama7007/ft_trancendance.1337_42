@@ -5,6 +5,7 @@ import type { ChatTranslations } from "../../translations";
 import type { Language } from "../../types";
 import { formatBytes, formatTime, isBigEmoji } from "./chatUtils";
 import VoiceMessagePlayer from "./VoiceMessagePlayer";
+import ListingRefCard from "./ListingRefCard";
 
 interface MessageBubbleProps {
   message: ApiMessage;
@@ -20,7 +21,7 @@ export default function MessageBubble({ message, lang, t, onDelete, onMediaLoad 
   const validDate = !Number.isNaN(date.getTime());
   const attachment = message.deleted ? null : message.attachment;
   const caption = message.deleted ? "" : message.content;
-  const bigEmoji = !attachment && message.type === "text" && isBigEmoji(caption);
+  const bigEmoji = !attachment && !message.listing && message.type === "text" && isBigEmoji(caption);
 
   const bubbleColors = isMine
     ? "rounded-ee-sm bg-[var(--color-accent)] text-white"
@@ -46,6 +47,12 @@ export default function MessageBubble({ message, lang, t, onDelete, onMediaLoad 
           <p className={`flex items-center gap-1.5 italic ${mutedText}`}>
             <Ban size={14} aria-hidden="true" /> {t.deletedMessage}
           </p>
+        )}
+
+        {!message.deleted && message.listing && (
+          <div className={caption ? "mb-1.5" : undefined}>
+            <ListingRefCard listing={message.listing} lang={lang} t={t} tone={isMine ? "mine" : "theirs"} />
+          </div>
         )}
 
         {attachment && message.type === "image" && (

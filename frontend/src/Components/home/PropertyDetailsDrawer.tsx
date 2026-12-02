@@ -18,6 +18,7 @@ import { ImageSlider, getListingImages } from '../ImageSlider';
 import { useChat } from '../../context/chatContextValue';
 import { translations } from '../../translations';
 import { ChatApiError } from '../../services/chatService';
+import { interestService, type InterestStatus } from '../../services/interestService';
 import { chatError, type ChatErrorMessage } from '../chat/chatErrorFormatter';
 import { recordListingView } from '../../api/analytics';
 import ConfirmDialog from '../chat/ConfirmDialog';
@@ -42,7 +43,8 @@ interface PropertyDetailsDrawerProps {
   closeLabel: string;
 
   onClose: () => void;
-  onContact: (conversationId?: number) => void;
+  /** Opens the chat with the owner; listingId lets the send bar show this house. */
+  onContact: (conversationId?: number, listingId?: number) => void;
   onDeleted?: (listingId: number) => void;
 }
 
@@ -68,11 +70,22 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
 
   const tInterests = translations[lang].chat.interests;
   const { sentRequests } = useChat();
-  const [storedStatus, setRequestStatus] = useState<'NONE' | 'PENDING' | 'ACCEPTED' | 'REJECTED'>('NONE');
-  const [storedConversationId, setConversationId] = useState<number | undefined>(undefined);
-  const liveRequest = item && !isMine ? sentRequests.find((request) => request.listingId === item.id) : undefined;
-  const requestStatus = liveRequest?.status ?? storedStatus;
-  const conversationId = liveRequest?.conversationId ?? storedConversationId;
+  // The status the server gave, remembered with its listing so another listing never shows it.
+  const [stored, setStored] = useState<{ listingId: number; status: InterestStatus | 'NONE'; conversationId?: number } | null>(null);
+  const storedForItem = item !== null && stored?.listingId === item.id ? stored : null;
+  const storedStatus = storedForItem?.status ?? 'NONE';
+  const storedConversationId = storedForItem?.conversationId;
+  const setRequestStatus = (status: InterestStatus | 'NONE', conversationId?: number) => {
+    if (item) setStored({ listingId: item.id, status, conversationId });
+  };
+  // Only listing requests: a roommate request for the same listing belongs to the roommate post.
+  const liveRequest = item && !isMine
+    ? sentRequests.find((request) => request.listingId === item.id && request.kind !== 'ROOMMATE')
+    : undefined;
+  // ACCEPTED from the server wins: it also means "you already chat with this owner",
+  // even while an older request for this listing is still pending.
+  const requestStatus = storedStatus === 'ACCEPTED' ? 'ACCEPTED' : liveRequest?.status ?? storedStatus;
+  const conversationId = (liveRequest?.status === 'ACCEPTED' ? liveRequest.conversationId : null) ?? storedConversationId;
   const [loading, setLoading] = useState<boolean>(false);
   // Both are remembered per listing, so they reset by themselves when another listing opens.
   const [contactErrorFor, setContactErrorFor] = useState<{ listingId: number; message: ChatErrorMessage } | null>(null);
@@ -84,42 +97,29 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  const itemId = item?.id;
   useEffect(() => {
     // Visitors have no interest requests: asking would only answer 401.
-    if (!item || isMine || currentUserId === undefined) {
-      setRequestStatus('NONE');
-      setConversationId(undefined);
-      return;
-    }
+    if (itemId === undefined || isMine || currentUserId === undefined) return;
 
     let cancelled = false;
-
-    const fetchInterestStatus = async () => {
-      try {
-        const res = await fetch(`${API_URL}/chat/interest-requests/status/${item.id}`, {
-          credentials: 'include',
+    // An empty answer means no request yet: NONE, never the status of the listing opened before.
+    interestService
+      .getStatus(itemId, 'LISTING')
+      .then((data) => {
+        if (cancelled) return;
+        setStored({
+          listingId: itemId,
+          status: data?.status ?? 'NONE',
+          conversationId: typeof data?.conversationId === 'number' ? data.conversationId : undefined,
         });
-        if (res.ok && !cancelled) {
-          const data = await res.json();
-          if (data) {
-            setRequestStatus(data.status ?? 'NONE');
-            setConversationId(
-              typeof data.conversationId === 'number' ? Number(data.conversationId) : undefined,
-            );
-          } else {
-            setRequestStatus('NONE');
-            setConversationId(undefined);
-          }
-        }
-      } catch {}
-    };
-
-    fetchInterestStatus();
+      })
+      .catch(() => undefined);
 
     return () => {
       cancelled = true;
     };
-  }, [item, isMine, currentUserId]);
+  }, [itemId, isMine, currentUserId]);
 
   const viewedListingId = item?.id;
   const isSignedIn = currentUserId !== undefined;
@@ -174,10 +174,12 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
       return;
     }
 
-    if (requestStatus === 'ACCEPTED') {
+    // Accepted for this listing: open the chat. Accepted only because you already chat with the owner:
+    // the request below records this listing first (accepted at once), then opens the chat.
+    if (requestStatus === 'ACCEPTED' && liveRequest?.status === 'ACCEPTED') {
       const targetConversationId = conversationId;
       onClose();
-      onContact(targetConversationId);
+      onContact(targetConversationId, item.id);
       return;
     }
 
@@ -200,10 +202,13 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
 
       if (res.ok) {
         const created = await res.json().catch(() => null);
-        setRequestStatus(created?.status === 'ACCEPTED' ? 'ACCEPTED' : 'PENDING');
-        if (typeof created?.conversationId === 'number') {
-          setConversationId(Number(created.conversationId));
+        // Accepted (already talking with this owner): go straight to the chat.
+        if (created?.status === 'ACCEPTED' && typeof created.conversationId === 'number') {
+          onClose();
+          onContact(Number(created.conversationId), item.id);
+          return;
         }
+        setRequestStatus('PENDING');
         return;
       }
 
