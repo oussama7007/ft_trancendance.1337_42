@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Ban, Star, X } from "lucide-react";
-import { chatService, resolveMediaUrl } from "../../services/chatService";
+import { chatService } from "../../services/chatService";
 import type { PeerProfile } from "../../services/chatService";
 import { translations } from "../../translations";
 import type { Language } from "../../types";
@@ -93,16 +94,14 @@ export default function PeerProfilePanel({ conversationId, lang, online, blocked
         {profile && (
           <div className="flex flex-col gap-6 p-6">
             <div className="flex flex-col items-center gap-3 text-center">
-              {profile.avatarUrl ? (
-                <a href={resolveMediaUrl(profile.avatarUrl) ?? undefined} target="_blank" rel="noopener noreferrer" aria-label={t.openImage}>
-                  <ChatAvatar name={profile.fullName} avatarUrl={profile.avatarUrl} size="lg" online={online}
-                    onlineLabel={t.online} offlineLabel={t.offline} />
-                </a>
-              ) : (
-                <ChatAvatar name={profile.fullName} size="lg" online={online} onlineLabel={t.online} offlineLabel={t.offline} />
-              )}
+              <Link to={`/users/${profile.userId}`} tabIndex={-1} aria-hidden="true">
+                <ChatAvatar name={profile.fullName} avatarUrl={profile.avatarUrl} size="lg" online={online}
+                  onlineLabel={t.online} offlineLabel={t.offline} />
+              </Link>
               <div>
-                <p className="text-xl font-bold text-[var(--color-text)]"><bdi>{profile.fullName}</bdi></p>
+                <p className="text-xl font-bold text-[var(--color-text)]">
+                  <Link to={`/users/${profile.userId}`} className="hover:text-[var(--color-accent)]"><bdi>{profile.fullName}</bdi></Link>
+                </p>
                 <p className="text-sm text-[var(--color-muted)]">
                   {online ? t.online : lastSeen ? fmt(t.lastSeen, { time: lastSeen }) : t.offline}
                 </p>
@@ -157,6 +156,13 @@ export default function PeerProfilePanel({ conversationId, lang, online, blocked
                   .format(new Date(profile.conversationSince)),
               })}
             </p>
+
+            <Link
+              to={`/users/${profile.userId}`}
+              className="flex h-11 w-full items-center justify-center rounded-xl bg-[var(--color-accent)] text-sm font-bold text-white transition hover:bg-[var(--color-accent-dark)]"
+            >
+              {translations[lang].userProfile.viewProfile}
+            </Link>
 
             <button
               type="button"

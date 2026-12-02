@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 
 interface ProfileDescriptionProps {
     description?: string;
-    onSave: (newDescription: string) => Promise<void>;
+    onSave?: (newDescription: string) => Promise<void>;
     t: ProfileTranslations['description'];
 }
 
@@ -29,7 +29,7 @@ export function ProfileDescription({ description, onSave, t }: ProfileDescriptio
         try {
             setError('');
             setSaving(true);
-            await onSave(draft.trim());
+            await onSave?.(draft.trim());
             setIsEditing(false);
         } catch (err) {
             setError(
@@ -53,7 +53,7 @@ export function ProfileDescription({ description, onSave, t }: ProfileDescriptio
             title={t.title}
             icon={FileText}
             action={
-                !isEditing && (
+                onSave && !isEditing && (
                     <Button
                         type="button"
                         variant="ghost"

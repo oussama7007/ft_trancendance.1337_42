@@ -5,7 +5,7 @@ import type { ProfileTranslations } from '../../translations';
 interface AvatarUploadProps {
     avatar?: string;
     fullName: string;
-    onAvatarChange: (file: File) => void;
+    onAvatarChange?: (file: File) => void;
     t: ProfileTranslations['avatar'];
 }
 
@@ -34,7 +34,7 @@ export function AvatarUpload({ avatar, fullName, onAvatarChange, t }: AvatarUplo
             return;
         }
 
-        onAvatarChange(file);
+        onAvatarChange?.(file);
         setError('');
         event.target.value = '';
     }
@@ -58,23 +58,27 @@ export function AvatarUpload({ avatar, fullName, onAvatarChange, t }: AvatarUplo
                     </div>
                 )}
 
-                <button
-                    type="button"
-                    onClick={() => inputRef.current?.click()}
-                    aria-label={t.upload}
-                    className="absolute bottom-0 end-0 flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-(--color-accent) text-white shadow transition hover:bg-(--color-accent-dark)"
-                >
-                    <Camera size={17} />
-                </button>
+                {onAvatarChange && (
+                    <>
+                        <button
+                            type="button"
+                            onClick={() => inputRef.current?.click()}
+                            aria-label={t.upload}
+                            className="absolute bottom-0 end-0 flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-(--color-accent) text-white shadow transition hover:bg-(--color-accent-dark)"
+                        >
+                            <Camera size={17} />
+                        </button>
 
-                <input
-                    ref={inputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={handleFileChange}
-                    className="sr-only"
-                    aria-label={t.choose}
-                />
+                        <input
+                            ref={inputRef}
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            onChange={handleFileChange}
+                            className="sr-only"
+                            aria-label={t.choose}
+                        />
+                    </>
+                )}
             </div>
 
             {error && (
@@ -82,7 +86,7 @@ export function AvatarUpload({ avatar, fullName, onAvatarChange, t }: AvatarUplo
                     {error}
                 </p>
             )}
-            <p className="text-xs text-(--color-muted)">{t.formats}</p>
+            {onAvatarChange && <p className="text-xs text-(--color-muted)">{t.formats}</p>}
         </div>
     );
 }

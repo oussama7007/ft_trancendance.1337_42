@@ -13,6 +13,7 @@ export interface InterestRequest {
   conversationId: number | null;
   createdAt: string;
   updatedAt: string;
+  personId: number;
   personName: string | null;
   personAvatarUrl: string | null;
   listingTitle: Record<Language, string | null>;

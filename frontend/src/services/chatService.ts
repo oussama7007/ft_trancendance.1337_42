@@ -127,6 +127,7 @@ export interface ChatStorage {
 }
 
 export interface PeerProfile {
+  userId: number;
   firstName: string;
   lastName: string;
   fullName: string;

@@ -29,7 +29,7 @@ interface SocialMediaCardProps {
     user: User;
     lang: Language;
     t: ProfileTranslations['social'];
-    onSave: (links: SocialLinks) => Promise<void>;
+    onSave?: (links: SocialLinks) => Promise<void>;
 }
 
 type SocialErrorKey = 'invalidLink' | 'saveError';
@@ -176,7 +176,7 @@ export function SocialMediaCard({
         try {
             setLoading(true);
 
-            await onSave({
+            await onSave?.({
                 linkedin,
                 instagram,
                 facebook,
@@ -240,7 +240,7 @@ export function SocialMediaCard({
             title={t.title}
             icon={Share2}
             action={
-                !isEditing ? (
+                onSave && !isEditing ? (
                     <Button
                         type="button"
                         variant="ghost"
