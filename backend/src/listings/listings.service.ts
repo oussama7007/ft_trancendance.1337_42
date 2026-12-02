@@ -1,11 +1,21 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { rm } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { Repository } from 'typeorm';
 import { User } from '../auth/user.entity.js';
 import { CreateListingDto } from './dto/create-listing.dto.js';
 import { Listing } from './listing.entity.js';
+import { Handshake } from '../handshake/entities/handshake.entity.js';
+import { Review } from '../reviews/entities/review.entity.js';
 import { FilterListingsDto } from './dto/filter-listings.dto.js';
-import { uploadsBaseUrl } from './upload-options.js';
+import { UPLOADS_FOLDER, uploadsBaseUrl } from './upload-options.js';
 
 const SORT_COLUMNS = {
   id: 'listing.id',
@@ -15,6 +25,7 @@ const SORT_COLUMNS = {
 
 
 const DEFAULT_LIMIT = 12;
+const MAX_DB_INTEGER = 2_147_483_647;
 
 
 @Injectable()
@@ -133,6 +144,48 @@ export class ListingsService {
     );
 
     return this.toResponse(listing);
+  }
+
+  async remove(ownerId: number, listingId: number) {
+    const listing =
+      listingId <= MAX_DB_INTEGER ? await this.listingRepository.findOneBy({ id: listingId }) : null;
+
+    if (!listing) {
+      throw new NotFoundException('Listing not found');
+    }
+
+    if (listing.ownerId !== ownerId) {
+      throw new ForbiddenException('You can only delete your own listings');
+    }
+
+    await this.listingRepository.manager.transaction(async (manager) => {
+      const hasReviews = await manager
+        .createQueryBuilder(Review, 'review')
+        .innerJoin('review.handshake', 'handshake')
+        .where('handshake.listingId = :listingId', { listingId })
+        .getExists();
+
+      if (hasReviews) {
+        throw new ConflictException('Listings with reviews cannot be deleted');
+      }
+
+      await manager.delete(Handshake, { listingId });
+      await manager.delete(Listing, { id: listingId });
+    });
+
+    await this.removeUploadedFiles([listing.imageUrl, ...(listing.images ?? []), listing.video]);
+  }
+
+  private async removeUploadedFiles(urls: (string | undefined)[]) {
+    const names = new Set(
+      urls
+        .filter((url): url is string => !!url && url.startsWith(uploadsBaseUrl()))
+        .map((url) => basename(url)),
+    );
+
+    await Promise.allSettled(
+      [...names].map((name) => rm(join(process.cwd(), UPLOADS_FOLDER, name), { force: true })),
+    );
   }
 
   // same struct libghay  frontend (Listing فـ types/index.ts)

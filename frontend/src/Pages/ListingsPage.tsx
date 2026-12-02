@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { Language, Listing, SearchFilters } from '../types';
 import { filtersFromParams,pageFromParams, PRICE_LIMITS, queryToParams, sortFromParams, SORT_OPTIONS,  type SortValue,} from '../utils/searchFilters';
@@ -15,7 +15,7 @@ const LIMIT = 12;
 const getPageNumbers = (totalPages: number): number[] => {
     return Array.from(
         { length: totalPages },
-        (_, index) => index + 1
+        (_,index) => index + 1
     );
 };
 
@@ -66,7 +66,19 @@ export const ListingsPage: React.FC<ListingsPageProps> = ({ lang, currentUserId 
     const [listings, setListings] = useState<Listing[]>([]);
     const [meta, setMeta] = useState<PaginationMeta | null>(null);
     const [isSortOpen, setIsSortOpen] = useState(false);
-  
+    const [reloadKey, setReloadKey] = useState(0);
+    const sortRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (!isSortOpen) return;
+
+        const handleClickOutside = (event: MouseEvent) => {
+            if (!sortRef.current?.contains(event.target as Node)) setIsSortOpen(false);
+        };
+
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, [isSortOpen]);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -93,9 +105,8 @@ export const ListingsPage: React.FC<ListingsPageProps> = ({ lang, currentUserId 
             clearTimeout(timeoutId);
             controller.abort();
         };
-    }, [city, propertyType, priceRange,sortBy, sortOrder, page]);
+    }, [city, propertyType, priceRange,sortBy, sortOrder, page, reloadKey]);
 
-    // The drawer closes itself before calling this.
     const handleContactListing = (conversationId?: number) => {
         navigate(conversationId ? `/chat?conversationId=${conversationId}` : '/chat');
     };
@@ -125,13 +136,11 @@ export const ListingsPage: React.FC<ListingsPageProps> = ({ lang, currentUserId 
 
                 {/* Results count */}
                 <p className="text-xs font-bold text-gray-500">
-                    {meta ? `${meta.total}` : ''}
+                    {meta ? `${meta.total} ${t.results}` : ''}
                 </p>
 
                 {/* Sorting dropdown */}
-                <div className="relative">
-
-                    {/* Dropdown trigger */}
+                <div ref={sortRef} className="relative">
                     <button
                         type="button"
                         onClick={() => setIsSortOpen((prev) => !prev)}
@@ -253,6 +262,7 @@ export const ListingsPage: React.FC<ListingsPageProps> = ({ lang, currentUserId 
             )}
 
             <PropertyDetailsDrawer
+                key={activeDetailItem?.id ?? 'closed'}
                 item={activeDetailItem}
                 lang={lang}
                 title={t.detailsTitle}
@@ -267,6 +277,10 @@ export const ListingsPage: React.FC<ListingsPageProps> = ({ lang, currentUserId 
                 closeLabel={t.close}
                 onClose={() => setActiveDetailItem(null)}
                 onContact={handleContactListing}
+                onDeleted={(id) => {
+                    setListings((prev) => prev.filter((listing) => listing.id !== id));
+                    setReloadKey((key) => key + 1);
+                }}
             />
 
         </main>
