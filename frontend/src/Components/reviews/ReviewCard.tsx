@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import StarRating from './StarRating';
 import { translations } from '../../translations';
 import type { Language } from '../../types';
@@ -18,21 +19,25 @@ function formatDate(date: string, lang: Language): string
 export default function ReviewCard({ review, lang }: { review: Review; lang: Language })
 {
   const t = translations[lang].reviews;
+  const roles = { owner: t.owner, tenant: t.tenant, roommate: t.roommate };
+  const link = `/users/${review.reviewer.id}`;
 
   return (
     <Card className="flex-row gap-3 rounded-[24px] p-4 shadow-irent-primary/5 sm:gap-5 sm:p-7">
-      <Avatar
-        alt={review.reviewer.name}
-        fallback={review.reviewer.name.charAt(0).toUpperCase()}
-        className="h-11 w-11 bg-irent-border text-lg text-irent-text sm:h-15 sm:w-15 sm:text-xl"
-      />
+      <Link to={link} tabIndex={-1} aria-hidden="true" className="shrink-0">
+        <Avatar
+          alt={review.reviewer.name}
+          fallback={review.reviewer.name.charAt(0).toUpperCase()}
+          className="h-11 w-11 bg-irent-border text-lg text-irent-text sm:h-15 sm:w-15 sm:text-xl"
+        />
+      </Link>
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="text-lg font-bold text-irent-text sm:text-xl"><bdi>{review.reviewer.name}</bdi></span>
+            <Link to={link} className="text-lg font-bold text-irent-text hover:text-irent-accent sm:text-xl"><bdi>{review.reviewer.name}</bdi></Link>
             <Badge className="rounded-full py-0.5 text-[13px] font-bold text-irent-accent-dark">
-              {review.role === 'owner' ? t.owner : t.roommate}
+              {roles[review.role]}
             </Badge>
           </div>
           <span className="shrink-0 text-sm text-irent-muted sm:text-[16px]">{formatDate(review.createdAt, lang)}</span>

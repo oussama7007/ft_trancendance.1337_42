@@ -2,7 +2,7 @@ import type { Language } from '../types';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
-export type ReviewRole = 'owner' | 'roommate';
+export type ReviewRole = 'owner' | 'tenant' | 'roommate';
 export type ReviewTab = 'all' | ReviewRole;
 
 // same types as the backend dto
@@ -21,7 +21,7 @@ export interface ReviewsResult
 {
   reviews: Review[];
   summary: { average: number; count: number };
-  counts: { all: number; owner: number; roommate: number };
+  counts: { all: number; owner: number; tenant: number; roommate: number };
 }
 
 export interface CanReview
@@ -36,7 +36,7 @@ async function request(url: string, options?: RequestInit): Promise<Response>
   const response = await fetch(`${API_URL}${url}`, { ...options, credentials: 'include' });
 
   if (!response.ok)
-    throw new Error(`Request failed with status ${response.status}`);
+    throw Object.assign(new Error(`Request failed with status ${response.status}`), { status: response.status });
 
   return response;
 }
@@ -51,14 +51,14 @@ export const reviewService =
   },
 
   // can i review this profile
-  async canReview(userId: number, _reviewerId?: number): Promise<CanReview>
+  async canReview(userId: number): Promise<CanReview>
   {
     const response = await request(`/users/${userId}/reviews/can-review`);
     return response.json() as Promise<CanReview>;
   },
 
   // saves my review
-  async create(userId: number, _reviewerId: number | undefined, rating: number, comment: string): Promise<void>
+  async create(userId: number, rating: number, comment: string): Promise<void>
   {
     await request(`/users/${userId}/reviews`,
     {

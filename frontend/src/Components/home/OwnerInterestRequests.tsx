@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { CheckCircle, Home, MessageCircle } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useChat } from '../../context/chatContextValue';
 import { listingTitleOf } from '../../services/interestService';
 import { translations } from '../../translations';
@@ -54,7 +54,7 @@ export const OwnerInterestRequests: React.FC<OwnerInterestRequestsProps> = ({ la
                 key={req.id}
                 className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] p-4"
               >
-                <div className="flex min-w-0 items-center gap-3">
+                <Link to={`/users/${req.personId}`} className="flex min-w-0 items-center gap-3 hover:opacity-80">
                   <ChatAvatar name={req.personName} avatarUrl={req.personAvatarUrl} size="sm" />
                   <div className="min-w-0 text-start">
                     <p className="truncate text-sm font-semibold text-[var(--color-text)]">
@@ -64,7 +64,7 @@ export const OwnerInterestRequests: React.FC<OwnerInterestRequestsProps> = ({ la
                       <bdi>{listingTitleOf(req, lang, t.listing)}</bdi> • <bdi>{dateFormat.format(new Date(req.createdAt))}</bdi>
                     </p>
                   </div>
-                </div>
+                </Link>
 
                 {req.status === 'PENDING' ? (
                   <div className="flex items-center gap-2">

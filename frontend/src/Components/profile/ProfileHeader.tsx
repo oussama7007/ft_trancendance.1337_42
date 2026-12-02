@@ -6,7 +6,8 @@ import type { ProfileTranslations } from '../../translations';
 interface ProfileHeaderProps {
     user: User;
     avatar?: string;
-    onAvatarChange: (file: File) => void;
+    onAvatarChange?: (file: File) => void;
+    age?: number | null;
     t: ProfileTranslations['header'];
     avatarT: ProfileTranslations['avatar'];
     lang: Language;
@@ -56,12 +57,12 @@ function calculateAge(dateOfBirth: string): number | null {
 
 
 
-export function ProfileHeader({ user, avatar, onAvatarChange, t,
+export function ProfileHeader({ user, avatar, onAvatarChange, age: knownAge, t,
     avatarT,
     lang,
  }: ProfileHeaderProps) {
     const fullName = user.fullName || `${user.firstName} ${user.lastName}`;
-    const age = calculateAge(user.dateOfBirth);
+    const age = knownAge !== undefined ? knownAge : calculateAge(user.dateOfBirth);
     const locale = {
     ar: 'ar-MA',
     en: 'en-US',

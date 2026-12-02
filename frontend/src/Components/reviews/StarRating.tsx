@@ -1,6 +1,7 @@
 import { Star } from 'lucide-react';
 import { translations } from '../../translations';
 import type { Language } from '../../types';
+import { Button } from '@/components/ui/button';
 
 interface StarRatingProps
 {
@@ -34,15 +35,15 @@ export default function StarRating({ value, size = 18, lang = 'en', onChange }: 
           return <span key={star}>{icon}</span>;
 
         return (
-          <button
+          <Button
             key={star}
-            type="button"
+            variant="ghost"
             onClick={() => onChange(star)}
             aria-label={translations[lang].reviews.stars.replace('{count}', String(star))}
-            className="transition hover:scale-110"
+            className="h-auto p-0 transition-transform hover:scale-110 hover:bg-transparent"
           >
             {icon}
-          </button>
+          </Button>
         );
       })}
     </div>

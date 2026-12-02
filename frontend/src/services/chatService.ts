@@ -95,6 +95,7 @@ export interface ApiConversation {
 }
 
 export interface PeerProfile {
+  userId: number;
   firstName: string;
   lastName: string;
   fullName: string;

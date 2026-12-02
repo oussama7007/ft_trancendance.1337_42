@@ -28,22 +28,20 @@ export function useReviews(profileUserId: number, currentUserId?: number)
   {
     let ignore = false;
 
-    if (!currentUserId || currentUserId === profileUserId)
+    if (!canAsk)
       return;
 
-    reviewService.canReview(profileUserId, currentUserId)
+    reviewService.canReview(profileUserId)
       .then((data) => { if (!ignore) setRole(data.role); })
       .catch(() => { if (!ignore) setRole(null); });
 
     return () => { ignore = true; };
-  }, [profileUserId, currentUserId, refresh]);
+  }, [profileUserId, canAsk, refresh]);
 
   // saves the review then reloads
   async function submit(rating: number, comment: string)
   {
-    if (!currentUserId)
-      return;
-    await reviewService.create(profileUserId, currentUserId, rating, comment);
+    await reviewService.create(profileUserId, rating, comment);
     setRefresh((n) => n + 1);
   }
 

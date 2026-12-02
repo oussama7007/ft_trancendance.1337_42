@@ -18,6 +18,7 @@ import { HomePage } from './Pages/HomePage'
 import { ListingsPage } from './Pages/ListingsPage'
 import { NewListingPage } from './Pages/NewListingPage'
 import { ProfilePage } from './Pages/ProfilePage'
+import { UserProfilePage } from './Pages/UserProfilePage'
 import { LoginPage } from './Pages/LoginPage'
 import { SignUpPage } from './Pages/SignUpPage'
 
@@ -309,6 +310,15 @@ function App() {
                                     onAvatarChanged={handleAvatarChanged}
                                 />
                             )
+                            : <Navigate to="/signin" replace />
+                    }
+                />
+
+                <Route
+                    path="/users/:userId"
+                    element={
+                        currentUser
+                            ? <UserProfilePage currentUserId={currentUser.id} lang={lang} />
                             : <Navigate to="/signin" replace />
                     }
                 />

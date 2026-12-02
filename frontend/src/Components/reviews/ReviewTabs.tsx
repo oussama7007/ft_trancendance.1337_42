@@ -11,13 +11,13 @@ interface ReviewTabsProps
   onChange: (tab: ReviewTab) => void;
 }
 
-const tabs: ReviewTab[] = ['all', 'owner', 'roommate'];
+const tabs: ReviewTab[] = ['all', 'owner', 'tenant', 'roommate'];
 
 // the three review tabs
 export default function ReviewTabs({ tab, counts, lang, onChange }: ReviewTabsProps)
 {
   const t = translations[lang].reviews;
-  const labels = { all: t.tabAll, owner: t.tabOwner, roommate: t.tabRoommate };
+  const labels = { all: t.tabAll, owner: t.tabOwner, tenant: t.tabTenant, roommate: t.tabRoommate };
 
   return (
     <div className="flex flex-wrap gap-2 sm:gap-3">
