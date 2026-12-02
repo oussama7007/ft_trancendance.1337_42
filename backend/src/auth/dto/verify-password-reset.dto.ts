@@ -1,4 +1,10 @@
+import { IsEmail, IsNotEmpty, IsString } from 'class-validator';
+
 export class VerifyPasswordResetDto {
-    email: string;
-    code: string;
+  @IsEmail()
+  email: string;
+
+  @IsString()
+  @IsNotEmpty()
+  code: string;
 }

@@ -15,7 +15,7 @@ export const RoommateResults: React.FC<RoommateResultsProps> = ({ lang, rooms, h
   const t = translations[lang].roommates;
 
   return (
-    <section className="w-full max-w-[1600px] mx-auto mt-8 mb-16">
+    <section className="w-full mx-auto mt-8 mb-16">
       <h2 className="text-lg font-black text-gray-900 mb-4">{t.roomsTitle}</h2>
 
       {hasError && <p className="text-sm text-red-600">{t.roomsError}</p>}

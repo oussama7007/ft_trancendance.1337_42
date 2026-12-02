@@ -121,17 +121,27 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
-  emitNewMessage(conversation: Conversation, message: Message, senderName: string) {
+  async emitNewMessage(conversation: Conversation, message: Message, senderName: string) {
     for (const viewerId of [conversation.participantOneId, conversation.participantTwoId]) {
+      // The receiver's app needs to know if this chat is muted, to skip the toast, sound and desktop notification.
+      const muted = viewerId !== message.senderId && (await this.chatService.isMuted(viewerId, conversation.id));
       this.server.to(userRoom(viewerId)).emit('newMessage', {
         ...this.chatService.toPublicMessage(message, viewerId),
         senderName,
+        muted,
       });
     }
   }
 
-  emitMessageDeleted(conversation: Conversation, message: Message) {
+  emitMuteChanged(userId: number, conversationId: number, muted: boolean) {
+    // Keeps the user's other tabs and devices in sync.
+    this.server.to(userRoom(userId)).emit('muteChanged', { conversationId, muted });
+  }
+
+  async emitMessageDeleted(conversation: Conversation, message: Message) {
     for (const viewerId of [conversation.participantOneId, conversation.participantTwoId]) {
+      // Someone who already deleted it "for me" must not see "This message was deleted" appear.
+      if (await this.chatService.isHiddenFor(message.id, viewerId)) continue;
       this.server
         .to(userRoom(viewerId))
         .emit('messageDeleted', this.chatService.toPublicMessage(message, viewerId));

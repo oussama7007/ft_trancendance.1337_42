@@ -55,6 +55,8 @@ export function messagePreview(message: ApiMessage | null, t: ChatTranslations):
   switch (message.type) {
     case "image":
       return `📷 ${caption || t.photo}`;
+    case "video":
+      return `🎬 ${caption || t.video}`;
     case "audio":
       return `🎤 ${t.voiceMessage}${message.attachment?.duration ? ` (${formatDuration(message.attachment.duration)})` : ""}`;
     case "file":

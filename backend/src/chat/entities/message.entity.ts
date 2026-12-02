@@ -11,7 +11,7 @@ import {
 } from 'typeorm';
 import { Conversation } from './conversation.entity.js';
 
-export type MessageType = 'text' | 'image' | 'audio' | 'file';
+export type MessageType = 'text' | 'image' | 'video' | 'audio' | 'file';
 
 @Entity('messages')
 @Index('IDX_messages_conversation_id_id', ['conversationId', 'id'])

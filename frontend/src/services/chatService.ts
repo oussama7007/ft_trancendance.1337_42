@@ -6,16 +6,20 @@ export const CHAT_LIMITS = {
   maxImageSize: 5 * 1024 * 1024,
   maxFileSize: 10 * 1024 * 1024,
   maxAudioSize: 3 * 1024 * 1024,
+  maxVideoSize: 25 * 1024 * 1024,
   maxAudioSeconds: 120,
 };
 
-export type AttachmentKind = "image" | "audio" | "file";
+export type AttachmentKind = "image" | "video" | "audio" | "file";
 
 export const ALLOWED_ATTACHMENTS: Record<string, AttachmentKind> = {
   "image/jpeg": "image",
   "image/png": "image",
   "image/gif": "image",
   "image/webp": "image",
+  "video/mp4": "video",
+  "video/webm": "video",
+  "video/quicktime": "video",
   "audio/webm": "audio",
   "audio/ogg": "audio",
   "audio/mp4": "audio",
@@ -31,7 +35,7 @@ export const ALLOWED_ATTACHMENTS: Record<string, AttachmentKind> = {
 
 export const ACCEPT_ATTRIBUTE = [
   ...Object.keys(ALLOWED_ATTACHMENTS),
-  ".jpg", ".jpeg", ".png", ".gif", ".webp", ".pdf", ".txt", ".zip", ".docx", ".xlsx", ".pptx", ".mp3", ".m4a", ".ogg", ".wav", ".webm",
+  ".jpg", ".jpeg", ".png", ".gif", ".webp", ".pdf", ".txt", ".zip", ".docx", ".xlsx", ".pptx", ".mp3", ".m4a", ".ogg", ".wav", ".webm", ".mp4", ".mov",
 ].join(",");
 
 export function normalizeMime(type: string): string {
@@ -50,6 +54,7 @@ export function normalizeMime(type: string): string {
 
 export function maxSizeFor(kind: AttachmentKind): number {
   if (kind === "image") return CHAT_LIMITS.maxImageSize;
+  if (kind === "video") return CHAT_LIMITS.maxVideoSize;
   if (kind === "audio") return CHAT_LIMITS.maxAudioSize;
   return CHAT_LIMITS.maxFileSize;
 }
@@ -75,6 +80,8 @@ export interface ApiMessage {
   deleted: boolean;
   attachment: ApiAttachment | null;
   senderName?: string;
+  // Only on live "newMessage" events: true when the receiver muted this conversation.
+  muted?: boolean;
 }
 
 export interface ApiPeer {
@@ -92,6 +99,31 @@ export interface ApiConversation {
   unreadCount: number;
   blockedByMe: boolean;
   blockedByPeer: boolean;
+  muted: boolean;
+}
+
+export interface StorageKindUsage {
+  count: number;
+  size: number;
+}
+
+export interface StorageFile {
+  messageId: number;
+  conversationId: number;
+  type: AttachmentKind;
+  /** true when the user sent this file, false when they received it. */
+  isMine: boolean;
+  name: string;
+  size: number;
+  createdAt: string;
+  peerName: string | null;
+}
+
+export interface ChatStorage {
+  used: number;
+  limit: number;
+  byKind: Record<AttachmentKind, StorageKindUsage>;
+  files: StorageFile[];
 }
 
 export interface PeerProfile {
@@ -128,15 +160,48 @@ export class ChatApiError extends Error {
   }
 }
 
-async function toChatApiError(response: Response): Promise<ChatApiError> {
-  const text = await response.text().catch(() => "");
+function parseChatApiError(text: string, status: number): ChatApiError {
   try {
     const data = JSON.parse(text) as { message?: string | string[]; code?: string };
     const message = Array.isArray(data.message) ? data.message.join(", ") : data.message;
-    return new ChatApiError(message || `Request failed with status ${response.status}`, response.status, data.code);
+    return new ChatApiError(message || `Request failed with status ${status}`, status, data.code);
   } catch {
-    return new ChatApiError(text || `Request failed with status ${response.status}`, response.status);
+    return new ChatApiError(text || `Request failed with status ${status}`, status);
   }
+}
+
+async function toChatApiError(response: Response): Promise<ChatApiError> {
+  const text = await response.text().catch(() => "");
+  return parseChatApiError(text, response.status);
+}
+
+// fetch() cannot report upload progress, so uploads use XMLHttpRequest.
+function uploadWithProgress<T>(url: string, form: FormData, onProgress?: (percent: number) => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_URL}${url}`);
+    xhr.withCredentials = true;
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && onProgress) onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+    };
+    xhr.onload = () => {
+      if (xhr.status < 200 || xhr.status >= 300) {
+        reject(parseChatApiError(xhr.responseText, xhr.status));
+        return;
+      }
+      try {
+        resolve(JSON.parse(xhr.responseText) as T);
+      } catch {
+        reject(new ChatApiError("Invalid server response", xhr.status));
+      }
+    };
+    // Same wording as fetch, so the error formatter shows the translated "network" message.
+    xhr.onerror = () => reject(new TypeError("Failed to fetch"));
+    xhr.onabort = () => reject(new TypeError("Failed to fetch"));
+
+    xhr.send(form);
+  });
 }
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
@@ -183,15 +248,29 @@ export const chatService = {
     });
   },
 
-  sendAttachment(conversationId: number, file: Blob, fileName: string, caption?: string, duration?: number) {
+  sendAttachment(
+    conversationId: number,
+    file: Blob,
+    fileName: string,
+    caption?: string,
+    duration?: number,
+    onProgress?: (percent: number) => void,
+  ) {
     const form = new FormData();
     if (caption?.trim()) form.append("caption", caption.trim());
     if (duration != null) form.append("duration", String(Math.round(duration)));
     form.append("file", file, fileName);
 
-    return request<ApiMessage>(`/chat/conversations/${conversationId}/attachments`, {
-      method: "POST",
-      body: form,
+    return uploadWithProgress<ApiMessage>(`/chat/conversations/${conversationId}/attachments`, form, onProgress);
+  },
+
+  getStorage() {
+    return request<ChatStorage>("/chat/storage");
+  },
+
+  setMuted(conversationId: number, muted: boolean) {
+    return request<{ conversationId: number; muted: boolean }>(`/chat/conversations/${conversationId}/mute`, {
+      method: muted ? "POST" : "DELETE",
     });
   },
 

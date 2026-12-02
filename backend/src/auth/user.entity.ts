@@ -23,16 +23,12 @@ export class User {
   @Column()
   passwordHash: string;
 
-
-    
   @Column({ type: 'text', nullable: true })
   bio: string | null;
 
-  
   @Column({ type: 'varchar', nullable: true })
   avatarUrl: string | null;
 
-  
   @Column({ type: 'varchar', nullable: true })
   linkedin: string | null;
 
@@ -42,31 +38,40 @@ export class User {
   @Column({ type: 'varchar', nullable: true })
   facebook: string | null;
 
-  
   @Column({ type: 'varchar', nullable: true, unique: true })
   googleId: string | null;
 
   @Column({ type: 'varchar', nullable: true })
   googleEmail: string | null;
 
+  @Column({ type: 'boolean', default: false })
+  totpEnabled: boolean;
 
-  @Column({
-        type: 'varchar',
-        length: 20,
-        nullable: true,
-        unique: true,
-    })
-    phoneNumber: string | null;
+  @Column({ type: 'text', nullable: true })
+  totpSecretEncrypted: string | null;
 
-    @Column({
-        type: 'boolean',
-        default: false,
-    })
-    phoneVerified: boolean;
+  @Column({ type: 'varchar', nullable: true })
+  totpLastUsedStep: string | null;
 
-    @Column({
-        type: 'boolean',
-        default: false,
-    })
-    sms2faEnabled: boolean;
+  @Column({ type: 'integer', default: 0 })
+  sessionVersion: number;
+}
+
+// The only place that decides which user fields leave the backend.
+// The password hash, the 2FA secret and the Google id are not in it.
+export function toPublicUser(user: User) {
+  return {
+    id: user.id,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    fullName: `${user.firstName} ${user.lastName}`,
+    dateOfBirth: user.dateOfBirth,
+    gender: user.gender,
+    email: user.email,
+    bio: user.bio,
+    avatarUrl: user.avatarUrl,
+    linkedin: user.linkedin,
+    instagram: user.instagram,
+    facebook: user.facebook,
+  };
 }

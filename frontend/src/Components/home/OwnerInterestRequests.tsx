@@ -7,6 +7,7 @@ import { translations } from '../../translations';
 import type { Language } from '../../types';
 import ChatAvatar from '../chat/ChatAvatar';
 import { getLocale } from '../chat/chatUtils';
+import { useVisibleItemsLimit } from '../../hooks/useVisibleItemsLimit';
 
 interface OwnerInterestRequestsProps {
   lang: Language;
@@ -19,6 +20,7 @@ export const OwnerInterestRequests: React.FC<OwnerInterestRequestsProps> = ({ la
   const navigate = useNavigate();
   const [busyId, setBusyId] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
+  const listRef = useVisibleItemsLimit<HTMLDivElement>(4);
 
   async function run(requestId: number, action: () => Promise<void>) {
     setBusyId(requestId);
@@ -46,7 +48,7 @@ export const OwnerInterestRequests: React.FC<OwnerInterestRequestsProps> = ({ la
       {incomingRequests.length === 0 ? (
         <p className="py-4 text-center text-sm text-[var(--color-muted)]">{t.empty}</p>
       ) : (
-        <div className="space-y-3">
+        <div ref={listRef} className="space-y-3 overflow-y-auto overscroll-contain pe-1">
           {incomingRequests.map((req) => {
             const busy = busyId === req.id;
             return (

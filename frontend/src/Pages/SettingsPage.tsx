@@ -11,6 +11,8 @@ import { AccountSection } from '../Components/shared/AccountSection';
 import { SecuritySettings } from '../Components/settings/SecuritySettings';
 
 import { GoogleAccountSettings } from '../Components/settings/GoogleAccountSettings';
+import { NotificationSettings } from '../Components/settings/NotificationSettings';
+import { ChatStorageSettings } from '../Components/settings/ChatStorageSettings';
 import { EditableNameField } from '../Components/settings/EditableNameField';
 import { updateMyProfile } from '../services/profile';
 
@@ -48,9 +50,9 @@ export function SettingsPage({
         <main
             lang={lang}
             dir={lang === 'ar' ? 'rtl' : 'ltr'}
-            className="min-h-[65vh] bg-irent-background px-3 py-5 sm:px-5 lg:px-8 lg:py-7"
+            className="min-h-[65vh] bg-irent-background px-4 py-5 md:px-8 lg:py-7"
         >
-            <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 items-start gap-4 md:grid-cols-[72px_minmax(0,1fr)] md:gap-5 lg:gap-6">
+            <div className="mx-auto grid w-full grid-cols-1 items-start gap-4 md:grid-cols-[72px_minmax(0,1fr)] md:gap-5 lg:gap-6">
                 <ProfileSidebar t={sidebarT} />
 
                 <div className="min-w-0">
@@ -65,7 +67,6 @@ export function SettingsPage({
                     </header>
 
                     <div className="flex flex-col gap-5">
-                        {/* Account information */}
                         <AccountSection
                             title={t.account.title}
                             icon={UserRound}
@@ -80,6 +81,7 @@ export function SettingsPage({
                                     cancelLabel={t.account.cancel}
                                     savingLabel={t.account.saving}
                                     errorLabel={t.account.nameRequired}
+                                    invalidLabel={translations[lang].auth.invalidName}
                                     onSave={saveFirstName}
                                 />
 
@@ -92,6 +94,7 @@ export function SettingsPage({
                                     cancelLabel={t.account.cancel}
                                     savingLabel={t.account.saving}
                                     errorLabel={t.account.nameRequired}
+                                    invalidLabel={translations[lang].auth.invalidName}
                                     onSave={saveLastName}
                                 />
 
@@ -125,11 +128,13 @@ export function SettingsPage({
                             currentEmail={user.email}
                             onEmailChanged={onEmailChanged}
                         />
-                        {/* Password and SMS security */}
                         <SecuritySettings lang={lang} />
 
-                        {/* Connected Google account */}
                         <GoogleAccountSettings lang={lang} />
+
+                        <NotificationSettings lang={lang} />
+
+                        <ChatStorageSettings lang={lang} />
                     </div>
                 </div>
             </div>
