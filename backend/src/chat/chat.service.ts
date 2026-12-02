@@ -8,7 +8,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, QueryFailedError, Repository } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
@@ -118,6 +118,11 @@ export function fullNameOf(firstName?: string | null, lastName?: string | null):
   return [firstName, lastName].filter(Boolean).join(' ').trim();
 }
 
+// Postgres "unique_violation": a unique index refused a duplicate row.
+function isUniqueViolation(error: unknown): boolean {
+  return error instanceof QueryFailedError && (error.driverError as { code?: string } | undefined)?.code === '23505';
+}
+
 @Injectable()
 export class ChatService implements OnModuleInit {
   private readonly textLimiter = new RateLimiter(TEXT_RATE_LIMIT.max, TEXT_RATE_LIMIT.windowMs);
@@ -166,9 +171,16 @@ export class ChatService implements OnModuleInit {
     const otherUserExists = await this.userRepository.exists({ where: { id: userB } });
     if (!otherUserExists) throw new NotFoundException('User not found');
 
-    return this.conversationRepository.save(
-      this.conversationRepository.create({ participantOneId: userA, participantTwoId: userB }),
-    );
+    try {
+      return await this.conversationRepository.save(
+        this.conversationRepository.create({ participantOneId: userA, participantTwoId: userB }),
+      );
+    } catch (error) {
+      // The other click created the chat at the same moment: use that one.
+      const created = isUniqueViolation(error) ? await this.findConversationBetween(userA, userB) : null;
+      if (created) return created;
+      throw error;
+    }
   }
 
   async getConversations(userId: number, search?: string) {
@@ -587,6 +599,12 @@ export class ChatService implements OnModuleInit {
         `INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
         [userId, peerId],
       );
+      // A friend request sent before the block can not be accepted any more, so it is removed.
+      await this.messageRepository.query(
+        `DELETE FROM friendships WHERE status = 'pending'
+          AND ((requester_id = $1 AND addressee_id = $2) OR (requester_id = $2 AND addressee_id = $1))`,
+        [userId, peerId],
+      );
     } else {
       await this.messageRepository.query(
         `DELETE FROM user_blocks WHERE blocker_id = $1 AND blocked_id = $2`,
@@ -636,7 +654,7 @@ export class ChatService implements OnModuleInit {
     return new Set(rows.map((row) => Number(row.conversation_id)));
   }
 
-  private async getBlocksWith(userId: number, peerIds: number[]) {
+  async getBlocksWith(userId: number, peerIds: number[]) {
     const blockedByMe = new Set<number>();
     const blockedByPeer = new Set<number>();
     if (peerIds.length === 0) return { blockedByMe, blockedByPeer };
@@ -677,6 +695,12 @@ export class ChatService implements OnModuleInit {
     return conversation.participantOneId === userId
       ? conversation.participantTwoId
       : conversation.participantOneId;
+  }
+
+  // null when the user no longer exists.
+  async getSessionVersion(userId: number): Promise<number | null> {
+    const user = await this.userRepository.findOne({ where: { id: userId }, select: { id: true, sessionVersion: true } });
+    return user ? user.sessionVersion ?? 0 : null;
   }
 
   async getUserName(userId: number): Promise<string> {
@@ -844,6 +868,16 @@ export class ChatService implements OnModuleInit {
     listingId: number,
     kind: InterestRequestKind = InterestRequestKind.LISTING,
   ) {
+    try {
+      return await this.saveInterestRequest(tenantId, listingId, kind);
+    } catch (error) {
+      // Another click saved the same request at the same moment: the second try finds it.
+      if (!isUniqueViolation(error)) throw error;
+      return this.saveInterestRequest(tenantId, listingId, kind);
+    }
+  }
+
+  private async saveInterestRequest(tenantId: number, listingId: number, kind: InterestRequestKind) {
     this.validateId(tenantId, 'tenantId');
     this.validateId(listingId, 'listingId');
 

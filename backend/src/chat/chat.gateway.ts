@@ -24,6 +24,7 @@ interface JwtPayload {
   sub: number | string;
   iat?: number;
   exp?: number;
+  sessionVersion?: number;
 }
 
 export type InterestRequestView = Awaited<ReturnType<ChatService['getOwnerInterestRequests']>>[number];
@@ -74,7 +75,15 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         return;
       }
 
+      // Same rule as the HTTP guard: a password change ends the sessions opened before it.
+      const sessionVersion = payload.sessionVersion ?? 0;
+      if ((await this.chatService.getSessionVersion(userId)) !== sessionVersion) {
+        client.disconnect(true);
+        return;
+      }
+
       client.data.userId = userId;
+      client.data.sessionVersion = sessionVersion;
       await client.join(userRoom(userId));
 
       if (this.presence.add(userId, client.id)) {
@@ -131,6 +140,17 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         senderName,
         muted,
       });
+    }
+  }
+
+  // Closes the live connections opened before a password change, so an old session stops getting messages.
+  // "sessionChanged" lets the tab that changed the password connect again with its new cookie.
+  async closeOldSessions(userId: number, sessionVersion: number) {
+    const sockets = await this.server.in(userRoom(userId)).fetchSockets();
+    for (const socket of sockets) {
+      if (socket.data.sessionVersion === sessionVersion) continue;
+      socket.emit('sessionChanged');
+      socket.disconnect(true);
     }
   }
 

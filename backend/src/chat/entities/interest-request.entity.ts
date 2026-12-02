@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
@@ -19,6 +20,8 @@ export enum InterestRequestKind {
 }
 
 @Entity('interest_requests')
+// One request per person, house and kind, even if Contact is clicked many times at once.
+@Index('UQ_interest_requests_tenant_listing_kind', ['tenantId', 'listingId', 'kind'], { unique: true })
 export class InterestRequest {
   @PrimaryGeneratedColumn()
   id: number;
