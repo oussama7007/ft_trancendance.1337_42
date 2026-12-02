@@ -293,7 +293,12 @@ useEffect(() => {
   };
 
   const handleRoomContact = (room: Roommate) => {
-    navigate(isLoggedIn ? `/chat?listing=${room.listing.id}` : '/signin');
+    if (!isLoggedIn) {
+      navigate('/signin');
+      return;
+    }
+    setActiveRoom(null);
+    setActiveDetailItem(room.listing);
   };
 
   const handleRoomMarkerClick = (marker: MapMarker) => {
