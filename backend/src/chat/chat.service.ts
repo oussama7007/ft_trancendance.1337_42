@@ -738,9 +738,24 @@ export class ChatService implements OnModuleInit {
   }
 
   /** The card shown in the send bar before asking about a house: only for a house of one of the two people. */
-  async getListingRef(conversationId: number, userId: number, listingId: number): Promise<ListingRef> {
+  // null (not 404) when the house is gone or belongs to neither of them: the chat just shows no card.
+  async getListingRef(conversationId: number, userId: number, listingId: number): Promise<ListingRef | null> {
     const conversation = await this.findConversationForUser(conversationId, userId);
-    return listingRefOf(await this.findListingOfConversation(conversation, listingId));
+    try {
+      return listingRefOf(await this.findListingOfConversation(conversation, listingId));
+    } catch (error) {
+      if (error instanceof NotFoundException) return null;
+      throw error;
+    }
+  }
+
+  // What the user already sent in the current windows, so the chat can stop before the server
+  // refuses (a refused request shows as an error in the browser console).
+  getSendLimits(userId: number) {
+    return {
+      text: { ...this.textLimiter.limits, recentAges: this.textLimiter.recentAges(userId) },
+      upload: { ...this.uploadLimiter.limits, recentAges: this.uploadLimiter.recentAges(userId) },
+    };
   }
 
   // Messages may only point to a house owned by one of the two people of the conversation.

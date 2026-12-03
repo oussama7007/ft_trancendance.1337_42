@@ -64,6 +64,11 @@ export class ChatController {
     return this.chatService.getConversations(request.user.userId, query.search);
   }
 
+  @Get('send-limits')
+  getSendLimits(@Req() request: AuthenticatedRequest) {
+    return this.chatService.getSendLimits(request.user.userId);
+  }
+
   @Get('storage')
   getStorage(@Req() request: AuthenticatedRequest) {
     return this.chatService.getStorage(request.user.userId);
@@ -102,12 +107,12 @@ export class ChatController {
   }
 
   @Get('conversations/:id/listings/:listingId')
-  getListingRef(
+  async getListingRef(
     @Param('id', ParseIntPipe) conversationId: number,
     @Param('listingId', ParseIntPipe) listingId: number,
     @Req() request: AuthenticatedRequest,
   ) {
-    return this.chatService.getListingRef(conversationId, request.user.userId, listingId);
+    return { listing: await this.chatService.getListingRef(conversationId, request.user.userId, listingId) };
   }
 
   @Post('conversations/:id/attachments')

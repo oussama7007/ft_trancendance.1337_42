@@ -12,6 +12,11 @@ export const CHAT_LIMITS = {
 
 export type AttachmentKind = "image" | "video" | "audio" | "file";
 
+export interface ApiSendLimits {
+  text: { max: number; windowMs: number; recentAges: number[] };
+  upload: { max: number; windowMs: number; recentAges: number[] };
+}
+
 export const ALLOWED_ATTACHMENTS: Record<string, AttachmentKind> = {
   "image/jpeg": "image",
   "image/png": "image",
@@ -258,9 +263,15 @@ export const chatService = {
     });
   },
 
-  /** The house card to show in the send bar; only works for a house of one of the two people. */
-  getListingRef(conversationId: number, listingId: number) {
-    return request<ApiListingRef>(`/chat/conversations/${conversationId}/listings/${listingId}`);
+  /** The house card to show in the send bar; null for a house of neither of the two people. */
+  async getListingRef(conversationId: number, listingId: number) {
+    const { listing } = await request<{ listing: ApiListingRef | null }>(`/chat/conversations/${conversationId}/listings/${listingId}`);
+    return listing;
+  },
+
+  /** What the user already sent in the server's rate-limit windows. */
+  getSendLimits() {
+    return request<ApiSendLimits>("/chat/send-limits");
   },
 
   sendAttachment(

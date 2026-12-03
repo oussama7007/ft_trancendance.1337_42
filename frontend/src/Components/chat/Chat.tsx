@@ -11,6 +11,7 @@ import { ChatApiError, chatService } from "../../services/chatService";
 import type { ApiConversation, ApiListingRef, ApiMessage } from "../../services/chatService";
 import { translations } from "../../translations";
 import { chatError, type ChatErrorMessage } from "./chatErrorFormatter";
+import { finishSend, reserveSend, syncSendLimits, type SendKind } from "./sendLimits";
 import { fmt, formatLastSeen } from "./chatUtils";
 import ChatHandshake from "../handshakes/ChatHandshake";
 import { useChat } from "../../context/chatContextValue";
@@ -123,15 +124,21 @@ function Chat({ lang }: ChatProps) {
     };
   }, [searchQuery, reloadKey, requestedId]);
 
+  // Asked only once the conversation is known to be ours, so a wrong id in the URL sends no request.
   useEffect(() => {
-    if (!aboutId || !requestedId) return;
+    if (!aboutId || !requestedId || selectedId !== requestedId) return;
     let cancelled = false;
     chatService
       .getListingRef(requestedId, aboutId)
       .then((listing) => { if (!cancelled) setAboutListing(listing); })
       .catch(() => undefined);
     return () => { cancelled = true; };
-  }, [requestedId, aboutId]);
+  }, [requestedId, aboutId, selectedId]);
+
+  // The server's count of what we already sent (again after a reconnect: a restarted server starts at zero).
+  useEffect(() => {
+    chatService.getSendLimits().then(syncSendLimits).catch(() => undefined);
+  }, [reloadKey]);
 
   const clearAboutListing = useCallback(() => {
     setAboutListing(null);
@@ -403,15 +410,41 @@ function Chat({ lang }: ChatProps) {
     };
   }, [socket, addMessage, markRead, setTyping, removeMessage]);
 
+  // The server counts a send only once its checks passed (a file over the storage quota is counted too).
+  function countedByServer(err: unknown, kind: SendKind): boolean {
+    if (!(err instanceof ChatApiError) || err.status < 400 || err.status >= 500) return true;
+    return kind === "upload" && (err.code === "QUOTA" || err.code === "SERVER_STORAGE_FULL");
+  }
+
+  function afterSendError(err: unknown, kind: SendKind, sendId: string) {
+    finishSend(kind, sendId, countedByServer(err, kind));
+    // Refused anyway (another device): take the server's count again.
+    if (err instanceof ChatApiError && err.status === 429) {
+      chatService.getSendLimits().then(syncSendLimits).catch(() => undefined);
+    }
+  }
+
+  // Same message as a refused send, without sending the request.
+  function showTooFast() {
+    setError(() => chatError(new ChatApiError("Too fast", 429, "RATE_LIMIT"), "sendError"));
+  }
+
   async function handleSendText(content: string): Promise<boolean> {
     if (!selected) return false;
     setError(null);
+    const slot = reserveSend("text");
+    if (!slot.ok) {
+      showTooFast();
+      return false;
+    }
     try {
       const listingId = shownListing?.id;
       addMessage(await chatService.sendMessage(selected.id, content, listingId));
+      finishSend("text", slot.id, true);
       if (listingId) clearAboutListing();
       return true;
     } catch (err) {
+      afterSendError(err, "text", slot.id);
       setError(() => chatError(err, "sendError"));
       return false;
     }
@@ -428,22 +461,38 @@ function Chat({ lang }: ChatProps) {
     const conversationId = selected.id;
     setError(null);
 
+    const firstSlot = reserveSend("upload");
+    if (!firstSlot.ok) {
+      showTooFast();
+      return false;
+    }
+    let sendId = firstSlot.id;
+
     // Check the storage before every upload, so a big video is not uploaded for nothing.
     // If the check itself fails, the server still checks the quota below.
     const storage = await chatService.getStorage().catch(() => null);
     if (storage && storage.used + file.size > storage.limit && !(await waitForFreeSpace(file.size))) {
+      finishSend("upload", sendId, false);
       return false;
     }
 
     for (;;) {
       try {
         addMessage(await chatService.sendAttachment(conversationId, file, fileName, caption, duration, onProgress));
+        finishSend("upload", sendId, true);
         return true;
       } catch (err) {
+        afterSendError(err, "upload", sendId);
         // Storage filled up meanwhile (another tab, a race): ask again instead of just failing.
         if (err instanceof ChatApiError && err.code === "QUOTA") {
-          if (await waitForFreeSpace(file.size)) continue;
-          return false;
+          if (!(await waitForFreeSpace(file.size))) return false;
+          const nextSlot = reserveSend("upload");
+          if (!nextSlot.ok) {
+            showTooFast();
+            return false;
+          }
+          sendId = nextSlot.id;
+          continue;
         }
         setError(() => chatError(err, "sendError"));
         return false;
