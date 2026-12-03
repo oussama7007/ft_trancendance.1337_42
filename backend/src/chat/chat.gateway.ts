@@ -176,9 +176,10 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const name = fullNameOf(profile.firstName, profile.lastName) || null;
     const avatarUrl = safeAvatarUrl(profile.avatarUrl);
 
+    // Sent even when one of them blocked the other: a block hides presence, not the name and photo
+    // (the chat list shows them anyway after a refresh).
     const contacts = await this.chatService.getContacts(userId);
     for (const { conversationId, peerId } of contacts) {
-      if (await this.chatService.isBlockedBetween(userId, peerId)) continue;
       this.server.to(userRoom(peerId)).emit('peerUpdated', { conversationId, name, avatarUrl });
     }
 
