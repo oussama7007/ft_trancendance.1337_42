@@ -54,14 +54,16 @@ export class FriendsService
       order: { updatedAt: 'DESC' },
     });
 
+    // a friend blocked in the chat (by me or by them) is hidden until the block is removed
+    const blocks = await this.chatService.getBlocksWith(me, rows.map((row) => getOtherUser(row, me).id));
     const friends: FriendDto[] = [];
     for (const row of rows) {
       const user = getOtherUser(row, me);
-      const blocked = await this.chatService.isBlockedBetween(me, user.id);
+      if (blocks.blockedByMe.has(user.id) || blocks.blockedByPeer.has(user.id)) continue;
       friends.push({
         user: toFriendUser(user),
         since: row.updatedAt,
-        online: !blocked && this.presence.isOnline(user.id),
+        online: this.presence.isOnline(user.id),
       });
     }
     return friends;

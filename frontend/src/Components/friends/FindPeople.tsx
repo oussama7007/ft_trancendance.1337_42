@@ -59,8 +59,8 @@ export function FindPeople({ t, requests, onAdd, onCancel, onAccept }: FindPeopl
   function renderButton(result: SearchResult) {
     const id = result.user.id;
 
-    // one of us blocked the other in the chat: no request can be sent or accepted
-    if (result.blocked && (result.status === 'none' || result.status === 'pending_received')) {
+    // one of us blocked the other in the chat: no request, and a friend stays hidden until the unblock
+    if (result.blocked) {
       return (
         <Badge variant="outline" title={t.blockedHint} className="h-10 shrink-0 gap-1.5 rounded-xl px-3 text-sm text-irent-muted">
           <Ban size={16} /> {t.blocked}
