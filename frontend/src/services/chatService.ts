@@ -72,6 +72,8 @@ export interface ApiAttachment {
   size: number;
   duration: number | null;
   url: string;
+  // The file is no longer on the server: shown as unavailable, never asked for.
+  missing?: boolean;
 }
 
 /** The house a message asks about (sent from a listing's Contact button). */
@@ -191,8 +193,13 @@ async function toChatApiError(response: Response): Promise<ChatApiError> {
 }
 
 // fetch() cannot report upload progress, so uploads use XMLHttpRequest.
-function uploadWithProgress<T>(url: string, form: FormData, onProgress?: (percent: number) => void): Promise<T> {
+// signal: stops the upload (the promise then fails with an AbortError).
+function uploadWithProgress<T>(url: string, form: FormData, onProgress?: (percent: number) => void, signal?: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("Upload stopped", "AbortError"));
+      return;
+    }
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${API_URL}${url}`);
     xhr.withCredentials = true;
@@ -213,7 +220,8 @@ function uploadWithProgress<T>(url: string, form: FormData, onProgress?: (percen
     };
     // Same wording as fetch, so the error formatter shows the translated "network" message.
     xhr.onerror = () => reject(new TypeError("Failed to fetch"));
-    xhr.onabort = () => reject(new TypeError("Failed to fetch"));
+    xhr.onabort = () => reject(signal?.aborted ? new DOMException("Upload stopped", "AbortError") : new TypeError("Failed to fetch"));
+    signal?.addEventListener("abort", () => xhr.abort(), { once: true });
 
     xhr.send(form);
   });
@@ -239,6 +247,11 @@ export function resolveMediaUrl(url: string | null | undefined): string | null {
 
 export function attachmentUrl(attachment: ApiAttachment): string {
   return `${API_URL}${attachment.url}`;
+}
+
+/** Same file, sent as a download (images, videos and audio otherwise open in the browser). */
+export function attachmentDownloadUrl(attachment: ApiAttachment): string {
+  return `${attachmentUrl(attachment)}?download=1`;
 }
 
 export const chatService = {
@@ -281,13 +294,14 @@ export const chatService = {
     caption?: string,
     duration?: number,
     onProgress?: (percent: number) => void,
+    signal?: AbortSignal,
   ) {
     const form = new FormData();
     if (caption?.trim()) form.append("caption", caption.trim());
     if (duration != null) form.append("duration", String(Math.round(duration)));
     form.append("file", file, fileName);
 
-    return uploadWithProgress<ApiMessage>(`/chat/conversations/${conversationId}/attachments`, form, onProgress);
+    return uploadWithProgress<ApiMessage>(`/chat/conversations/${conversationId}/attachments`, form, onProgress, signal);
   },
 
   getStorage() {

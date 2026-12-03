@@ -87,6 +87,22 @@ export function reserveSend(kind: SendKind): { ok: true; id: string } | { ok: fa
   return { ok: true, id };
 }
 
+/**
+ * Room for `wanted` sends at once (several files sent together): how many can start now,
+ * and how long until all `wanted` can. waitMs is Infinity when `wanted` is over the limit itself.
+ */
+export function sendRoom(kind: SendKind, wanted: number): { left: number; waitMs: number; max: number } {
+  const now = Date.now();
+  const entries = stillCounted(kind, readLog()[kind], now).sort((a, b) => a.at - b.at);
+  const { max, windowMs } = limits[kind];
+  const left = Math.max(0, max - entries.length);
+  if (wanted <= left) return { left, waitMs: 0, max };
+  if (wanted > max) return { left, waitMs: Infinity, max };
+  // The oldest sends leave the window first: wait until enough of them are gone.
+  const lastToExpire = entries[wanted - left - 1];
+  return { left, waitMs: Math.max(0, lastToExpire.at + windowMs + MARGIN_MS - now), max };
+}
+
 /** counted: the server counted this send (it was saved, or the answer was lost on the way). */
 export function finishSend(kind: SendKind, id: string, counted: boolean) {
   const log = readLog();

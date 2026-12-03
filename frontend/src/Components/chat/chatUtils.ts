@@ -32,6 +32,13 @@ export function formatDuration(totalSeconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
+/** A short wait in words: "40 seconds", or the nearest whole minute ("10 minutes", not "11" for 10 min 1 s). */
+export function formatWait(ms: number, lang: Language): string {
+  const seconds = Math.max(1, Math.ceil(ms / 1000));
+  const [value, unit] = seconds < 60 ? [seconds, "second"] : [Math.max(1, Math.round(seconds / 60)), "minute"];
+  return new Intl.NumberFormat(getLocale(lang), { style: "unit", unit, unitDisplay: "long" }).format(value);
+}
+
 /** Chat times are always two-digit 24-hour HH:mm (00:11, 01:11, 13:05) in every language. */
 const TIME_OPTIONS: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
 

@@ -10,7 +10,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, QueryFailedError, Repository } from 'typeorm';
 import { randomUUID } from 'node:crypto';
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { access, mkdir, unlink, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 
 import { Conversation } from './entities/conversation.entity.js';
@@ -68,6 +68,8 @@ export interface PublicMessage {
     size: number;
     duration: number | null;
     url: string;
+    // The file is no longer on the server's disk: the page shows it as unavailable without asking for it.
+    missing?: boolean;
   } | null;
   listing: ListingRef | null;
 }
@@ -330,6 +332,7 @@ export class ChatService implements OnModuleInit {
 
     const query = this.messageRepository
       .createQueryBuilder('m')
+      .addSelect('m.attachmentPath')
       .leftJoinAndSelect('m.listing', 'listing')
       .where('m.conversationId = :conversationId', { conversationId })
       .andWhere('NOT EXISTS (SELECT 1 FROM hidden_messages h WHERE h.message_id = m.id AND h.user_id = :userId)', { userId })
@@ -339,8 +342,22 @@ export class ChatService implements OnModuleInit {
     const page = await query.getMany();
 
     const hasMore = page.length > limit;
-    const messages = page.slice(0, limit).reverse().map((m) => this.toPublicMessage(m, userId));
+    const kept = page.slice(0, limit).reverse();
+    const missing = await this.findMissingFiles(kept);
+    const messages = kept.map((m) => this.toPublicMessage(m, userId, missing.has(Number(m.id))));
     return { messages, hasMore };
+  }
+
+  // Messages whose file is no longer on the disk (removed by hand, lost when moving the server).
+  // Asking for such a file would only give a 404 in the browser console.
+  private async findMissingFiles(messages: Message[]): Promise<Set<number>> {
+    const checks = messages
+      .filter((m) => m.attachmentPath && m.deletedAt == null)
+      .map(async (m) => {
+        const found = await access(join(this.uploadsFolder, basename(m.attachmentPath!))).then(() => true, () => false);
+        return found ? null : Number(m.id);
+      });
+    return new Set((await Promise.all(checks)).filter((id): id is number => id !== null));
   }
 
   async sendText(conversationId: number, senderId: number, content: string | undefined, listingId?: number) {
@@ -711,7 +728,7 @@ export class ChatService implements OnModuleInit {
     return fullNameOf(user?.firstName, user?.lastName);
   }
 
-  toPublicMessage(message: Message, viewerId: number): PublicMessage {
+  toPublicMessage(message: Message, viewerId: number, fileMissing = false): PublicMessage {
     const deleted = message.deletedAt != null;
     const hasAttachment = !deleted && message.type !== 'text' && message.attachmentMime != null;
 
@@ -731,6 +748,7 @@ export class ChatService implements OnModuleInit {
             size: Number(message.attachmentSize ?? 0),
             duration: message.audioDuration ?? null,
             url: `/chat/messages/${message.id}/attachment`,
+            ...(fileMissing ? { missing: true } : {}),
           }
         : null,
       listing: !deleted && message.listing ? listingRefOf(message.listing) : null,

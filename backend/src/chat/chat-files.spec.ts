@@ -58,6 +58,14 @@ describe('sanitizeFileName', () => {
     expect(sanitizeFileName('', '.png')).toBe('file.png');
     expect(sanitizeFileName(undefined, '.png')).toBe('file.png');
   });
+  it('cuts a long name before its extension and never in the middle of an emoji', () => {
+    const long = sanitizeFileName(`${'a'.repeat(300)}.pdf`, '.pdf');
+    expect(long).toHaveLength(120);
+    expect(long.endsWith('.pdf')).toBe(true);
+    const emojis = sanitizeFileName(`${'😀'.repeat(200)}.txt`, '.txt');
+    expect(Array.from(emojis)).toHaveLength(120);
+    expect(emojis.endsWith('😀.txt')).toBe(true);
+  });
 });
 
 describe('RateLimiter', () => {

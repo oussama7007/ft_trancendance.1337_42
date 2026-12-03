@@ -151,14 +151,17 @@ export class ChatController {
     return { updated };
   }
 
+  // ?download=1 sends a picture, video or audio as a download instead of showing it in the browser.
   @Get('messages/:id/attachment')
   async getAttachment(
     @Param('id', ParseIntPipe) messageId: number,
+    @Query('download') download: string | undefined,
     @Req() request: AuthenticatedRequest,
     @Res() response: Response,
   ) {
     const file = await this.chatService.getAttachment(messageId, request.user.userId);
-    const inline = file.mime.startsWith('image/') || file.mime.startsWith('audio/') || file.mime.startsWith('video/');
+    const media = file.mime.startsWith('image/') || file.mime.startsWith('audio/') || file.mime.startsWith('video/');
+    const inline = media && download !== '1';
 
     response.setHeader('Content-Type', file.mime);
     response.setHeader('Content-Disposition', contentDisposition(inline ? 'inline' : 'attachment', file.name));

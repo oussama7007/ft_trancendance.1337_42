@@ -21,7 +21,8 @@ export class ProfileSyncSubscriber implements EntitySubscriberInterface<User> {
 
   afterUpdate(event: UpdateEvent<User>) {
     const changed = event.updatedColumns.map((column) => column.propertyName);
-    const entity = { ...event.databaseEntity, ...event.entity } as Partial<User>;
+    // The saved row, overwritten by what changed (both can be partial).
+    const entity: Partial<User> = Object.assign({}, event.databaseEntity, event.entity);
     const userId = Number(entity.id);
     if (!Number.isSafeInteger(userId) || userId <= 0) return;
 
