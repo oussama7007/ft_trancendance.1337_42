@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { UserMinus } from 'lucide-react';
+import { MessageCircle, UserMinus } from 'lucide-react';
 import type { Friend } from '../../services/friendService';
 import type { FriendsTranslations } from '../../translations';
 import type { Language } from '../../types';
@@ -13,11 +13,13 @@ interface FriendListProps
   lang: Language;
   t: FriendsTranslations;
   onRemove: (userId: number) => void;
+  // friends in this list are never blocked (a block hides them), so all of them can be messaged
+  onChat: (userId: number) => void;
   onFindPeople: () => void;
 }
 
 // my friends list
-export function FriendList({ friends, lang, t, onRemove, onFindPeople }: FriendListProps)
+export function FriendList({ friends, lang, t, onRemove, onChat, onFindPeople }: FriendListProps)
 {
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
 
@@ -63,16 +65,28 @@ export function FriendList({ friends, lang, t, onRemove, onFindPeople }: FriendL
                 </Button>
               </>
             ) : (
-              <Button
-                variant="outline"
-                size="icon"
-                onClick={() => setConfirmingId(friend.user.id)}
-                aria-label={t.remove}
-                title={t.remove}
-                className="size-11 shrink-0 text-irent-muted hover:text-irent-accent"
-              >
-                <UserMinus size={18} />
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={() => onChat(friend.user.id)}
+                  aria-label={`${t.openChat} ${friend.user.firstName} ${friend.user.lastName}`}
+                  title={t.openChat}
+                  className="size-11 shrink-0 text-irent-muted hover:text-irent-accent"
+                >
+                  <MessageCircle size={18} />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={() => setConfirmingId(friend.user.id)}
+                  aria-label={t.remove}
+                  title={t.remove}
+                  className="size-11 shrink-0 text-irent-muted hover:text-irent-accent"
+                >
+                  <UserMinus size={18} />
+                </Button>
+              </>
             )}
           </FriendRow>
         );

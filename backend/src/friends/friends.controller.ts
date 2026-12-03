@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { JwtAuthGuard, type AuthenticatedRequest } from '../auth/jwt-auth.guard.js';
 import {
+  FriendChatDto,
   FriendDto,
   FriendRequestsDto,
   FriendshipStatusDto,
@@ -92,6 +93,16 @@ export class FriendsController {
     @Param('userId', ParseIntPipe) userId: number,
   ): Promise<FriendshipStatusDto> {
     return this.friendsService.cancelRequest(request.user!.sub, userId);
+  }
+
+  // open my chat with a friend (created the first time)
+  @Post(':userId/chat')
+  @HttpCode(HttpStatus.OK)
+  openChat(
+    @Req() request: AuthenticatedRequest,
+    @Param('userId', ParseIntPipe) userId: number,
+  ): Promise<FriendChatDto> {
+    return this.friendsService.openChat(request.user!.sub, userId);
   }
 
   // remove a friend

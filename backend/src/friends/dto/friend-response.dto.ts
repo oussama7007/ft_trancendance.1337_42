@@ -10,6 +10,14 @@ export class FriendUserDto {
 
 export class FriendshipStatusDto {
   status!: FriendshipStatus;
+  // the action was not done because one of us blocked the other in the chat
+  blocked?: boolean;
+}
+
+export class FriendChatDto {
+  // null when we are not friends (any more) or one of us blocked the other
+  conversationId!: number | null;
+  blocked?: boolean;
 }
 
 export class FriendDto {
