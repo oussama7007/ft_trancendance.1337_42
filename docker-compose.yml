@@ -74,8 +74,10 @@ services:
     ports:
       - "8443:8443"
     depends_on:
-      - frontend
-      - backend
+      frontend:
+        condition: service_started
+      backend:
+        condition: service_healthy
 
   postgres-exporter:
     image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
