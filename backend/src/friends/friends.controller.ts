@@ -21,6 +21,7 @@ import {
 } from './dto/friend-response.dto.js';
 import { SearchUsersDto } from './dto/search-users.dto.js';
 import { FriendsService } from './friends.service.js';
+import { ParseIdPipe } from '../chat/parse-id.pipe.js';
 
 @Controller('friends')
 @UseGuards(JwtAuthGuard)
@@ -100,7 +101,7 @@ export class FriendsController {
   @HttpCode(HttpStatus.OK)
   openChat(
     @Req() request: AuthenticatedRequest,
-    @Param('userId', ParseIntPipe) userId: number,
+    @Param('userId', ParseIdPipe) userId: number,
   ): Promise<FriendChatDto> {
     return this.friendsService.openChat(request.user!.sub, userId);
   }

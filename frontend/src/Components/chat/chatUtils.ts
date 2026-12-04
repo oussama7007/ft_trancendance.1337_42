@@ -13,6 +13,16 @@ export function getLocale(lang: Language): string {
   }
 }
 
+// The biggest id the server can hold (a Postgres integer).
+const MAX_ID = 2_147_483_647;
+
+/** An id from the address bar, or null when it is not one: a wrong link then asks the server nothing. */
+export function idFromParam(value: string | null): number | null {
+  if (!value || !/^\d{1,10}$/.test(value)) return null;
+  const id = Number(value);
+  return id >= 1 && id <= MAX_ID ? id : null;
+}
+
 export function fmt(template: string, values: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (match, key: string) =>
     key in values ? `⁨${values[key]}⁩` : match,

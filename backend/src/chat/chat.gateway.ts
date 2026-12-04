@@ -18,6 +18,7 @@ import { TYPING_RATE_LIMIT } from './chat.constants.js';
 import type { Conversation } from './entities/conversation.entity.js';
 import type { Message } from './entities/message.entity.js';
 import { isAllowedOrigin } from '../allowed-origins.js';
+import { isDbId } from './parse-id.pipe.js';
 import { Friendship } from '../friends/entities/friendship.entity.js';
 
 interface JwtPayload {
@@ -250,7 +251,8 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const conversationId = Number(data?.conversationId);
 
     if (!Number.isSafeInteger(userId) || userId <= 0) return;
-    if (!Number.isSafeInteger(conversationId) || conversationId <= 0) return;
+    // A chat id the database can't hold is not asked for (the query would fail).
+    if (!isDbId(conversationId)) return;
     if (!this.typingLimiter.tryConsume(userId)) return;
 
     try {

@@ -14,7 +14,7 @@ import type { ApiConversation, ApiListingRef, ApiMessage } from "../../services/
 import { translations } from "../../translations";
 import { chatError, type ChatErrorMessage } from "./chatErrorFormatter";
 import { finishSend, reserveSend, syncSendLimits, type SendKind } from "./sendLimits";
-import { fmt, formatLastSeen } from "./chatUtils";
+import { fmt, formatLastSeen, idFromParam } from "./chatUtils";
 import ChatHandshake from "../handshakes/ChatHandshake";
 import { useChat } from "../../context/chatContextValue";
 import ConfirmDialog from "./ConfirmDialog";
@@ -69,9 +69,9 @@ function Chat({ lang }: ChatProps) {
   const dragDepthRef = useRef(0);
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const requestedId = Number(searchParams.get("conversationId")) || null;
+  const requestedId = idFromParam(searchParams.get("conversationId"));
   // ?about=<listing id>: the user came from a house's Contact button; the send bar shows that house.
-  const aboutId = Number(searchParams.get("about")) || null;
+  const aboutId = idFromParam(searchParams.get("about"));
   const [aboutListing, setAboutListing] = useState<ApiListingRef | null>(null);
 
   const selectedIdRef = useRef<number | null>(null);
