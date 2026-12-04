@@ -8,14 +8,14 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, QueryFailedError, Repository } from 'typeorm';
 import { randomUUID } from 'node:crypto';
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { access, mkdir, unlink, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 
 import { Conversation } from './entities/conversation.entity.js';
 import { Message } from './entities/message.entity.js';
-import type { MessageType } from './entities/message.entity.js';
+import type { ListingSnapshot, LocalizedText, MessageType } from './entities/message.entity.js';
 import {
   InterestRequest,
   InterestRequestKind,
@@ -68,8 +68,13 @@ export interface PublicMessage {
     size: number;
     duration: number | null;
     url: string;
+    // The file is no longer on the server's disk: the page shows it as unavailable without asking for it.
+    missing?: boolean;
   } | null;
   listing: ListingRef | null;
+  // The house of the card was deleted (or can no longer be found): the card stays, shown as no longer
+  // available. title and city are null for a card sent alone before titles were kept.
+  removedListing: { title: LocalizedText | null; city: LocalizedText | null } | null;
 }
 
 export interface UploadedChatFile {
@@ -96,26 +101,45 @@ export function safeAvatarUrl(url: string | null | undefined): string | null {
   return /^https?:\/\//i.test(url) || url.startsWith('/') ? url : null;
 }
 
+// A text in the three languages; an empty language takes another one.
+function localizedOf(en: string, fr: string, ar: string): LocalizedText {
+  return { en: en || fr || ar, fr: fr || en || ar, ar: ar || fr || en };
+}
+
 export function listingRefOf(listing: Listing): ListingRef {
   return {
     id: Number(listing.id),
-    title: {
-      en: listing.titleEn || listing.titleFr || listing.titleAr,
-      fr: listing.titleFr || listing.titleEn || listing.titleAr,
-      ar: listing.titleAr || listing.titleFr || listing.titleEn,
-    },
-    city: {
-      en: listing.cityEn || listing.cityFr || listing.cityAr,
-      fr: listing.cityFr || listing.cityEn || listing.cityAr,
-      ar: listing.cityAr || listing.cityFr || listing.cityEn,
-    },
+    title: localizedOf(listing.titleEn, listing.titleFr, listing.titleAr),
+    city: localizedOf(listing.cityEn, listing.cityFr, listing.cityAr),
     price: Number(listing.price),
     imageUrl: safeAvatarUrl(listing.imageUrl),
   };
 }
 
+/** What a house card shows, kept with the message for when the house is deleted. */
+export function listingSnapshotOf(listing: Listing): ListingSnapshot {
+  return {
+    title: localizedOf(listing.titleEn, listing.titleFr, listing.titleAr),
+    city: localizedOf(listing.cityEn, listing.cityFr, listing.cityAr),
+  };
+}
+
+// A card whose house is gone: deleted (the message keeps no link to it) or hidden by a soft delete.
+// A card sent alone before titles were kept has no text left: it is shown the same way, without a title,
+// instead of an empty bubble. The listing relation must be loaded with the message.
+function removedListingOf(message: Message): PublicMessage['removedListing'] {
+  if (message.listingSnapshot) return { title: message.listingSnapshot.title, city: message.listingSnapshot.city };
+  if (message.type === 'text' && !message.content?.trim()) return { title: null, city: null };
+  return null;
+}
+
 export function fullNameOf(firstName?: string | null, lastName?: string | null): string {
   return [firstName, lastName].filter(Boolean).join(' ').trim();
+}
+
+// Postgres "unique_violation": a unique index refused a duplicate row.
+function isUniqueViolation(error: unknown): boolean {
+  return error instanceof QueryFailedError && (error.driverError as { code?: string } | undefined)?.code === '23505';
 }
 
 @Injectable()
@@ -166,9 +190,16 @@ export class ChatService implements OnModuleInit {
     const otherUserExists = await this.userRepository.exists({ where: { id: userB } });
     if (!otherUserExists) throw new NotFoundException('User not found');
 
-    return this.conversationRepository.save(
-      this.conversationRepository.create({ participantOneId: userA, participantTwoId: userB }),
-    );
+    try {
+      return await this.conversationRepository.save(
+        this.conversationRepository.create({ participantOneId: userA, participantTwoId: userB }),
+      );
+    } catch (error) {
+      // The other click created the chat at the same moment: use that one.
+      const created = isUniqueViolation(error) ? await this.findConversationBetween(userA, userB) : null;
+      if (created) return created;
+      throw error;
+    }
   }
 
   async getConversations(userId: number, search?: string) {
@@ -318,6 +349,7 @@ export class ChatService implements OnModuleInit {
 
     const query = this.messageRepository
       .createQueryBuilder('m')
+      .addSelect('m.attachmentPath')
       .leftJoinAndSelect('m.listing', 'listing')
       .where('m.conversationId = :conversationId', { conversationId })
       .andWhere('NOT EXISTS (SELECT 1 FROM hidden_messages h WHERE h.message_id = m.id AND h.user_id = :userId)', { userId })
@@ -327,8 +359,22 @@ export class ChatService implements OnModuleInit {
     const page = await query.getMany();
 
     const hasMore = page.length > limit;
-    const messages = page.slice(0, limit).reverse().map((m) => this.toPublicMessage(m, userId));
+    const kept = page.slice(0, limit).reverse();
+    const missing = await this.findMissingFiles(kept);
+    const messages = kept.map((m) => this.toPublicMessage(m, userId, missing.has(Number(m.id))));
     return { messages, hasMore };
+  }
+
+  // Messages whose file is no longer on the disk (removed by hand, lost when moving the server).
+  // Asking for such a file would only give a 404 in the browser console.
+  private async findMissingFiles(messages: Message[]): Promise<Set<number>> {
+    const checks = messages
+      .filter((m) => m.attachmentPath && m.deletedAt == null)
+      .map(async (m) => {
+        const found = await access(join(this.uploadsFolder, basename(m.attachmentPath!))).then(() => true, () => false);
+        return found ? null : Number(m.id);
+      });
+    return new Set((await Promise.all(checks)).filter((id): id is number => id !== null));
   }
 
   async sendText(conversationId: number, senderId: number, content: string | undefined, listingId?: number) {
@@ -344,19 +390,40 @@ export class ChatService implements OnModuleInit {
 
     const conversation = await this.findConversationForUser(conversationId, senderId);
     await this.assertNotBlocked(senderId, this.getPeerId(conversation, senderId));
-    const listing = listingId == null ? null : await this.findListingOfConversation(conversation, listingId);
+
+    // The house can be deleted while its card waits in the send bar: the text still goes, without the card,
+    // and the answer says so, instead of an error that the browser console would show.
+    let listing: Listing | null = null;
+    let listingRemoved = false;
+    if (listingId != null) {
+      try {
+        listing = await this.findListingOfConversation(conversation, listingId);
+      } catch (error) {
+        if (!(error instanceof NotFoundException)) throw error;
+        listingRemoved = true;
+      }
+    }
+    // A card sent alone whose house is gone: there is nothing left to send.
+    if (listingRemoved && !text) return { conversation, message: null, listingRemoved };
 
     if (!this.textLimiter.tryConsume(senderId)) {
       throw chatError(HttpStatus.TOO_MANY_REQUESTS, 'RATE_LIMIT', 'You are sending messages too fast');
     }
 
     const message = await this.messageRepository.save(
-      this.messageRepository.create({ conversationId, senderId, content: text, type: 'text', listingId: listing?.id ?? null }),
+      this.messageRepository.create({
+        conversationId,
+        senderId,
+        content: text,
+        type: 'text',
+        listingId: listing?.id ?? null,
+        listingSnapshot: listing ? listingSnapshotOf(listing) : null,
+      }),
     );
     message.listing = listing;
     await this.touchConversation(conversationId);
 
-    return { conversation, message };
+    return { conversation, message, listingRemoved };
   }
 
   async sendAttachment(
@@ -477,6 +544,7 @@ export class ChatService implements OnModuleInit {
         attachmentSize: null,
         audioDuration: null,
         listingId: null,
+        listingSnapshot: null,
       });
       if (oldPath) {
         await unlink(join(this.uploadsFolder, basename(oldPath))).catch(() => undefined);
@@ -587,6 +655,12 @@ export class ChatService implements OnModuleInit {
         `INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
         [userId, peerId],
       );
+      // A friend request sent before the block can not be accepted any more, so it is removed.
+      await this.messageRepository.query(
+        `DELETE FROM friendships WHERE status = 'pending'
+          AND ((requester_id = $1 AND addressee_id = $2) OR (requester_id = $2 AND addressee_id = $1))`,
+        [userId, peerId],
+      );
     } else {
       await this.messageRepository.query(
         `DELETE FROM user_blocks WHERE blocker_id = $1 AND blocked_id = $2`,
@@ -636,7 +710,7 @@ export class ChatService implements OnModuleInit {
     return new Set(rows.map((row) => Number(row.conversation_id)));
   }
 
-  private async getBlocksWith(userId: number, peerIds: number[]) {
+  async getBlocksWith(userId: number, peerIds: number[]) {
     const blockedByMe = new Set<number>();
     const blockedByPeer = new Set<number>();
     if (peerIds.length === 0) return { blockedByMe, blockedByPeer };
@@ -679,6 +753,12 @@ export class ChatService implements OnModuleInit {
       : conversation.participantOneId;
   }
 
+  // null when the user no longer exists.
+  async getSessionVersion(userId: number): Promise<number | null> {
+    const user = await this.userRepository.findOne({ where: { id: userId }, select: { id: true, sessionVersion: true } });
+    return user ? user.sessionVersion ?? 0 : null;
+  }
+
   async getUserName(userId: number): Promise<string> {
     const user = await this.userRepository.findOne({
       where: { id: userId },
@@ -687,7 +767,7 @@ export class ChatService implements OnModuleInit {
     return fullNameOf(user?.firstName, user?.lastName);
   }
 
-  toPublicMessage(message: Message, viewerId: number): PublicMessage {
+  toPublicMessage(message: Message, viewerId: number, fileMissing = false): PublicMessage {
     const deleted = message.deletedAt != null;
     const hasAttachment = !deleted && message.type !== 'text' && message.attachmentMime != null;
 
@@ -707,16 +787,33 @@ export class ChatService implements OnModuleInit {
             size: Number(message.attachmentSize ?? 0),
             duration: message.audioDuration ?? null,
             url: `/chat/messages/${message.id}/attachment`,
+            ...(fileMissing ? { missing: true } : {}),
           }
         : null,
       listing: !deleted && message.listing ? listingRefOf(message.listing) : null,
+      removedListing: deleted || message.listing ? null : removedListingOf(message),
     };
   }
 
   /** The card shown in the send bar before asking about a house: only for a house of one of the two people. */
-  async getListingRef(conversationId: number, userId: number, listingId: number): Promise<ListingRef> {
+  // null (not 404) when the house is gone or belongs to neither of them: the chat just shows no card.
+  async getListingRef(conversationId: number, userId: number, listingId: number): Promise<ListingRef | null> {
     const conversation = await this.findConversationForUser(conversationId, userId);
-    return listingRefOf(await this.findListingOfConversation(conversation, listingId));
+    try {
+      return listingRefOf(await this.findListingOfConversation(conversation, listingId));
+    } catch (error) {
+      if (error instanceof NotFoundException) return null;
+      throw error;
+    }
+  }
+
+  // What the user already sent in the current windows, so the chat can stop before the server
+  // refuses (a refused request shows as an error in the browser console).
+  getSendLimits(userId: number) {
+    return {
+      text: { ...this.textLimiter.limits, recentAges: this.textLimiter.recentAges(userId) },
+      upload: { ...this.uploadLimiter.limits, recentAges: this.uploadLimiter.recentAges(userId) },
+    };
   }
 
   // Messages may only point to a house owned by one of the two people of the conversation.
@@ -844,16 +941,28 @@ export class ChatService implements OnModuleInit {
     listingId: number,
     kind: InterestRequestKind = InterestRequestKind.LISTING,
   ) {
+    try {
+      return await this.saveInterestRequest(tenantId, listingId, kind);
+    } catch (error) {
+      // Another click saved the same request at the same moment: the second try finds it.
+      if (!isUniqueViolation(error)) throw error;
+      return this.saveInterestRequest(tenantId, listingId, kind);
+    }
+  }
+
+  private async saveInterestRequest(tenantId: number, listingId: number, kind: InterestRequestKind) {
     this.validateId(tenantId, 'tenantId');
     this.validateId(listingId, 'listingId');
 
     const listing = await this.listingRepository.findOne({
       where: { id: listingId },
-      select: { id: true, ownerId: true },
+      select: { id: true, ownerId: true, titleEn: true, titleFr: true, titleAr: true },
     });
     if (!listing || !listing.ownerId) throw new NotFoundException('Listing not found');
 
     const ownerId = listing.ownerId;
+    // Kept with the request, so the lists still name the house after it is deleted.
+    const listingTitle = localizedOf(listing.titleEn, listing.titleFr, listing.titleAr);
     if (tenantId === ownerId) {
       throw new BadRequestException('You cannot send an interest request to yourself');
     }
@@ -883,7 +992,7 @@ export class ChatService implements OnModuleInit {
       }
       const request = await this.interestRequestRepository.save(
         existing
-          ? Object.assign(existing, { status: InterestRequestStatus.ACCEPTED, conversationId: conversation.id })
+          ? Object.assign(existing, { status: InterestRequestStatus.ACCEPTED, conversationId: conversation.id, listingTitle })
           : this.interestRequestRepository.create({
               tenantId,
               ownerId,
@@ -891,6 +1000,7 @@ export class ChatService implements OnModuleInit {
               kind,
               status: InterestRequestStatus.ACCEPTED,
               conversationId: conversation.id,
+              listingTitle,
             }),
       );
       return { request, created: false, linked: true };
@@ -901,9 +1011,14 @@ export class ChatService implements OnModuleInit {
     }
 
     if (existing) {
-      existing.status = InterestRequestStatus.PENDING;
-      const request = await this.interestRequestRepository.save(existing);
-      return { request, created: true, linked: false };
+      // Asked again after a decline. Only the click that changes the row counts as new, so two clicks at
+      // the same moment notify the owner once.
+      const result = await this.interestRequestRepository.update(
+        { id: existing.id, status: InterestRequestStatus.REJECTED },
+        { status: InterestRequestStatus.PENDING, listingTitle },
+      );
+      const request = await this.interestRequestRepository.findOneByOrFail({ id: existing.id });
+      return { request, created: (result.affected ?? 0) > 0, linked: false };
     }
 
     const request = await this.interestRequestRepository.save(
@@ -913,6 +1028,7 @@ export class ChatService implements OnModuleInit {
         listingId,
         kind,
         status: InterestRequestStatus.PENDING,
+        listingTitle,
       }),
     );
     return { request, created: true, linked: false };
@@ -923,16 +1039,21 @@ export class ChatService implements OnModuleInit {
     listingId: number,
     kind: InterestRequestKind = InterestRequestKind.LISTING,
   ) {
-    // Already talking with the owner (whatever house it was about): the Contact button opens that chat.
     const listing = await this.listingRepository.findOne({ where: { id: listingId }, select: { id: true, ownerId: true } });
-    if (listing?.ownerId && listing.ownerId !== tenantId && !(await this.isBlockedBetween(tenantId, listing.ownerId))) {
+    const request = await this.interestRequestRepository.findOne({
+      where: { tenantId, listingId, kind },
+    });
+
+    if (listing?.ownerId && listing.ownerId !== tenantId) {
+      // Blocked (either way): the Contact button says so at once, instead of sending a request that is refused.
+      if (await this.isBlockedBetween(tenantId, listing.ownerId)) {
+        return { status: request?.status ?? null, conversationId: null, blocked: true };
+      }
+      // Already talking with the owner (whatever house it was about): the Contact button opens that chat.
       const conversation = await this.findConversationBetween(tenantId, listing.ownerId);
       if (conversation) return { status: InterestRequestStatus.ACCEPTED, conversationId: conversation.id };
     }
 
-    const request = await this.interestRequestRepository.findOne({
-      where: { tenantId, listingId, kind },
-    });
     return request ? { status: request.status, conversationId: request.conversationId ?? null } : null;
   }
 
@@ -954,27 +1075,38 @@ export class ChatService implements OnModuleInit {
     return request;
   }
 
+  // changed: false when another tab already accepted it (same answer, but no second notification).
+  // One conditional update: when two tabs accept at the same moment, only one of them changes the row.
   async acceptInterestRequest(ownerId: number, requestId: number) {
     const request = await this.findOwnerRequest(ownerId, requestId);
     const conversation = await this.findOrCreateConversation(ownerId, request.tenantId);
 
-    request.status = InterestRequestStatus.ACCEPTED;
-    request.conversationId = conversation.id;
-    await this.interestRequestRepository.save(request);
-
-    return { request, conversation };
+    const result = await this.interestRequestRepository
+      .createQueryBuilder()
+      .update(InterestRequest)
+      .set({ status: InterestRequestStatus.ACCEPTED, conversationId: conversation.id })
+      .where('id = :id', { id: request.id })
+      .andWhere('(status <> :accepted OR "conversationId" IS DISTINCT FROM :conversationId)', {
+        accepted: InterestRequestStatus.ACCEPTED,
+        conversationId: conversation.id,
+      })
+      .execute();
+    const updated = await this.findOwnerRequest(ownerId, requestId);
+    return { request: updated, conversation, changed: (result.affected ?? 0) > 0 };
   }
 
+  // Already answered in another tab (the bell and the profile page): nothing changes and the answer gives
+  // the current status, instead of an error that the browser console would show. An accepted request
+  // stays accepted, because its chat is already open.
   async declineInterestRequest(ownerId: number, requestId: number) {
     const request = await this.findOwnerRequest(ownerId, requestId);
-
-    if (request.status === InterestRequestStatus.ACCEPTED) {
-      throw new BadRequestException('This request was already accepted');
-    }
-
-    request.status = InterestRequestStatus.REJECTED;
-    await this.interestRequestRepository.save(request);
-    return { request };
+    // Only a waiting request can be declined; the update itself checks it, so two tabs decline it once.
+    const result = await this.interestRequestRepository.update(
+      { id: request.id, status: InterestRequestStatus.PENDING },
+      { status: InterestRequestStatus.REJECTED },
+    );
+    const updated = await this.findOwnerRequest(ownerId, requestId);
+    return { request: updated, changed: (result.affected ?? 0) > 0 };
   }
 
   private async findOwnerRequest(ownerId: number, requestId: number) {
@@ -1005,9 +1137,11 @@ export class ChatService implements OnModuleInit {
         'req.conversationId',
         'req.createdAt',
         'req.updatedAt',
+        'req.listingTitle',
         'other.firstName',
         'other.lastName',
         'other.avatarUrl',
+        'listing.id',
         'listing.titleEn',
         'listing.titleFr',
         'listing.titleAr',
@@ -1022,6 +1156,8 @@ export class ChatService implements OnModuleInit {
 
     return result.entities.map((req, index) => {
       const raw = result.raw[index];
+      // The house was deleted (or soft-deleted): its title kept with the request is shown, marked as removed.
+      const listingRemoved = raw.listing_id == null;
       return {
         id: req.id,
         listingId: req.listingId,
@@ -1033,11 +1169,18 @@ export class ChatService implements OnModuleInit {
         personId: side === 'owner' ? req.tenantId : req.ownerId,
         personName: fullNameOf(raw.other_firstName, raw.other_lastName) || null,
         personAvatarUrl: safeAvatarUrl(raw.other_avatarUrl),
-        listingTitle: {
-          en: raw.listing_titleEn || raw.listing_titleFr || raw.listing_titleAr || null,
-          fr: raw.listing_titleFr || raw.listing_titleEn || raw.listing_titleAr || null,
-          ar: raw.listing_titleAr || raw.listing_titleFr || raw.listing_titleEn || null,
-        },
+        listingTitle: listingRemoved
+          ? {
+              en: req.listingTitle?.en || null,
+              fr: req.listingTitle?.fr || null,
+              ar: req.listingTitle?.ar || null,
+            }
+          : {
+              en: raw.listing_titleEn || raw.listing_titleFr || raw.listing_titleAr || null,
+              fr: raw.listing_titleFr || raw.listing_titleEn || raw.listing_titleAr || null,
+              ar: raw.listing_titleAr || raw.listing_titleFr || raw.listing_titleEn || null,
+            },
+        listingRemoved,
       };
     });
   }

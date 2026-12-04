@@ -13,6 +13,16 @@ export function getLocale(lang: Language): string {
   }
 }
 
+// The biggest id the server can hold (a Postgres integer).
+const MAX_ID = 2_147_483_647;
+
+/** An id from the address bar, or null when it is not one: a wrong link then asks the server nothing. */
+export function idFromParam(value: string | null): number | null {
+  if (!value || !/^\d{1,10}$/.test(value)) return null;
+  const id = Number(value);
+  return id >= 1 && id <= MAX_ID ? id : null;
+}
+
 export function fmt(template: string, values: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (match, key: string) =>
     key in values ? `⁨${values[key]}⁩` : match,
@@ -30,6 +40,13 @@ export function formatBytes(bytes: number, lang: Language): string {
 export function formatDuration(totalSeconds: number): string {
   const seconds = Math.max(0, Math.floor(totalSeconds));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/** A short wait in words: "40 seconds", or the nearest whole minute ("10 minutes", not "11" for 10 min 1 s). */
+export function formatWait(ms: number, lang: Language): string {
+  const seconds = Math.max(1, Math.ceil(ms / 1000));
+  const [value, unit] = seconds < 60 ? [seconds, "second"] : [Math.max(1, Math.round(seconds / 60)), "minute"];
+  return new Intl.NumberFormat(getLocale(lang), { style: "unit", unit, unitDisplay: "long" }).format(value);
 }
 
 /** Chat times are always two-digit 24-hour HH:mm (00:11, 01:11, 13:05) in every language. */
@@ -53,8 +70,10 @@ export function formatLastSeen(value: string | null, lang: Language): string | n
 export function messagePreview(message: ApiMessage | null, t: ChatTranslations, lang: Language = "en"): string {
   if (!message) return "";
   if (message.deleted) return t.deletedMessage;
-  if (message.type === "text" && message.listing) {
-    const house = message.listing.title[lang] || message.listing.title.en;
+  if (message.type === "text" && (message.listing || message.removedListing)) {
+    // A house deleted since keeps the title it had (unknown for old cards).
+    const title = message.listing?.title ?? message.removedListing?.title;
+    const house = title ? title[lang] || title.en : t.listingRemovedUnknown;
     return message.content?.trim() ? `🏠 ${message.content}` : `🏠 ${house}`;
   }
 

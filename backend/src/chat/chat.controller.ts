@@ -8,7 +8,6 @@ import {
   NotFoundException,
   Param,
   ParseEnumPipe,
-  ParseIntPipe,
   Patch,
   Post,
   Query,
@@ -27,6 +26,7 @@ import { ChatGateway } from './chat.gateway.js';
 import type { InterestEvent } from './chat.gateway.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { MAX_UPLOAD_SIZE } from './chat.constants.js';
+import { ParseIdPipe } from './parse-id.pipe.js';
 import {
   ConversationsQueryDto,
   MessagesQueryDto,
@@ -64,6 +64,11 @@ export class ChatController {
     return this.chatService.getConversations(request.user.userId, query.search);
   }
 
+  @Get('send-limits')
+  getSendLimits(@Req() request: AuthenticatedRequest) {
+    return this.chatService.getSendLimits(request.user.userId);
+  }
+
   @Get('storage')
   getStorage(@Req() request: AuthenticatedRequest) {
     return this.chatService.getStorage(request.user.userId);
@@ -75,13 +80,13 @@ export class ChatController {
   }
 
   @Get('conversations/:id/peer')
-  getPeer(@Param('id', ParseIntPipe) conversationId: number, @Req() request: AuthenticatedRequest) {
+  getPeer(@Param('id', ParseIdPipe) conversationId: number, @Req() request: AuthenticatedRequest) {
     return this.chatService.getPeerProfile(conversationId, request.user.userId);
   }
 
   @Get('conversations/:id/messages')
   getMessages(
-    @Param('id', ParseIntPipe) conversationId: number,
+    @Param('id', ParseIdPipe) conversationId: number,
     @Query() query: MessagesQueryDto,
     @Req() request: AuthenticatedRequest,
   ) {
@@ -90,24 +95,28 @@ export class ChatController {
 
   @Post('conversations/:id/messages')
   async sendMessage(
-    @Param('id', ParseIntPipe) conversationId: number,
+    @Param('id', ParseIdPipe) conversationId: number,
     @Body() body: SendMessageDto,
     @Req() request: AuthenticatedRequest,
   ) {
     const userId = request.user.userId;
-    const { conversation, message } = await this.chatService.sendText(conversationId, userId, body.content, body.listingId);
+    const { conversation, message, listingRemoved } = await this.chatService.sendText(conversationId, userId, body.content, body.listingId);
+    // A house card sent alone, but the house was deleted meanwhile: nothing was saved, and the chat says so.
+    if (!message) return { listingRemoved: true };
 
     await this.chatGateway.emitNewMessage(conversation, message, await this.chatService.getUserName(userId));
-    return this.chatService.toPublicMessage(message, userId);
+    const sent = this.chatService.toPublicMessage(message, userId);
+    // The text went without the card of a house deleted meanwhile.
+    return listingRemoved ? { ...sent, listingRemoved: true } : sent;
   }
 
   @Get('conversations/:id/listings/:listingId')
-  getListingRef(
-    @Param('id', ParseIntPipe) conversationId: number,
-    @Param('listingId', ParseIntPipe) listingId: number,
+  async getListingRef(
+    @Param('id', ParseIdPipe) conversationId: number,
+    @Param('listingId', ParseIdPipe) listingId: number,
     @Req() request: AuthenticatedRequest,
   ) {
-    return this.chatService.getListingRef(conversationId, request.user.userId, listingId);
+    return { listing: await this.chatService.getListingRef(conversationId, request.user.userId, listingId) };
   }
 
   @Post('conversations/:id/attachments')
@@ -118,7 +127,7 @@ export class ChatController {
     }),
   )
   async sendAttachment(
-    @Param('id', ParseIntPipe) conversationId: number,
+    @Param('id', ParseIdPipe) conversationId: number,
     @UploadedFile() file: UploadedChatFile | undefined,
     @Body() body: SendAttachmentDto,
     @Req() request: AuthenticatedRequest,
@@ -138,7 +147,7 @@ export class ChatController {
 
   @Post('conversations/:id/read')
   @HttpCode(HttpStatus.OK)
-  async markAsRead(@Param('id', ParseIntPipe) conversationId: number, @Req() request: AuthenticatedRequest) {
+  async markAsRead(@Param('id', ParseIdPipe) conversationId: number, @Req() request: AuthenticatedRequest) {
     const userId = request.user.userId;
     const { conversation, updated } = await this.chatService.markAsRead(conversationId, userId);
 
@@ -146,14 +155,17 @@ export class ChatController {
     return { updated };
   }
 
+  // ?download=1 sends a picture, video or audio as a download instead of showing it in the browser.
   @Get('messages/:id/attachment')
   async getAttachment(
-    @Param('id', ParseIntPipe) messageId: number,
+    @Param('id', ParseIdPipe) messageId: number,
+    @Query('download') download: string | undefined,
     @Req() request: AuthenticatedRequest,
     @Res() response: Response,
   ) {
     const file = await this.chatService.getAttachment(messageId, request.user.userId);
-    const inline = file.mime.startsWith('image/') || file.mime.startsWith('audio/') || file.mime.startsWith('video/');
+    const media = file.mime.startsWith('image/') || file.mime.startsWith('audio/') || file.mime.startsWith('video/');
+    const inline = media && download !== '1';
 
     response.setHeader('Content-Type', file.mime);
     response.setHeader('Content-Disposition', contentDisposition(inline ? 'inline' : 'attachment', file.name));
@@ -172,7 +184,7 @@ export class ChatController {
 
   @Post('messages/:id/hide')
   @HttpCode(HttpStatus.OK)
-  async hideMessage(@Param('id', ParseIntPipe) messageId: number, @Req() request: AuthenticatedRequest) {
+  async hideMessage(@Param('id', ParseIdPipe) messageId: number, @Req() request: AuthenticatedRequest) {
     const userId = request.user.userId;
     const result = await this.chatService.hideMessage(messageId, userId);
     this.chatGateway.emitMessageHidden(userId, result.conversationId, result.messageId);
@@ -181,12 +193,12 @@ export class ChatController {
 
   @Post('conversations/:id/block')
   @HttpCode(HttpStatus.OK)
-  blockPeer(@Param('id', ParseIntPipe) conversationId: number, @Req() request: AuthenticatedRequest) {
+  blockPeer(@Param('id', ParseIdPipe) conversationId: number, @Req() request: AuthenticatedRequest) {
     return this.changeBlock(conversationId, request.user.userId, true);
   }
 
   @Delete('conversations/:id/block')
-  unblockPeer(@Param('id', ParseIntPipe) conversationId: number, @Req() request: AuthenticatedRequest) {
+  unblockPeer(@Param('id', ParseIdPipe) conversationId: number, @Req() request: AuthenticatedRequest) {
     return this.changeBlock(conversationId, request.user.userId, false);
   }
 
@@ -198,12 +210,12 @@ export class ChatController {
 
   @Post('conversations/:id/mute')
   @HttpCode(HttpStatus.OK)
-  muteConversation(@Param('id', ParseIntPipe) conversationId: number, @Req() request: AuthenticatedRequest) {
+  muteConversation(@Param('id', ParseIdPipe) conversationId: number, @Req() request: AuthenticatedRequest) {
     return this.changeMute(conversationId, request.user.userId, true);
   }
 
   @Delete('conversations/:id/mute')
-  unmuteConversation(@Param('id', ParseIntPipe) conversationId: number, @Req() request: AuthenticatedRequest) {
+  unmuteConversation(@Param('id', ParseIdPipe) conversationId: number, @Req() request: AuthenticatedRequest) {
     return this.changeMute(conversationId, request.user.userId, false);
   }
 
@@ -214,7 +226,7 @@ export class ChatController {
   }
 
   @Delete('messages/:id')
-  async deleteMessage(@Param('id', ParseIntPipe) messageId: number, @Req() request: AuthenticatedRequest) {
+  async deleteMessage(@Param('id', ParseIdPipe) messageId: number, @Req() request: AuthenticatedRequest) {
     const userId = request.user.userId;
     const { conversation, message } = await this.chatService.deleteMessage(messageId, userId);
 
@@ -235,7 +247,7 @@ export class ChatController {
   @Post('interest-requests')
   async sendInterestRequest(
     @Req() request: AuthenticatedRequest,
-    @Body('listingId', ParseIntPipe) listingId: number,
+    @Body('listingId', ParseIdPipe) listingId: number,
     @Body('kind', interestKindPipe) kind?: InterestRequestKind,
   ) {
     const tenantId = request.user.userId;
@@ -251,7 +263,7 @@ export class ChatController {
   @Get('interest-requests/status/:listingId')
   getInterestStatus(
     @Req() request: AuthenticatedRequest,
-    @Param('listingId', ParseIntPipe) listingId: number,
+    @Param('listingId', ParseIdPipe) listingId: number,
     @Query('kind', interestKindPipe) kind?: InterestRequestKind,
   ) {
     return this.chatService.getInterestStatus(request.user.userId, listingId, orDefaultKind(kind));
@@ -270,22 +282,26 @@ export class ChatController {
   @Patch('interest-requests/:id/accept')
   async acceptRequest(
     @Req() request: AuthenticatedRequest,
-    @Param('id', ParseIntPipe) requestId: number,
+    @Param('id', ParseIdPipe) requestId: number,
   ) {
     const ownerId = request.user.userId;
-    const { request: saved, conversation } = await this.chatService.acceptInterestRequest(ownerId, requestId);
-    const { ownerView } = await this.broadcastInterest(ownerId, saved.tenantId, saved.id, 'accepted');
+    const { request: saved, conversation, changed } = await this.chatService.acceptInterestRequest(ownerId, requestId);
+    const ownerView = changed
+      ? (await this.broadcastInterest(ownerId, saved.tenantId, saved.id, 'accepted')).ownerView
+      : await this.chatService.getOwnerInterestRequest(ownerId, saved.id);
     return { request: ownerView, conversationId: conversation.id };
   }
 
   @Patch('interest-requests/:id/decline')
   async declineRequest(
     @Req() request: AuthenticatedRequest,
-    @Param('id', ParseIntPipe) requestId: number,
+    @Param('id', ParseIdPipe) requestId: number,
   ) {
     const ownerId = request.user.userId;
-    const { request: saved } = await this.chatService.declineInterestRequest(ownerId, requestId);
-    const { ownerView } = await this.broadcastInterest(ownerId, saved.tenantId, saved.id, 'declined');
+    const { request: saved, changed } = await this.chatService.declineInterestRequest(ownerId, requestId);
+    const ownerView = changed
+      ? (await this.broadcastInterest(ownerId, saved.tenantId, saved.id, 'declined')).ownerView
+      : await this.chatService.getOwnerInterestRequest(ownerId, saved.id);
     return { request: ownerView };
   }
 }

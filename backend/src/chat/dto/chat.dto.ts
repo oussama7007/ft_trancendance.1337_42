@@ -3,6 +3,7 @@ import { IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validato
 import {
   MAX_AUDIO_DURATION_SECONDS,
   MAX_CAPTION_LENGTH,
+  MAX_DB_ID,
   MAX_MESSAGE_LENGTH,
   MAX_MESSAGES_PAGE_SIZE,
 } from '../chat.constants.js';
@@ -17,6 +18,7 @@ export class SendMessageDto {
   @IsOptional()
   @IsInt()
   @Min(1)
+  @Max(MAX_DB_ID)
   listingId?: number;
 }
 
@@ -39,6 +41,7 @@ export class MessagesQueryDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(MAX_DB_ID)
   before?: number;
 
   @IsOptional()

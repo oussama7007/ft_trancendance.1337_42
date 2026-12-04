@@ -26,4 +26,15 @@ export class RateLimiter {
     }
     return true;
   }
+
+  // How long ago (ms) each send still counted happened, newest last. Ages, not dates, so the
+  // browser can rebuild the same window with its own clock.
+  recentAges(key: string | number): number[] {
+    const now = Date.now();
+    return (this.hits.get(String(key)) ?? []).map((time) => now - time).filter((age) => age < this.windowMs);
+  }
+
+  get limits() {
+    return { max: this.max, windowMs: this.windowMs };
+  }
 }

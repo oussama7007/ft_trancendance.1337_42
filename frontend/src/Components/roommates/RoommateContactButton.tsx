@@ -34,7 +34,7 @@ export const RoommateContactButton: React.FC<RoommateContactButtonProps> = ({
   onOpenChat,
 }) => {
   const navigate = useNavigate();
-  const { sentRequests } = useChat();
+  const { sentRequests, socket } = useChat();
   const tInterests = translations[lang].chat.interests;
   const t = translations[lang].roommates;
 
@@ -58,6 +58,17 @@ export const RoommateContactButton: React.FC<RoommateContactButtonProps> = ({
   const requestStatus = storedStatus === 'ACCEPTED' ? 'ACCEPTED' : liveRequest?.status ?? storedStatus;
   const conversationId = (liveRequest?.status === 'ACCEPTED' ? liveRequest.conversationId : null) ?? storedConversationId;
 
+  // A block or unblock in the chat (by either person) changes what Contact can do: ask the server again.
+  const [statusVersion, setStatusVersion] = useState(0);
+  useEffect(() => {
+    if (!socket) return;
+    const refresh = () => setStatusVersion((version) => version + 1);
+    socket.on('blockChanged', refresh);
+    return () => {
+      socket.off('blockChanged', refresh);
+    };
+  }, [socket]);
+
   useEffect(() => {
     // Visitors have no requests: asking would only answer 401.
     if (!isSignedIn || isMine) return;
@@ -66,8 +77,11 @@ export const RoommateContactButton: React.FC<RoommateContactButtonProps> = ({
     interestService
       .getStatus(listingId, 'ROOMMATE')
       .then((data) => {
-        if (cancelled || !data) return;
-        setStoredStatus(data.status);
+        if (cancelled) return;
+        // Known before any click, so Contact never sends a request the server refuses.
+        setBlocked(Boolean(data?.blocked));
+        if (!data) return;
+        setStoredStatus(data.status ?? 'NONE');
         setStoredConversationId(data.conversationId ?? undefined);
       })
       .catch(() => undefined);
@@ -75,7 +89,7 @@ export const RoommateContactButton: React.FC<RoommateContactButtonProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [listingId, isSignedIn, isMine]);
+  }, [listingId, isSignedIn, isMine, statusVersion]);
 
   const goTo = (path: string) => {
     setShowLoginPrompt(false);
