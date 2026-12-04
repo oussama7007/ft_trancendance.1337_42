@@ -1011,10 +1011,14 @@ export class ChatService implements OnModuleInit {
     }
 
     if (existing) {
-      existing.status = InterestRequestStatus.PENDING;
-      existing.listingTitle = listingTitle;
-      const request = await this.interestRequestRepository.save(existing);
-      return { request, created: true, linked: false };
+      // Asked again after a decline. Only the click that changes the row counts as new, so two clicks at
+      // the same moment notify the owner once.
+      const result = await this.interestRequestRepository.update(
+        { id: existing.id, status: InterestRequestStatus.REJECTED },
+        { status: InterestRequestStatus.PENDING, listingTitle },
+      );
+      const request = await this.interestRequestRepository.findOneByOrFail({ id: existing.id });
+      return { request, created: (result.affected ?? 0) > 0, linked: false };
     }
 
     const request = await this.interestRequestRepository.save(
@@ -1035,16 +1039,21 @@ export class ChatService implements OnModuleInit {
     listingId: number,
     kind: InterestRequestKind = InterestRequestKind.LISTING,
   ) {
-    // Already talking with the owner (whatever house it was about): the Contact button opens that chat.
     const listing = await this.listingRepository.findOne({ where: { id: listingId }, select: { id: true, ownerId: true } });
-    if (listing?.ownerId && listing.ownerId !== tenantId && !(await this.isBlockedBetween(tenantId, listing.ownerId))) {
+    const request = await this.interestRequestRepository.findOne({
+      where: { tenantId, listingId, kind },
+    });
+
+    if (listing?.ownerId && listing.ownerId !== tenantId) {
+      // Blocked (either way): the Contact button says so at once, instead of sending a request that is refused.
+      if (await this.isBlockedBetween(tenantId, listing.ownerId)) {
+        return { status: request?.status ?? null, conversationId: null, blocked: true };
+      }
+      // Already talking with the owner (whatever house it was about): the Contact button opens that chat.
       const conversation = await this.findConversationBetween(tenantId, listing.ownerId);
       if (conversation) return { status: InterestRequestStatus.ACCEPTED, conversationId: conversation.id };
     }
 
-    const request = await this.interestRequestRepository.findOne({
-      where: { tenantId, listingId, kind },
-    });
     return request ? { status: request.status, conversationId: request.conversationId ?? null } : null;
   }
 
@@ -1066,27 +1075,38 @@ export class ChatService implements OnModuleInit {
     return request;
   }
 
+  // changed: false when another tab already accepted it (same answer, but no second notification).
+  // One conditional update: when two tabs accept at the same moment, only one of them changes the row.
   async acceptInterestRequest(ownerId: number, requestId: number) {
     const request = await this.findOwnerRequest(ownerId, requestId);
     const conversation = await this.findOrCreateConversation(ownerId, request.tenantId);
 
-    request.status = InterestRequestStatus.ACCEPTED;
-    request.conversationId = conversation.id;
-    await this.interestRequestRepository.save(request);
-
-    return { request, conversation };
+    const result = await this.interestRequestRepository
+      .createQueryBuilder()
+      .update(InterestRequest)
+      .set({ status: InterestRequestStatus.ACCEPTED, conversationId: conversation.id })
+      .where('id = :id', { id: request.id })
+      .andWhere('(status <> :accepted OR "conversationId" IS DISTINCT FROM :conversationId)', {
+        accepted: InterestRequestStatus.ACCEPTED,
+        conversationId: conversation.id,
+      })
+      .execute();
+    const updated = await this.findOwnerRequest(ownerId, requestId);
+    return { request: updated, conversation, changed: (result.affected ?? 0) > 0 };
   }
 
+  // Already answered in another tab (the bell and the profile page): nothing changes and the answer gives
+  // the current status, instead of an error that the browser console would show. An accepted request
+  // stays accepted, because its chat is already open.
   async declineInterestRequest(ownerId: number, requestId: number) {
     const request = await this.findOwnerRequest(ownerId, requestId);
-
-    if (request.status === InterestRequestStatus.ACCEPTED) {
-      throw new BadRequestException('This request was already accepted');
-    }
-
-    request.status = InterestRequestStatus.REJECTED;
-    await this.interestRequestRepository.save(request);
-    return { request };
+    // Only a waiting request can be declined; the update itself checks it, so two tabs decline it once.
+    const result = await this.interestRequestRepository.update(
+      { id: request.id, status: InterestRequestStatus.PENDING },
+      { status: InterestRequestStatus.REJECTED },
+    );
+    const updated = await this.findOwnerRequest(ownerId, requestId);
+    return { request: updated, changed: (result.affected ?? 0) > 0 };
   }
 
   private async findOwnerRequest(ownerId: number, requestId: number) {

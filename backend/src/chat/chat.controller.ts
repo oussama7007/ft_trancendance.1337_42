@@ -285,8 +285,10 @@ export class ChatController {
     @Param('id', ParseIntPipe) requestId: number,
   ) {
     const ownerId = request.user.userId;
-    const { request: saved, conversation } = await this.chatService.acceptInterestRequest(ownerId, requestId);
-    const { ownerView } = await this.broadcastInterest(ownerId, saved.tenantId, saved.id, 'accepted');
+    const { request: saved, conversation, changed } = await this.chatService.acceptInterestRequest(ownerId, requestId);
+    const ownerView = changed
+      ? (await this.broadcastInterest(ownerId, saved.tenantId, saved.id, 'accepted')).ownerView
+      : await this.chatService.getOwnerInterestRequest(ownerId, saved.id);
     return { request: ownerView, conversationId: conversation.id };
   }
 
@@ -296,8 +298,10 @@ export class ChatController {
     @Param('id', ParseIntPipe) requestId: number,
   ) {
     const ownerId = request.user.userId;
-    const { request: saved } = await this.chatService.declineInterestRequest(ownerId, requestId);
-    const { ownerView } = await this.broadcastInterest(ownerId, saved.tenantId, saved.id, 'declined');
+    const { request: saved, changed } = await this.chatService.declineInterestRequest(ownerId, requestId);
+    const ownerView = changed
+      ? (await this.broadcastInterest(ownerId, saved.tenantId, saved.id, 'declined')).ownerView
+      : await this.chatService.getOwnerInterestRequest(ownerId, saved.id);
     return { request: ownerView };
   }
 }

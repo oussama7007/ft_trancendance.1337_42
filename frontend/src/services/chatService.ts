@@ -310,7 +310,10 @@ export const chatService = {
     const form = new FormData();
     if (caption?.trim()) form.append("caption", caption.trim());
     if (duration != null) form.append("duration", String(Math.round(duration)));
-    form.append("file", file, fileName);
+    // The browser sends control characters of a name as they are (possible on Linux and macOS), which the
+    // server cannot read: the upload would be refused. They are dropped here, like the server does.
+    const safeName = Array.from(fileName).filter((char) => char >= " " && char !== "\u007f").join("") || "file";
+    form.append("file", file, safeName);
 
     return uploadWithProgress<ApiMessage>(`/chat/conversations/${conversationId}/attachments`, form, onProgress, signal);
   },

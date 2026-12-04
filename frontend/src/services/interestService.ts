@@ -41,8 +41,11 @@ async function request<T>(url: string, method: "GET" | "PATCH" = "GET"): Promise
 }
 
 export interface InterestStatusResponse {
-  status: InterestStatus;
+  /** null only with blocked: no request yet. */
+  status: InterestStatus | null;
   conversationId: number | null;
+  /** One of the two blocked the other in the chat: the Contact button is turned off. */
+  blocked?: boolean;
 }
 
 async function send<T>(url: string, body: unknown): Promise<T> {
