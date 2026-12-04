@@ -44,10 +44,10 @@ export const handshakeService =
     return request(`/listings/${listingId}/handshakes/${clientId}/approve`, 'POST');
   },
 
-  // gets the listing of a chat
-  async getForConversation(conversationId: number): Promise<ChatListing | null>
+  // gets the listings of a chat
+  async getForConversation(conversationId: number): Promise<ChatListing[]>
   {
-    const data = await request<{ listing: ChatListing | null }>(`/conversations/${conversationId}/handshake`);
-    return data.listing;
+    const data = await request<{ listings: ChatListing[] }>(`/conversations/${conversationId}/handshake`);
+    return data.listings;
   }
 };

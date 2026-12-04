@@ -107,6 +107,7 @@ export function FindPeople({ t, requests, onAdd, onCancel, onAccept }: FindPeopl
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
+          maxLength={50}
           placeholder={t.searchPlaceholder}
           className="ps-10"
         />

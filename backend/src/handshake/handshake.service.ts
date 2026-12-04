@@ -23,30 +23,29 @@ export class HandshakeService {
     private readonly chatGateway: ChatGateway,
   ) {}
 
-  // finds the listing of a chat from its accepted interest request
+  // finds every listing of a chat from its accepted interest requests
   async getForConversation(conversationId: number, userId: number): Promise<ChatHandshakeDto>
   {
-    const request = await this.interestRequestRepository.findOne({
+    const requests = await this.interestRequestRepository.find({
       where: [
         { conversationId, status: InterestRequestStatus.ACCEPTED, tenantId: userId },
         { conversationId, status: InterestRequestStatus.ACCEPTED, ownerId: userId },
       ],
       order: { updatedAt: 'DESC' },
     });
-    if (!request)
-      return { listing: null };
 
-    const listing = await this.listingRepository.findOneBy({ id: request.listingId });
-    if (!listing)
-      return { listing: null };
-
-    return {
-      listing: {
-        id: listing.id,
-        clientId: request.tenantId,
-        title: { ar: listing.titleAr, fr: listing.titleFr, en: listing.titleEn },
-      },
-    };
+    const listings: ChatHandshakeDto['listings'] = [];
+    for (const request of requests)
+    {
+      const listing = await this.listingRepository.findOneBy({ id: request.listingId });
+      if (listing)
+        listings.push({
+          id: listing.id,
+          clientId: request.tenantId,
+          title: { ar: listing.titleAr, fr: listing.titleFr, en: listing.titleEn },
+        });
+    }
+    return { listings };
   }
 
   // gets the handshake between a listing and a client

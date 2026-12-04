@@ -4,13 +4,13 @@ import
     Controller,
     Get,
     Param,
-    ParseIntPipe,
     Post,
     Query,
     UseGuards,
 } from '@nestjs/common';
 
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { IdPipe } from '../id.pipe.js';
 import { CurrentUserId } from '../handshake/decorators/current-user-id.decorator.js';
 import { CreateReviewDto } from './dto/create-review.dto.js';
 import { ReviewsQueryDto } from './dto/reviews-query.dto.js';
@@ -24,8 +24,9 @@ export class ReviewsController
 
     // reviews of a profile with the rating and tab counts
     @Get()
+    @UseGuards(JwtAuthGuard)
     findByUser(
-        @Param('userId', ParseIntPipe) userId: number,
+        @Param('userId', IdPipe) userId: number,
         @Query() query: ReviewsQueryDto
     ): Promise<ReviewsResultDto>
     {
@@ -36,7 +37,7 @@ export class ReviewsController
     @Get('can-review')
     @UseGuards(JwtAuthGuard)
     canReview(
-        @Param('userId', ParseIntPipe) userId: number,
+        @Param('userId', IdPipe) userId: number,
         @CurrentUserId() reviewerId: number
     ): Promise<CanReviewDto>
     {
@@ -47,7 +48,7 @@ export class ReviewsController
     @Post()
     @UseGuards(JwtAuthGuard)
     create(
-        @Param('userId', ParseIntPipe) userId: number,
+        @Param('userId', IdPipe) userId: number,
         @CurrentUserId() reviewerId: number,
         @Body() dto: CreateReviewDto
     ): Promise<void>
