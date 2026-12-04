@@ -351,6 +351,7 @@ const visibleMarkers = activeTab === 'roommate'
             showRooms ? handleRoomMarkerClick : handleMarkerClick
           }
           currencyLabel={currentLang.currency}
+          unavailableLabel={currentLang.mapUnavailable}
         />
 
       {showRooms && (

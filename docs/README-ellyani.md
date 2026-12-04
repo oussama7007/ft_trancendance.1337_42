@@ -1,241 +1,317 @@
-# My part: listings, search, map, dashboard and languages
+<div align="center">
 
-**Member:** Said Ellyani (`sellyani`)
-**Role:** Developer, frontend and listings API (`<role>`)
+<img src="../frontend/public/favicon.svg" width="84" alt="iRent logo" />
 
-## What I did
+# iRent: listings, search, map and dashboard
 
-- **Backend:** a listings API with filters, sorting and pagination, a PostgreSQL table, migrations and sample data.
-- **Frontend:** the home page, the listings page (sorting and pages), a map that shows each listing as a price marker, and an analytics dashboard.
-- **Languages:** the whole interface in Arabic, French and English, with a right-to-left layout for Arabic.
-- **Legal:** Privacy Policy and Terms of Service pages.
+**My part of the project, explained simply.**
 
-## Features
+**Said Ellyani** (`sellyani`) · Frontend developer and listings API
 
-- **Search listings** by city (any language), property type and price. Results come from the database.
-- **Listings page** with cards, a details drawer, and filters kept in the URL (refresh and back button keep the search).
-- **Owner of each listing** shown in the details; your own listings are marked and you cannot contact yourself.
-- **Sorting and pages**: newest, price (low or high) or most bedrooms; 12 listings per page with page numbers.
-- **Map search**: listings shown as price markers; a marker opens the details; the map follows the search.
-- **Languages** with a switcher; the choice is remembered.
-- **Dashboard** for signed-in users: numbers, a chart and the top listings for the last 7, 30 or 90 days.
-- **Right-to-left layout**: the whole page mirrors in Arabic.
-- **Privacy Policy** and **Terms of Service** linked from the footer.
+![React](https://img.shields.io/badge/React-19-1e3a5f?logo=react&logoColor=white)
+![NestJS](https://img.shields.io/badge/NestJS-API-1e3a5f?logo=nestjs&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-1e3a5f?logo=postgresql&logoColor=white)
+![TypeORM](https://img.shields.io/badge/TypeORM-ORM-f4845f)
+![Tailwind](https://img.shields.io/badge/Tailwind_CSS-4-f4845f?logo=tailwindcss&logoColor=white)
+![Google Maps](https://img.shields.io/badge/Google_Maps-API-f4845f?logo=googlemaps&logoColor=white)
 
-## Modules (9 points)
+</div>
 
-| Module | Type | Points |
-|--------|------|--------|
-| Framework for frontend and backend | Major | 2 |
-| ORM for the database | Minor | 1 |
-| Multiple languages (3) | Minor | 1 |
-| Right-to-left (RTL) support | Minor | 1 |
-| Custom: interactive map-based search | Major | 2 |
-| Advanced search: filters, sorting and pagination | Minor | 1 |
-| User activity analytics and insights dashboard | Minor | 1 |
+---
 
-The framework and ORM modules are shared with the team. The languages, RTL, map and advanced search modules are mine. The dashboard is shared: I built the frontend, another team member builds the backend.
+## Contents
 
-### Framework for frontend and backend (Major, 2 pts)
-- **Why:** React and NestJS give a clear structure and let several people work in parallel.
-- **How:** React + Vite + Tailwind CSS for the frontend; NestJS for the API, split into modules, controllers and services.
+1. [What I built](#1-what-i-built)
+2. [My modules (9 points)](#2-my-modules-9-points)
+3. [How the pieces talk](#3-how-the-pieces-talk)
+4. [Database](#4-database)
+5. [The listings API](#5-the-listings-api)
+6. [Deleting a listing](#6-deleting-a-listing)
+7. [The frontend, page by page](#7-the-frontend-page-by-page)
+8. [Languages and right-to-left](#8-languages-and-right-to-left)
+9. [Design](#9-design)
+10. [How to see my work](#10-how-to-see-my-work)
+11. [How I tested it](#11-how-i-tested-it)
+12. [Problems I met and how I solved them](#12-problems-i-met-and-how-i-solved-them)
+13. [Limits](#13-limits)
 
-### ORM (Minor, 1 pt)
-- **Why:** TypeORM avoids hand-written SQL and keeps the schema under version control.
-- **How:** entities `User`, `RegistrationSession`, `Listing`; changes only through migrations; the search uses bound parameters, so input is never concatenated into SQL.
-- **Relation:** each listing belongs to a user. In the code, `@ManyToOne(() => User)` on `Listing.owner`; in the database, the foreign key `FK_listing_owner` (`ownerId` → `user.id`, `ON DELETE CASCADE`), so a listing can never point to a user who does not exist.
+---
 
-### Multiple languages (Minor, 1 pt)
-- **Why:** our users in Morocco speak Arabic, French and English.
-- **What the subject asks, and where it is done:**
+## 1. What I built
 
-| Requirement | Done | Where |
-|-------------|------|-------|
-| At least 3 languages | Arabic, French, English | `frontend/src/translations.ts` |
-| A translation system | one typed dictionary + a `lang` state | `translations.ts`, `App.tsx` |
-| Complete translations | the same keys exist in the 3 languages (the build fails if one is missing) | `translations.ts` |
-| Language switcher in the UI | dropdown on desktop, buttons on mobile | `Components/Navbar.tsx` |
-| All user-facing text translatable | no text written directly in the pages | all `frontend/src` |
+I started the frontend of the project (React, Vite, Tailwind, Docker) and I built everything around **finding a home**: searching, the map, the listings, the details of a listing and the owner's dashboard. On the backend I wrote the listings API and its table.
 
-- **What I did, step by step:**
-  1. Moved the last hard-coded texts into the dictionary (page titles, footer address, currency `DH`, `aria-label` of the drawer).
-  2. `<html lang>`, `<html dir>` and the page title follow the chosen language.
-  3. The choice is saved in `localStorage`; the first visit uses the browser language, then English.
-  4. Checked every page in the 3 languages and fixed a missing French word (`Détails`).
-- **Adding a text:** add the same key in `ar`, `fr` and `en`, then use `translations[lang].section.key`.
-- **Limits:** the labels drawn by Google Maps (street and city names) use Google's own language and are not part of our dictionary; numbers and dates are not formatted per language (not required).
+| Side | What |
+|------|------|
+| 🏠 **Home page** | search panel, city suggestions while typing, map with price markers, featured listings |
+| 📋 **Listings page** | cards, filters, sorting, pages; everything is kept in the URL |
+| 🪟 **Details drawer** | photo slider, description, owner, contact button, delete button for my own listings |
+| 📊 **Dashboard** | views, contacts and active listings for 7, 30 or 90 days, a chart, the top listings |
+| 🌍 **Languages** | Arabic, French and English, the whole page mirrors in Arabic |
+| 🧭 **Layout** | navbar, footer, logo, privacy policy and terms of service pages |
+| ⚙️ **Backend** | `GET /listings` (filters, sorting, pages), `DELETE /listings/:id`, the `listing` table and its migrations |
 
-### Right-to-left support (Minor, 1 pt)
-- **Why:** Arabic is read from right to left, so the layout must mirror, not only the text.
-- **How:**
-  - `<html dir="rtl">` is set for Arabic;
-  - logical CSS (`start` / `end`) makes elements mirror by themselves;
-  - arrows, hover motion, the drawer and the ticker are adjusted for RTL;
-  - switching needs no reload.
+---
 
-### Custom module: interactive map-based search (Major, 2 pts)
-- **Why:** renting is about location; a map shows where a home is, a list does not.
-- **What is hard:**
-  - a 3D vector Google map with our own HTML price markers;
-  - the map stays in sync with the search (markers = API results, typing a city moves the camera);
-  - geolocation finds the nearest city and centres the map;
-  - markers of the same city do not overlap;
-  - a marker opens the same details drawer as a card.
-- **Why Major:** it combines an external mapping API, a 3D map with custom markers, browser geolocation, and state shared between the map, the filters and the drawer, with server-side filtering behind it.
+## 2. My modules (9 points)
 
-### Advanced search (Minor, 1 pt)
-- **Why:** sending every listing to the browser does not scale; the server should send only what is shown.
-- **What the subject asks, and where it is done:**
+| Module | Type | Points | Mine |
+|--------|:----:|:------:|------|
+| Framework for frontend and backend | Major | 2 | shared with the team |
+| ORM for the database | Minor | 1 | shared with the team |
+| Multiple languages (3) | Minor | 1 | ✅ mine |
+| Right-to-left support | Minor | 1 | ✅ mine |
+| Custom: interactive map-based search | Major | 2 | ✅ mine |
+| Advanced search: filters, sorting, pagination | Minor | 1 | ✅ mine |
+| User activity analytics dashboard | Minor | 1 | frontend mine, backend by `spuvr` |
 
-| Requirement | Done | Where |
-|-------------|------|-------|
-| Filters | city, property type, price range (and a bedrooms filter in the API) | `HomeFilterFields.tsx`, `filter-listings.dto.ts` |
-| Sorting | newest, price low to high, price high to low, most bedrooms | sort menu in `ListingsPage.tsx`, `sortBy` and `sortOrder` in the API |
-| Pagination | 12 per page, previous and next buttons, page numbers | `ListingsPage.tsx`, `page` and `limit` in the API |
+### 🧩 Framework (Major)
+- **Why:** React and NestJS give each of us a clear place to work, so we could build in parallel.
+- **How:** React + Vite + Tailwind on the frontend. NestJS on the backend, split into modules, controllers and services.
 
-- **How:**
-  - one SQL query does the filtering, the sorting and the paging (`WHERE`, `ORDER BY`, `LIMIT` and `OFFSET`);
-  - the answer holds the listings and the paging data: `{ data, meta: { total, page, limit, totalPage } }`;
-  - the sort and the page are kept in the URL, like the filters;
-  - every parameter is validated by the backend.
+### 🗄️ ORM (Minor)
+- **Why:** no hand-written SQL strings, and the schema lives in the code.
+- **How:** TypeORM entities, and every change to the database goes through a migration. The search uses bound parameters, so what the user types is never glued into SQL.
 
-### User activity analytics dashboard (Minor, 1 pt)
-- **Why:** an owner wants to know if people look at the listings and contact them.
-- **My part:** the frontend of the dashboard. The backend (recording the activity and the `GET /analytics` API) is done by another team member.
-- **What it shows:**
-  - a period selector: last 7, 30 or 90 days;
-  - three numbers: views, contacts and active listings, each with the change against the previous period (green for up, red for down);
-  - a chart of the views day by day;
-  - a table of the most viewed listings.
-- **How:**
-  - the page `DashboardPage.tsx` gets everything from one function, `fetchAnalytics`, so the components do not know where the data comes from;
-  - `types/analytics.ts` describes the answer of the API (summary, previous period, daily points, top listings);
-  - the chart uses the `recharts` library;
-  - the page is only for signed-in users (`/dashboard`) and opens from the dashboard icon of the profile sidebar;
-  - texts are in the three languages and the page mirrors in Arabic (the chart axes too).
-- **Status:** the frontend is finished and works with sample data. One switch (`USE_MOCK` in `api/analytics.ts`) points it to the real API when the backend is ready.
-- **What the page expects from `GET /analytics?range=30d`** (`range` is `7d`, `30d` or `90d`; the request sends the sign-in cookie):
+### 🌍 Multiple languages (Minor)
+- 3 languages: Arabic, French, English, with a switcher in the navbar.
+- One dictionary, `frontend/src/translations.ts`. The 3 languages have **the same 652 keys**, none missing.
+- The choice is saved in the browser. The first visit uses the browser language.
 
-```json
-{
-  "summary":  { "views": 2460, "contacts": 180, "activeListings": 14 },
-  "previous": { "views": 2190, "contacts": 150, "activeListings": 12 },
-  "daily": [ { "date": "2026-10-20", "views": 77 } ],
-  "topListings": [
-    {
-      "id": 1,
-      "title": { "ar": "...", "fr": "...", "en": "..." },
-      "city":  { "ar": "...", "fr": "...", "en": "..." },
-      "views": 412
-    }
-  ]
-}
-```
+### ↔️ Right-to-left (Minor)
+- In Arabic, `<html dir="rtl">` is set and **the whole layout mirrors**, not only the text.
+- I used logical CSS (`start` / `end` instead of `left` / `right`), so most elements flip by themselves.
+- Arrows, hover motion, the drawer, the slider swipe and the chart axes are handled one by one.
+- Switching language needs no reload.
 
-`previous` holds the same numbers for the period just before, so the page can show the change. `daily` has one entry per day, oldest first.
+### 🗺️ Custom: map-based search (Major)
+- **Why:** renting is about *where*. A map shows it, a list does not.
+- **What makes it hard:**
+  - a Google vector map with my own HTML price markers;
+  - the map and the results always show the **same city**: typing `casa` moves the camera to Casablanca and loads its listings;
+  - geolocation picks the nearest city on the first visit;
+  - a marker opens the same details drawer as a card;
+  - markers of the same city do not sit on top of each other.
 
-## Mandatory requirements I covered
+### 🔎 Advanced search (Minor)
+- **Filters:** city (any of the 3 languages), property type, price range, bedrooms (API).
+- **Sorting:** newest, price low to high, price high to low, most bedrooms.
+- **Pages:** 12 listings per page, page numbers, previous and next.
+- One SQL query does it all (`WHERE`, `ORDER BY`, `LIMIT`, `OFFSET`), and the server only sends the page you see.
 
-- Privacy Policy and Terms of Service pages, three languages, linked from the footer.
-- CSS framework: Tailwind CSS.
-- Responsive layout (desktop and mobile).
-- Inputs validated on both sides: the frontend accepts only known types and price ranges; the backend validates every parameter.
-- One-command deployment: `docker compose up --build`.
+### 📊 Analytics dashboard (Minor)
+- **My part:** the page. **Backend:** `spuvr` (recording views and `GET /analytics`).
+- Period: last 7, 30 or 90 days.
+- Three numbers (views, contacts, active listings) with the change from the period before.
+- A chart of views per day, and a table of the most viewed listings.
+- A view is counted when a signed-in user opens **someone else's** listing. The owner looking at their own listing does not count.
 
-## API
+---
 
-`GET /listings` returns one page of listings and the paging data: `{ data, meta }`. All parameters are optional:
+## 3. How the pieces talk
+
+<img src="images/architecture.svg" alt="Browser, nginx, React, NestJS, PostgreSQL and Google Maps" />
+
+**A search, step by step:**
+
+<img src="images/search-flow.svg" alt="A search in six steps" />
+
+The filters live in the **URL**, not in memory. So a refresh, the back button or a shared link all keep the same search.
+
+---
+
+## 4. Database
+
+My table is `listing`. This is how it is linked to the rest:
+
+<img src="images/database.svg" alt="The listing table and its linked tables" />
+
+**What happens to the linked rows when a listing is deleted:**
+
+| Table | Rule | Result |
+|-------|------|--------|
+| `listing_views` | `ON DELETE CASCADE` | deleted by the database |
+| `roommate_post` | `ON DELETE CASCADE` | deleted by the database |
+| `messages` | `ON DELETE SET NULL` | the message stays, the link is removed |
+| `handshakes` | no cascade | **my code deletes them**, in the same transaction |
+| `reviews` | linked to handshakes | if any exist, **the delete is refused** (see 6) |
+
+**Why each text is stored 3 times** (`cityAr`, `cityFr`, `cityEn`...): a listing can be searched and shown in any language without translating on the fly.
+
+**`listing.ownerId` → `user.id`** (`FK_listing_owner`, `ON DELETE CASCADE`): a listing can never point to a user who does not exist.
+
+---
+
+## 5. The listings API
+
+### `GET /listings` (public)
 
 | Parameter | Meaning |
 |-----------|---------|
-| `city` | text searched in the Arabic, French and English city names |
-| `type` | `apartment`, `house`, `studio`, `riad` or `villa` |
+| `city` | searched in the Arabic, French and English names |
+| `type` | `apartment`, `house`, `studio`, `riad`, `villa` |
 | `minPrice`, `maxPrice` | price range |
-| `minBedrooms` | minimum number of bedrooms |
-| `sortBy` | `id` (newest), `price` or `bedrooms` |
-| `sortOrder` | `ASC` or `DESC` |
-| `page` | page number, starts at 1 |
-| `limit` | listings per page, 12 by default, 50 at most |
+| `minBedrooms` | at least this many bedrooms |
+| `sortBy` / `sortOrder` | `id`, `price`, `bedrooms` / `ASC`, `DESC` |
+| `page` / `limit` | page number from 1 / 12 by default, 50 at most |
 
-An invalid value (for example `type=hotel`) returns `400`.
+```json
+{
+  "data": [ { "id": 7, "title": { "ar": "...", "fr": "...", "en": "..." }, "price": 2500 } ],
+  "meta": { "total": 30, "page": 1, "limit": 12, "totalPage": 3 }
+}
+```
 
-## Database: table `listing`
+Every parameter is checked. A wrong value (`type=hotel`, `limit=51`, `minPrice` bigger than `maxPrice`, a price above 10 000 000...) returns **400**. When two listings have the same price, the `id` decides the order, so a listing never shows on two pages.
 
-| Column | Type |
-|--------|------|
-| `id` | serial, primary key |
-| `ownerId` | integer, foreign key to `user.id` |
-| `cityAr`, `cityFr`, `cityEn` | varchar |
-| `titleAr`, `titleFr`, `titleEn` | varchar |
-| `descriptionAr`, `descriptionFr`, `descriptionEn` | text |
-| `district`, `districtEnFr` | varchar |
-| `price`, `bedrooms` | integer |
-| `hasWifi` | boolean |
-| `imageUrl`, `ownerName`, `type` | varchar |
-| `images` | text, nullable |
-| `video` | varchar, nullable |
-| `lat`, `lng` | double precision |
+### `DELETE /listings/:id` (signed in)
 
-Each text is stored once per language, so a listing can be searched and shown in any language.
+| Answer | When |
+|:------:|------|
+| `204` | deleted |
+| `400` | the id is not a whole number (`abc`, `1.5`) |
+| `401` | not signed in, or a fake / expired token |
+| `403` | the listing belongs to someone else |
+| `404` | no listing with this id |
+| `409` | the listing has reviews |
 
-## How to see my work
+---
 
-1. Home page: search `rabat`, type `Apartment`, press **Search**. The listings page opens with the same filters in the URL.
-2. Refresh, then go back: the search is kept.
-3. Click a card: the details drawer opens.
-4. Home page: type `casablanca`; the map moves there. Click a marker: the drawer opens.
-5. Switch to Arabic: the whole page mirrors. Refresh: the language is kept.
-6. Open Privacy Policy and Terms of Service from the footer.
-7. Listings page: choose **Price: low to high**, go to page 2, refresh. The sort and the page are kept.
-8. Sign in, open your profile and click the first icon of the sidebar: the dashboard opens. Change the period, then switch to Arabic.
-9. Sign in as a demo owner, for example `salma.owner@irent.local` (the password is `DEMO_OWNER_PASSWORD` from `backend/.env`). Her listings have an orange frame and a "Your listing" badge, and their details show no contact button. Other listings show their owner and the contact button.
+## 6. Deleting a listing
 
-## Challenges and how I solved them
+<img src="images/delete-flow.svg" alt="How a listing is deleted, step by step" />
 
-### 1. The backend crashed when the stack started
-- **Problem:** the backend tried to connect before PostgreSQL was ready, so it failed with a connection error.
-- **Solution:** I added a healthcheck to the database container and made the backend wait until it is healthy (`depends_on` with `service_healthy`). Migrations now run when the backend starts, so a fresh clone works with one command.
+The choices behind it:
 
-### 2. The search was lost when changing page
-- **Problem:** filters were kept in component state, so going to another page, refreshing or pressing back erased them.
-- **Solution:** I moved the filters into the URL (`/listings?city=rabat&type=riad`). The page reads them with `useSearchParams`, and the home page saves its filters in its own URL before navigating, so the back button restores them.
+- **Who you are comes from the cookie, never from the request body.** The token is signed by the server, so it cannot be faked.
+- **Hiding the button is not security.** The real check is in the backend: anyone can send a request with `curl`.
+- **One transaction.** The handshakes and the listing go together, or nothing goes.
+- **Reviews are kept.** A review is the reputation of two people. Deleting a house must not erase the tenant's reputation, so a listing with reviews cannot be deleted.
+- **Photos are deleted after the transaction.** A file cannot come back; if the transaction failed, the listing would stay without photos.
+- In the page, the card disappears at once and the page reloads in the background, so the count and the page numbers stay right.
 
-### 3. The Arabic layout was not mirrored
-- **Problem:** setting `dir="rtl"` only changed the text direction. Elements placed with `left` / `right` (badges, dropdowns, arrows) stayed on the wrong side.
-- **Solution:** I replaced fixed sides with logical CSS (`start` / `end`, `text-start`), which flips with the direction, and used `rtl:` variants for what needed a special case (flipped arrows, reversed hover motion, the drawer opening from the right).
+---
 
-### 4. Map markers were stacked on top of each other
-- **Problem:** several listings of the same city had the same position, so only one marker was visible.
-- **Solution:** each listing stores its own latitude and longitude, and the markers use them. The sample data places the listings of a city a few hundred metres apart, so the markers are spread and stay in the same place after a refresh.
+## 7. The frontend, page by page
 
-### 5. The browser blocked calls from the frontend to the API
-- **Problem:** the frontend (port 5173) and the API (port 3000) have different origins, so the browser refused the requests (CORS).
-- **Solution:** I enabled CORS in the backend for the frontend origin only.
+```
+frontend/src/
+├── Pages/
+│   ├── HomePage.tsx          search panel + map + featured listings
+│   ├── ListingsPage.tsx      filters, sorting, pages, cards
+│   ├── DashboardPage.tsx     analytics for the owner
+│   └── LegalPage.tsx         privacy policy and terms
+├── Components/
+│   ├── Navbar.tsx            links, language switcher, user menu
+│   ├── Footer.tsx            contact, legal links
+│   ├── ListingCard.tsx       one card
+│   ├── ImageSlider.tsx       photos: arrows, dots, swipe
+│   ├── home/
+│   │   ├── HomeSearchPanel.tsx    the 3 tabs and the search button
+│   │   ├── HomeFilterFields.tsx   city, type, price (shared with the listings page)
+│   │   ├── PropertyMap.tsx        Google map with price markers
+│   │   ├── FeaturedListings.tsx   the first listings under the map
+│   │   └── PropertyDetailsDrawer.tsx   details of one listing
+│   └── dashboard/
+│       ├── StatCard.tsx · ViewsChart.tsx · TopListingsTable.tsx
+├── api/listings.ts           GET /listings
+├── api/analytics.ts          GET /analytics, record a view
+├── utils/searchFilters.ts    read and write the search in the URL
+└── data/cities.ts            the cities and their names in 3 languages
+```
 
-### 6. Search parameters arrive as text
-- **Problem:** `minPrice=3000` reaches the API as the string `"3000"`, which fails number validation.
-- **Solution:** the DTO converts the value with `@Type(() => Number)` and the global `ValidationPipe` runs with `transform: true`; invalid values return `400`.
+A few things worth knowing:
 
-### 7. An empty page after changing a filter
-- **Problem:** a user on page 3 who changes a filter gets fewer results, so page 3 no longer exists and the list is empty.
-- **Solution:** every change of a filter or of the sort goes back to page 1; only the page buttons change the page.
+- **URL = the search.** `searchFilters.ts` reads the URL and rejects unknown values (`?type=castle` becomes "any type"). Only non-default values are written, so links stay short.
+- **300 ms wait.** While you type a city, the request is sent only when you stop typing, and an older request is cancelled if a newer one starts.
+- **Photo slider.** Arrows and dots, swipe on phones (the direction flips in Arabic), and clicking an arrow on a card does not open the card.
+- **Drawer.** It shows "Your listing" and a delete button on your own listings, and asks visitors to sign in before contacting an owner.
+- **Menus** close when you click outside them.
 
-### 8. Equal values moved between pages
-- **Problem:** when many listings have the same price, the database may order them differently from one request to the next, so a listing could appear on two pages or on none.
-- **Solution:** every sort gets a second rule, the listing `id`, so the order is always the same and the pages are stable.
+---
 
-### 9. The chart in Arabic
-- **Problem:** with `dir="rtl"` the page mirrored, but the chart kept its axes on the English side.
-- **Solution:** in Arabic the time axis is reversed (the newest day on the left) and the numbers axis moves to the right.
+## 8. Languages and right-to-left
 
-### 10. The sample listings had owners who did not exist
-- **Problem:** the sample listings pointed to owner ids (101, 201...) that were not in the `user` table, so the database refused the foreign key, and nobody could receive a contact request for them.
-- **Solution:** one migration (test data only) creates four demo owners, gives them the orphan listings one after the other, then adds the foreign key. The demo owners can sign in, so the contact and chat flow can be tested.
+| | English | Français | العربية |
+|---|---|---|---|
+| Direction | left to right | left to right | **right to left** |
+| Keys | 652 | 652 | 652 |
+| Example | `Delete listing` | `Supprimer l'annonce` | `حذف الإعلان` |
 
-## Limitations
+To add a text: add the same key in `ar`, `fr` and `en`, then use `translations[lang].section.key`.
 
-- My API only reads listings; creating them is done by another team member.
-- The sample listings and the four demo owners are **test data** created by migrations, for development and evaluation. Real users and listings come from sign-up and the add-listing page.
-- The sample listings have approximate coordinates, not real addresses.
-- The dashboard shows sample data until the analytics API of my teammate is connected.
-- The text drawn by Google Maps itself (street and city names) is not translated by us.
+---
+
+## 9. Design
+
+| Color | Hex | Used for |
+|:-----:|-----|----------|
+| ![](https://img.shields.io/badge/-%20%20%20%20-1e3a5f) | `#1e3a5f` | primary: titles, logo background |
+| ![](https://img.shields.io/badge/-%20%20%20%20-f4845f) | `#f4845f` | accent: buttons, prices, active tab |
+| ![](https://img.shields.io/badge/-%20%20%20%20-fff1ec) | `#fff1ec` | soft accent: hovers, icon boxes |
+| ![](https://img.shields.io/badge/-%20%20%20%20-eef3f7) | `#eef3f7` | page background |
+| ![](https://img.shields.io/badge/-%20%20%20%20-dc2626) | `#dc2626` | danger: delete, errors |
+
+- **Fonts:** Geist for Latin text, Noto Sans Arabic for Arabic.
+- **Colors are tokens** in `index.css` (`--color-accent`...), so every page uses the same orange.
+- **Logo:** a roof over the letter "i" (`frontend/public/favicon.svg`), also used as the favicon.
+- **Responsive:** tested at phone width (390 px) in Arabic, with no horizontal scroll.
+
+---
+
+## 10. How to see my work
+
+1. Run the project: `docker compose up --build`, then open `https://localhost:8443`.
+2. **Home:** type `casa`. The suggestions show Casablanca, the map flies there, the markers load. Click a marker: the drawer opens.
+3. Press **Search**: the listings page opens with the same city in the URL.
+4. **Listings:** sort by price, go to page 2, refresh, press back. The search is kept.
+5. Switch to **العربية**: the whole page mirrors. Refresh: the language is kept.
+6. Sign in and add a listing from **Add listing**.
+   - Your listings have an orange frame and a "Your listing" badge.
+   - Open one: no contact button, but a **Delete** button with a confirmation.
+7. Open the **dashboard** from the profile sidebar, change the period, then switch to Arabic.
+8. Footer: open the privacy policy and the terms.
+
+---
+
+## 11. How I tested it
+
+| What | Tests | Result |
+|------|:-----:|:------:|
+| Search API: filters, sorting, pages, wrong values, SQL injection | 42 | ✅ |
+| Dashboard API: periods, owner only, one view per day, 10 views at once, wrong ids | 18 | ✅ |
+| Delete: tokens, ids, owner, reviews, handshakes, photos | 30 | ✅ |
+| Real browser (Chrome): 3 languages, sorting, drawer, delete, phone | 61 | ✅ |
+| Translations: same keys in the 3 languages | 652 keys | ✅ |
+| Browser console on my pages | | clean |
+
+---
+
+## 12. Problems I met and how I solved them
+
+| # | Problem | Solution |
+|:-:|---------|----------|
+| 1 | The backend started before PostgreSQL was ready and crashed. | A healthcheck on the database, and the backend waits for it. Migrations run when the backend starts. |
+| 2 | The search was lost on refresh or back. | The filters moved into the URL. |
+| 3 | `dir="rtl"` only moved the text, not the layout. | Logical CSS (`start` / `end`) and `rtl:` variants for arrows and motion. |
+| 4 | Markers of the same city were stacked. | Each listing has its own latitude and longitude. |
+| 5 | The browser blocked calls from the frontend to the API (CORS). | CORS for the frontend origin only, then everything behind nginx on one origin. |
+| 6 | `minPrice=3000` arrives as text. | The DTO turns it into a number, wrong values get 400. |
+| 7 | Changing a filter on page 3 showed an empty page. | Any filter or sort change goes back to page 1. |
+| 8 | Equal prices moved between pages. | A second sort on `id`. |
+| 9 | The chart did not mirror in Arabic. | The time axis is reversed and the numbers move to the right. |
+| 10 | Sample listings pointed to owners that did not exist. | A migration creates 4 demo owners and adds the foreign key. |
+| 11 | A listing with reviews could not be deleted (500). | The delete checks for reviews first and answers 409. |
+| 12 | Photos of a deleted listing stayed on the server. | They are removed from `uploads/` after the delete. |
+| 13 | A huge id (`99999999999`) crashed the delete query. | Ids above the database integer range answer 404. |
+| 14 | A price like `99999999999` in the search crashed the query (500). | `minPrice` and `maxPrice` are capped at 10 000 000, the same limit as a new listing: 400. |
+| 15 | 50 sample listings showed no photo: the seed saved the list as `{a,b}`, so the links kept the braces. | A new migration removes the braces. |
+| 16 | Without a Google Maps key the home page printed many console errors. | The map is not drawn without a key or Map ID; a translated message is shown instead. |
+
+---
+
+## 13. Limits
+
+- Street and city names drawn by Google Maps use Google's language, not our dictionary.
+- When a listing is deleted, the chat interest requests about it stay (they belong to the chat part).
+- The dots of the photo slider have an English label for screen readers (`Image 1`...), not translated yet.
