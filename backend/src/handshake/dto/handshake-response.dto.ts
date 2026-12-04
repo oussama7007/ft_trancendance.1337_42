@@ -5,11 +5,11 @@ export class HandshakeResponseDto {
   hasUserApproved!: boolean;
 }
 
-// listing is null when the chat has no listing
+// listings is empty when the chat has no listing
 export class ChatHandshakeDto {
-  listing!: {
+  listings!: {
     id: number;
     clientId: number;
     title: { ar: string; fr: string; en: string };
-  } | null;
+  }[];
 }

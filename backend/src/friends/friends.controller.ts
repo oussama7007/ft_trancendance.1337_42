@@ -5,13 +5,13 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseIntPipe,
   Post,
   Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard, type AuthenticatedRequest } from '../auth/jwt-auth.guard.js';
+import { IdPipe } from '../id.pipe.js';
 import {
   FriendDto,
   FriendRequestsDto,
@@ -51,7 +51,7 @@ export class FriendsController {
   @Get(':userId/status')
   getStatus(
     @Req() request: AuthenticatedRequest,
-    @Param('userId', ParseIntPipe) userId: number,
+    @Param('userId', IdPipe) userId: number,
   ): Promise<FriendshipStatusDto> {
     return this.friendsService.getStatus(request.user!.sub, userId);
   }
@@ -60,7 +60,7 @@ export class FriendsController {
   @Post(':userId/request')
   sendRequest(
     @Req() request: AuthenticatedRequest,
-    @Param('userId', ParseIntPipe) userId: number,
+    @Param('userId', IdPipe) userId: number,
   ): Promise<FriendshipStatusDto> {
     return this.friendsService.sendRequest(request.user!.sub, userId);
   }
@@ -70,7 +70,7 @@ export class FriendsController {
   @HttpCode(HttpStatus.OK)
   acceptRequest(
     @Req() request: AuthenticatedRequest,
-    @Param('userId', ParseIntPipe) userId: number,
+    @Param('userId', IdPipe) userId: number,
   ): Promise<FriendshipStatusDto> {
     return this.friendsService.acceptRequest(request.user!.sub, userId);
   }
@@ -80,7 +80,7 @@ export class FriendsController {
   @HttpCode(HttpStatus.OK)
   rejectRequest(
     @Req() request: AuthenticatedRequest,
-    @Param('userId', ParseIntPipe) userId: number,
+    @Param('userId', IdPipe) userId: number,
   ): Promise<FriendshipStatusDto> {
     return this.friendsService.rejectRequest(request.user!.sub, userId);
   }
@@ -89,7 +89,7 @@ export class FriendsController {
   @Delete(':userId/request')
   cancelRequest(
     @Req() request: AuthenticatedRequest,
-    @Param('userId', ParseIntPipe) userId: number,
+    @Param('userId', IdPipe) userId: number,
   ): Promise<FriendshipStatusDto> {
     return this.friendsService.cancelRequest(request.user!.sub, userId);
   }
@@ -98,7 +98,7 @@ export class FriendsController {
   @Delete(':userId')
   removeFriend(
     @Req() request: AuthenticatedRequest,
-    @Param('userId', ParseIntPipe) userId: number,
+    @Param('userId', IdPipe) userId: number,
   ): Promise<FriendshipStatusDto> {
     return this.friendsService.removeFriend(request.user!.sub, userId);
   }
