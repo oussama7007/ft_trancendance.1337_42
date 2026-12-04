@@ -68,14 +68,14 @@ export const HomePage: React.FC<HomePageProps> = ({
     currentUserId
 }) => {
     const navigate = useNavigate();
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
     const initialFilters = filtersFromParams(searchParams);
 
     const currentLang = translations[lang].homePage;
     const isRTL = lang === 'ar';
 
-    const [activeTab, setActiveTab] = useState<HomeTab>(searchParams.get('tab') === 'roommate' ? 'roommate' : 'home');
-    const [isJoiningRoom, setIsJoiningRoom] = useState(false);
+    const activeTab: HomeTab = searchParams.get('tab') === 'roommate' ? 'roommate' : 'home';
+    const isJoiningRoom = activeTab === 'roommate' && searchParams.get('view') === 'join';
     const [isPostingRoom, setIsPostingRoom] = useState(false);
     const [activeRoom, setActiveRoom] = useState<Roommate | null>(null);
     const [searchQuery, setSearchQuery] = useState(initialFilters.city);
@@ -138,7 +138,7 @@ useEffect(() => {
 
   useEffect(()=>{
 
-    if (hasDetectedLocation.current || initialFilters.city || !navigator.geolocation) {
+    if (hasDetectedLocation.current || initialFilters.city || activeTab === 'roommate' || !navigator.geolocation) {
       return;
     }
     hasDetectedLocation.current = true;
@@ -170,8 +170,28 @@ useEffect(() => {
     }
   }, [showRooms, roommateLocation, rooms]);
 
+  const openTab = (tab: 'home' | 'roommate', joining: boolean) => {
+    setSearchParams((params) => {
+      const next = new URLSearchParams(params);
+
+      if (tab === 'roommate') {
+        next.set('tab', 'roommate');
+      } else {
+        next.delete('tab');
+      }
+
+      if (joining) {
+        next.set('view', 'join');
+      } else {
+        next.delete('view');
+      }
+
+      return next;
+    });
+  };
+
   const handleJoinRoom = () => {
-    setIsJoiningRoom(true);
+    openTab('roommate', true);
     setCameraProps(DEFAULT_CAMERA);
   };
 
@@ -185,7 +205,7 @@ useEffect(() => {
 
   const handleRoomPosted = () => {
     setIsPostingRoom(false);
-    setIsJoiningRoom(true);
+    openTab('roommate', true);
     reloadRooms();
   };
 
@@ -205,8 +225,8 @@ useEffect(() => {
   const handleTabChange = (tab: HomeTab) => {
     if (tab === 'list') {
       navigate(isLoggedIn ? '/listings/new' : '/signin');
-    } else {
-      setActiveTab(tab);
+    } else if (tab !== activeTab) {
+      openTab(tab, false);
     }
   };
 
