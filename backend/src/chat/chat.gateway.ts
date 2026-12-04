@@ -21,12 +21,16 @@ import { isAllowedOrigin } from '../allowed-origins.js';
 import { isDbId } from './parse-id.pipe.js';
 import { Friendship } from '../friends/entities/friendship.entity.js';
 
+// What a token holds once its signature is checked: anything the signer put there, so every field is checked.
 interface JwtPayload {
-  sub: number | string;
-  iat?: number;
-  exp?: number;
-  sessionVersion?: number;
+  sub?: unknown;
+  iat?: unknown;
+  exp?: unknown;
+  sessionVersion?: unknown;
 }
+
+// setTimeout waits about 24.8 days at most: a token valid for longer is checked again after that.
+const MAX_TIMER_MS = 2 ** 31 - 1;
 
 export type InterestRequestView = Awaited<ReturnType<ChatService['getOwnerInterestRequests']>>[number];
 // linked: accepted at once because the two people already have a chat (no pop-up for it).
@@ -69,14 +73,15 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       }
 
       const payload = await this.jwtService.verifyAsync<JwtPayload>(token);
-      const userId = Number(payload.sub);
-
-      if (!Number.isSafeInteger(userId) || userId <= 0) {
+      // The same rules as the HTTP guard (JwtAuthGuard), so a token it refuses can't open the chat either.
+      // The user id must be the number the server signs: Number() also turned "5", " 5", "0x5" or [5] into 5.
+      const userId = payload.sub;
+      if (typeof userId !== 'number' || !Number.isSafeInteger(userId) || userId <= 0) {
         client.disconnect(true);
         return;
       }
 
-      // Same rule as the HTTP guard: a password change ends the sessions opened before it.
+      // A password change ends the sessions opened before it.
       const sessionVersion = payload.sessionVersion ?? 0;
       if ((await this.chatService.getSessionVersion(userId)) !== sessionVersion) {
         client.disconnect(true);
@@ -85,6 +90,8 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
       client.data.userId = userId;
       client.data.sessionVersion = sessionVersion;
+      // The HTTP guard refuses the token once it expires: the connection opened with it ends at that moment too.
+      this.closeAtExpiry(client, payload.exp);
       await client.join(userRoom(userId));
 
       if (this.presence.add(userId, client.id)) {
@@ -97,6 +104,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   async handleDisconnect(client: Socket) {
+    clearTimeout(client.data.expiryTimer);
     const userId = Number(client.data.userId);
     if (!Number.isSafeInteger(userId) || userId <= 0) return;
 
@@ -104,6 +112,19 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       await this.broadcastPresence(userId, false).catch(() => undefined);
       await this.broadcastFriendPresence(userId, false).catch(() => undefined);
     }
+  }
+
+  private closeAtExpiry(client: Socket, exp: unknown) {
+    // Tokens without an expiry are never refused by the HTTP guard either.
+    if (typeof exp !== 'number' || !client.connected) return;
+    const wait = exp * 1000 - Date.now();
+    if (wait <= 0) {
+      client.disconnect(true);
+      return;
+    }
+    const timer = setTimeout(() => this.closeAtExpiry(client, exp), Math.min(wait, MAX_TIMER_MS));
+    timer.unref();
+    client.data.expiryTimer = timer;
   }
 
   // tells my friends that i came online or left
