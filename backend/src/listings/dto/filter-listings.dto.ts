@@ -21,12 +21,14 @@ export class FilterListingsDto {
   @Type(() => Number)
   @IsInt()
   @Min(0)
+  @Max(10000000)
   minPrice?: number;
 
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(0)
+  @Max(10000000)
   maxPrice?: number;
 
   @IsOptional()
