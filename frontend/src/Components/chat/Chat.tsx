@@ -448,9 +448,15 @@ function Chat({ lang }: ChatProps) {
     }
     try {
       const listingId = shownListing?.id;
-      addMessage(await chatService.sendMessage(selected.id, content, listingId));
-      finishSend("text", slot.id, true);
+      const result = await chatService.sendMessage(selected.id, content, listingId);
+      const saved = result.id !== undefined;
+      if (result.id !== undefined) addMessage(result);
+      finishSend("text", slot.id, saved);
       if (listingId) clearAboutListing();
+      // The house was deleted while its card waited in the send bar: the card is gone, and the chat says why.
+      if (result.listingRemoved) {
+        setError(() => (l: Language) => (saved ? translations[l].chat.listingGoneSentWithout : translations[l].chat.listingGone));
+      }
       return true;
     } catch (err) {
       afterSendError(err, "text", slot.id);

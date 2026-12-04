@@ -1,5 +1,6 @@
 import { API_URL, ChatApiError } from "./chatService";
 import type { Language } from "../types";
+import { translations } from "../translations";
 
 export type InterestStatus = "PENDING" | "ACCEPTED" | "REJECTED";
 /** linked: accepted at once because the two people already have a chat. */
@@ -21,6 +22,8 @@ export interface InterestRequest {
   personName: string | null;
   personAvatarUrl: string | null;
   listingTitle: Record<Language, string | null>;
+  /** The house was deleted; listingTitle is then the title it had, when known. */
+  listingRemoved?: boolean;
 }
 
 export interface InterestSocketEvent {
@@ -100,7 +103,11 @@ export function chatPathFor(conversationId?: number, listingId?: number): string
 }
 
 export function listingTitleOf(request: InterestRequest, lang: Language, fallback: string): string {
-  return request.listingTitle[lang] || request.listingTitle.en || `${fallback} #${request.listingId}`;
+  const title = request.listingTitle[lang] || request.listingTitle.en;
+  if (!request.listingRemoved) return title || `${fallback} #${request.listingId}`;
+  // The house was deleted: the title it had, marked as removed (the title keeps its own direction).
+  const words = translations[lang].chat.interests;
+  return title ? words.removedListing.replace("{name}", `\u2068${title}\u2069`) : words.removedListingUnknown;
 }
 
 export function upsertRequest(list: InterestRequest[], incoming: InterestRequest): InterestRequest[] {

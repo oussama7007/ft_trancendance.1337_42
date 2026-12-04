@@ -60,8 +60,10 @@ export function formatLastSeen(value: string | null, lang: Language): string | n
 export function messagePreview(message: ApiMessage | null, t: ChatTranslations, lang: Language = "en"): string {
   if (!message) return "";
   if (message.deleted) return t.deletedMessage;
-  if (message.type === "text" && message.listing) {
-    const house = message.listing.title[lang] || message.listing.title.en;
+  if (message.type === "text" && (message.listing || message.removedListing)) {
+    // A house deleted since keeps the title it had (unknown for old cards).
+    const title = message.listing?.title ?? message.removedListing?.title;
+    const house = title ? title[lang] || title.en : t.listingRemovedUnknown;
     return message.content?.trim() ? `🏠 ${message.content}` : `🏠 ${house}`;
   }
 

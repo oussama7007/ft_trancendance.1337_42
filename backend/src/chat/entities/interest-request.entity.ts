@@ -6,6 +6,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import type { LocalizedText } from './message.entity.js';
 
 export enum InterestRequestStatus {
   PENDING = 'PENDING',
@@ -51,6 +52,10 @@ export class InterestRequest {
 
   @Column({ nullable: true })
   conversationId: number;
+
+  // The house's title when the request was sent, so the lists still name it after the house is deleted.
+  @Column({ type: 'jsonb', nullable: true })
+  listingTitle: LocalizedText | null;
 
   @CreateDateColumn()
   createdAt: Date;

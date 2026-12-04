@@ -85,6 +85,12 @@ export interface ApiListingRef {
   imageUrl: string | null;
 }
 
+/** The card of a house deleted since: shown as no longer available (title and city unknown for old cards). */
+export interface ApiRemovedListing {
+  title: Record<"en" | "fr" | "ar", string> | null;
+  city: Record<"en" | "fr" | "ar", string> | null;
+}
+
 export interface ApiMessage {
   id: number;
   conversationId: number;
@@ -96,6 +102,7 @@ export interface ApiMessage {
   deleted: boolean;
   attachment: ApiAttachment | null;
   listing?: ApiListingRef | null;
+  removedListing?: ApiRemovedListing | null;
   senderName?: string;
   // Only on live "newMessage" events: true when the receiver muted this conversation.
   muted?: boolean;
@@ -269,8 +276,12 @@ export const chatService = {
     return request<MessagesPage>(`/chat/conversations/${conversationId}/messages${query ? `?${query}` : ""}`);
   },
 
+  /**
+   * listingRemoved: the house of the card was deleted meanwhile. The text went without the card;
+   * a card sent alone was not sent (the answer then has no message).
+   */
   sendMessage(conversationId: number, content: string, listingId?: number) {
-    return request<ApiMessage>(`/chat/conversations/${conversationId}/messages`, {
+    return request<(ApiMessage & { listingRemoved?: true }) | { listingRemoved: true; id?: undefined }>(`/chat/conversations/${conversationId}/messages`, {
       method: "POST",
       body: JSON.stringify(listingId ? { content, listingId } : { content }),
     });

@@ -15,7 +15,7 @@ import { basename, join, resolve } from 'node:path';
 
 import { Conversation } from './entities/conversation.entity.js';
 import { Message } from './entities/message.entity.js';
-import type { MessageType } from './entities/message.entity.js';
+import type { ListingSnapshot, LocalizedText, MessageType } from './entities/message.entity.js';
 import {
   InterestRequest,
   InterestRequestKind,
@@ -72,6 +72,9 @@ export interface PublicMessage {
     missing?: boolean;
   } | null;
   listing: ListingRef | null;
+  // The house of the card was deleted (or can no longer be found): the card stays, shown as no longer
+  // available. title and city are null for a card sent alone before titles were kept.
+  removedListing: { title: LocalizedText | null; city: LocalizedText | null } | null;
 }
 
 export interface UploadedChatFile {
@@ -98,22 +101,36 @@ export function safeAvatarUrl(url: string | null | undefined): string | null {
   return /^https?:\/\//i.test(url) || url.startsWith('/') ? url : null;
 }
 
+// A text in the three languages; an empty language takes another one.
+function localizedOf(en: string, fr: string, ar: string): LocalizedText {
+  return { en: en || fr || ar, fr: fr || en || ar, ar: ar || fr || en };
+}
+
 export function listingRefOf(listing: Listing): ListingRef {
   return {
     id: Number(listing.id),
-    title: {
-      en: listing.titleEn || listing.titleFr || listing.titleAr,
-      fr: listing.titleFr || listing.titleEn || listing.titleAr,
-      ar: listing.titleAr || listing.titleFr || listing.titleEn,
-    },
-    city: {
-      en: listing.cityEn || listing.cityFr || listing.cityAr,
-      fr: listing.cityFr || listing.cityEn || listing.cityAr,
-      ar: listing.cityAr || listing.cityFr || listing.cityEn,
-    },
+    title: localizedOf(listing.titleEn, listing.titleFr, listing.titleAr),
+    city: localizedOf(listing.cityEn, listing.cityFr, listing.cityAr),
     price: Number(listing.price),
     imageUrl: safeAvatarUrl(listing.imageUrl),
   };
+}
+
+/** What a house card shows, kept with the message for when the house is deleted. */
+export function listingSnapshotOf(listing: Listing): ListingSnapshot {
+  return {
+    title: localizedOf(listing.titleEn, listing.titleFr, listing.titleAr),
+    city: localizedOf(listing.cityEn, listing.cityFr, listing.cityAr),
+  };
+}
+
+// A card whose house is gone: deleted (the message keeps no link to it) or hidden by a soft delete.
+// A card sent alone before titles were kept has no text left: it is shown the same way, without a title,
+// instead of an empty bubble. The listing relation must be loaded with the message.
+function removedListingOf(message: Message): PublicMessage['removedListing'] {
+  if (message.listingSnapshot) return { title: message.listingSnapshot.title, city: message.listingSnapshot.city };
+  if (message.type === 'text' && !message.content?.trim()) return { title: null, city: null };
+  return null;
 }
 
 export function fullNameOf(firstName?: string | null, lastName?: string | null): string {
@@ -373,19 +390,40 @@ export class ChatService implements OnModuleInit {
 
     const conversation = await this.findConversationForUser(conversationId, senderId);
     await this.assertNotBlocked(senderId, this.getPeerId(conversation, senderId));
-    const listing = listingId == null ? null : await this.findListingOfConversation(conversation, listingId);
+
+    // The house can be deleted while its card waits in the send bar: the text still goes, without the card,
+    // and the answer says so, instead of an error that the browser console would show.
+    let listing: Listing | null = null;
+    let listingRemoved = false;
+    if (listingId != null) {
+      try {
+        listing = await this.findListingOfConversation(conversation, listingId);
+      } catch (error) {
+        if (!(error instanceof NotFoundException)) throw error;
+        listingRemoved = true;
+      }
+    }
+    // A card sent alone whose house is gone: there is nothing left to send.
+    if (listingRemoved && !text) return { conversation, message: null, listingRemoved };
 
     if (!this.textLimiter.tryConsume(senderId)) {
       throw chatError(HttpStatus.TOO_MANY_REQUESTS, 'RATE_LIMIT', 'You are sending messages too fast');
     }
 
     const message = await this.messageRepository.save(
-      this.messageRepository.create({ conversationId, senderId, content: text, type: 'text', listingId: listing?.id ?? null }),
+      this.messageRepository.create({
+        conversationId,
+        senderId,
+        content: text,
+        type: 'text',
+        listingId: listing?.id ?? null,
+        listingSnapshot: listing ? listingSnapshotOf(listing) : null,
+      }),
     );
     message.listing = listing;
     await this.touchConversation(conversationId);
 
-    return { conversation, message };
+    return { conversation, message, listingRemoved };
   }
 
   async sendAttachment(
@@ -506,6 +544,7 @@ export class ChatService implements OnModuleInit {
         attachmentSize: null,
         audioDuration: null,
         listingId: null,
+        listingSnapshot: null,
       });
       if (oldPath) {
         await unlink(join(this.uploadsFolder, basename(oldPath))).catch(() => undefined);
@@ -752,6 +791,7 @@ export class ChatService implements OnModuleInit {
           }
         : null,
       listing: !deleted && message.listing ? listingRefOf(message.listing) : null,
+      removedListing: deleted || message.listing ? null : removedListingOf(message),
     };
   }
 
@@ -916,11 +956,13 @@ export class ChatService implements OnModuleInit {
 
     const listing = await this.listingRepository.findOne({
       where: { id: listingId },
-      select: { id: true, ownerId: true },
+      select: { id: true, ownerId: true, titleEn: true, titleFr: true, titleAr: true },
     });
     if (!listing || !listing.ownerId) throw new NotFoundException('Listing not found');
 
     const ownerId = listing.ownerId;
+    // Kept with the request, so the lists still name the house after it is deleted.
+    const listingTitle = localizedOf(listing.titleEn, listing.titleFr, listing.titleAr);
     if (tenantId === ownerId) {
       throw new BadRequestException('You cannot send an interest request to yourself');
     }
@@ -950,7 +992,7 @@ export class ChatService implements OnModuleInit {
       }
       const request = await this.interestRequestRepository.save(
         existing
-          ? Object.assign(existing, { status: InterestRequestStatus.ACCEPTED, conversationId: conversation.id })
+          ? Object.assign(existing, { status: InterestRequestStatus.ACCEPTED, conversationId: conversation.id, listingTitle })
           : this.interestRequestRepository.create({
               tenantId,
               ownerId,
@@ -958,6 +1000,7 @@ export class ChatService implements OnModuleInit {
               kind,
               status: InterestRequestStatus.ACCEPTED,
               conversationId: conversation.id,
+              listingTitle,
             }),
       );
       return { request, created: false, linked: true };
@@ -969,6 +1012,7 @@ export class ChatService implements OnModuleInit {
 
     if (existing) {
       existing.status = InterestRequestStatus.PENDING;
+      existing.listingTitle = listingTitle;
       const request = await this.interestRequestRepository.save(existing);
       return { request, created: true, linked: false };
     }
@@ -980,6 +1024,7 @@ export class ChatService implements OnModuleInit {
         listingId,
         kind,
         status: InterestRequestStatus.PENDING,
+        listingTitle,
       }),
     );
     return { request, created: true, linked: false };
@@ -1072,9 +1117,11 @@ export class ChatService implements OnModuleInit {
         'req.conversationId',
         'req.createdAt',
         'req.updatedAt',
+        'req.listingTitle',
         'other.firstName',
         'other.lastName',
         'other.avatarUrl',
+        'listing.id',
         'listing.titleEn',
         'listing.titleFr',
         'listing.titleAr',
@@ -1089,6 +1136,8 @@ export class ChatService implements OnModuleInit {
 
     return result.entities.map((req, index) => {
       const raw = result.raw[index];
+      // The house was deleted (or soft-deleted): its title kept with the request is shown, marked as removed.
+      const listingRemoved = raw.listing_id == null;
       return {
         id: req.id,
         listingId: req.listingId,
@@ -1100,11 +1149,18 @@ export class ChatService implements OnModuleInit {
         personId: side === 'owner' ? req.tenantId : req.ownerId,
         personName: fullNameOf(raw.other_firstName, raw.other_lastName) || null,
         personAvatarUrl: safeAvatarUrl(raw.other_avatarUrl),
-        listingTitle: {
-          en: raw.listing_titleEn || raw.listing_titleFr || raw.listing_titleAr || null,
-          fr: raw.listing_titleFr || raw.listing_titleEn || raw.listing_titleAr || null,
-          ar: raw.listing_titleAr || raw.listing_titleFr || raw.listing_titleEn || null,
-        },
+        listingTitle: listingRemoved
+          ? {
+              en: req.listingTitle?.en || null,
+              fr: req.listingTitle?.fr || null,
+              ar: req.listingTitle?.ar || null,
+            }
+          : {
+              en: raw.listing_titleEn || raw.listing_titleFr || raw.listing_titleAr || null,
+              fr: raw.listing_titleFr || raw.listing_titleEn || raw.listing_titleAr || null,
+              ar: raw.listing_titleAr || raw.listing_titleFr || raw.listing_titleEn || null,
+            },
+        listingRemoved,
       };
     });
   }

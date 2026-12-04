@@ -5,7 +5,7 @@ import type { ChatTranslations } from "../../translations";
 import type { Language } from "../../types";
 import { formatBytes, formatTime, isBigEmoji } from "./chatUtils";
 import VoiceMessagePlayer from "./VoiceMessagePlayer";
-import ListingRefCard from "./ListingRefCard";
+import ListingRefCard, { RemovedListingCard } from "./ListingRefCard";
 import VideoMessage from "./VideoMessage";
 
 interface MessageBubbleProps {
@@ -24,7 +24,7 @@ export default function MessageBubble({ message, lang, t, onDelete, onMediaLoad 
   // A file gone from the server is shown as unavailable: asking for it would only give a 404.
   const media = attachment?.missing ? null : attachment;
   const caption = message.deleted ? "" : message.content;
-  const bigEmoji = !attachment && !message.listing && message.type === "text" && isBigEmoji(caption);
+  const bigEmoji = !attachment && !message.listing && !message.removedListing && message.type === "text" && isBigEmoji(caption);
   // Pictures and videos fill the bubble, with a thin frame; the caption and time keep their padding.
   const visualMedia = Boolean(media) && (message.type === "image" || message.type === "video");
 
@@ -57,6 +57,12 @@ export default function MessageBubble({ message, lang, t, onDelete, onMediaLoad 
         {!message.deleted && message.listing && (
           <div className={caption ? "mb-1.5" : undefined}>
             <ListingRefCard listing={message.listing} lang={lang} t={t} tone={isMine ? "mine" : "theirs"} />
+          </div>
+        )}
+
+        {!message.deleted && !message.listing && message.removedListing && (
+          <div className={caption ? "mb-1.5" : undefined}>
+            <RemovedListingCard removed={message.removedListing} lang={lang} t={t} tone={isMine ? "mine" : "theirs"} />
           </div>
         )}
 

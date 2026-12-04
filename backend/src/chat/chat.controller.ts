@@ -100,10 +100,14 @@ export class ChatController {
     @Req() request: AuthenticatedRequest,
   ) {
     const userId = request.user.userId;
-    const { conversation, message } = await this.chatService.sendText(conversationId, userId, body.content, body.listingId);
+    const { conversation, message, listingRemoved } = await this.chatService.sendText(conversationId, userId, body.content, body.listingId);
+    // A house card sent alone, but the house was deleted meanwhile: nothing was saved, and the chat says so.
+    if (!message) return { listingRemoved: true };
 
     await this.chatGateway.emitNewMessage(conversation, message, await this.chatService.getUserName(userId));
-    return this.chatService.toPublicMessage(message, userId);
+    const sent = this.chatService.toPublicMessage(message, userId);
+    // The text went without the card of a house deleted meanwhile.
+    return listingRemoved ? { ...sent, listingRemoved: true } : sent;
   }
 
   @Get('conversations/:id/listings/:listingId')
