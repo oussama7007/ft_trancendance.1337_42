@@ -1,58 +1,47 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { ChangeEvent, ClipboardEvent, KeyboardEvent } from "react";
-import { FileText, Loader2, Mic, Paperclip, Send, Smile, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import type { ChangeEvent, ClipboardEvent, KeyboardEvent, Ref } from "react";
+import { Loader2, Mic, Paperclip, Send, Smile, Trash2, X } from "lucide-react";
 import { translations } from "../../translations";
 import type { Language } from "../../types";
-import {
-  ACCEPT_ATTRIBUTE,
-  ALLOWED_ATTACHMENTS,
-  CHAT_LIMITS,
-  maxSizeFor,
-  normalizeMime,
-} from "../../services/chatService";
-import type { ApiListingRef, AttachmentKind } from "../../services/chatService";
+import { ACCEPT_ATTRIBUTE, CHAT_LIMITS } from "../../services/chatService";
+import type { ApiListingRef } from "../../services/chatService";
 import ListingRefCard from "./ListingRefCard";
 import { fmt, formatBytes, formatDuration } from "./chatUtils";
 import EmojiPicker from "./EmojiPicker";
 import type { ChatErrorMessage } from "./chatErrorFormatter";
+import AttachmentTray from "./AttachmentTray";
+import { MAX_FILES_PER_SEND, checkFiles, groupRejected, listNames, noticesFor } from "./attachments";
+import type { CheckedFile, Notice, SendAttachment } from "./attachments";
+
+/** Lets the chat give files dropped on the conversation to the message box. */
+export interface MessageInputHandle {
+  addFiles: (files: File[]) => void;
+}
 
 interface MessageInputProps {
   lang: Language;
   onSendText: (text: string) => Promise<boolean>;
-  onSendAttachment: (
-    file: Blob,
-    fileName: string,
-    caption: string,
-    duration?: number,
-    onProgress?: (percent: number) => void,
-  ) => Promise<boolean>;
+  onSendAttachment: SendAttachment;
+  /** Checks the storage for files sent together (and lets the user free space if needed). */
+  onEnsureSpace: (needed: number, count: number) => Promise<boolean>;
   onTyping: (isTyping: boolean) => void;
   onError: (message: ChatErrorMessage) => void;
   /** The house the user came to ask about; it goes with the next text message. */
   listing?: ApiListingRef | null;
   onRemoveListing?: () => void;
+  ref?: Ref<MessageInputHandle>;
 }
 
-interface PendingFile {
-  file: File;
-  kind: AttachmentKind;
-  previewUrl: string | null;
+interface Tray {
+  key: number;
+  files: CheckedFile[];
+  notices: Notice[];
 }
 
 const MAX_TEXTAREA_HEIGHT = 128;
 const TYPING_SEND_EVERY_MS = 2500;
 const TYPING_STOP_AFTER_MS = 3500;
 const LIVE_BARS = 36;
-
-const TYPE_BY_EXTENSION: Record<string, string> = {
-  jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp",
-  pdf: "application/pdf", txt: "text/plain", zip: "application/zip",
-  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  mp3: "audio/mpeg", m4a: "audio/mp4", ogg: "audio/ogg", wav: "audio/wav",
-  mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm",
-};
 
 function pickRecordingType(): string | undefined {
   if (typeof MediaRecorder === "undefined") return undefined;
@@ -67,10 +56,11 @@ function extensionFor(mime: string): string {
   return "webm";
 }
 
-function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError, listing, onRemoveListing }: MessageInputProps) {
+function MessageInput({ lang, onSendText, onSendAttachment, onEnsureSpace, onTyping, onError, listing, onRemoveListing, ref }: MessageInputProps) {
   const t = translations[lang].chat;
   const [text, setText] = useState("");
-  const [pending, setPending] = useState<PendingFile | null>(null);
+  // The picked files, shown in the file tray until they are sent.
+  const [tray, setTray] = useState<Tray | null>(null);
   const [sending, setSending] = useState(false);
   // Upload progress in percent while a file or voice message is being sent, null otherwise.
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -120,11 +110,6 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError, l
     typingStopTimerRef.current = window.setTimeout(stopTyping, TYPING_STOP_AFTER_MS);
   }
 
-  const clearPending = useCallback(() => {
-    setPending(null);
-    if (fileInputRef.current) fileInputRef.current.value = "";
-  }, []);
-
   const releaseMicrophone = useCallback(() => {
     if (timerRef.current) window.clearInterval(timerRef.current);
     timerRef.current = null;
@@ -141,11 +126,9 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError, l
     };
   }, [releaseMicrophone]);
 
-  useEffect(() => () => { if (pending?.previewUrl) URL.revokeObjectURL(pending.previewUrl); }, [pending]);
-
   function insertEmoji(emoji: string) {
     const el = textareaRef.current;
-    const max = pending ? CHAT_LIMITS.maxCaptionLength : CHAT_LIMITS.maxMessageLength;
+    const max = CHAT_LIMITS.maxMessageLength;
     const start = el?.selectionStart ?? text.length;
     const end = el?.selectionEnd ?? text.length;
     const next = text.slice(0, start) + emoji + text.slice(end);
@@ -160,38 +143,42 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError, l
     });
   }
 
-  function acceptFile(file: File) {
-    const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
-    const mime = normalizeMime(file.type || TYPE_BY_EXTENSION[extension] || "");
-    const kind = ALLOWED_ATTACHMENTS[mime];
-
-    if (!kind) {
-      onError((l) => translations[l].chat.errors.fileType);
+  // Picked, pasted or dropped files (up to 10, any type): the good ones open the file tray.
+  async function addFiles(files: File[]) {
+    if (files.length === 0 || tray || recording || sending) return;
+    const { accepted, rejected, overLimit } = await checkFiles(files, MAX_FILES_PER_SEND);
+    if (accepted.length === 0) {
+      // Nothing can be sent: the reason is shown in the chat, as for a single file.
+      if (rejected.length === 1) onError(rejected[0].problem);
+      else if (rejected.length > 1) {
+        const groups = groupRejected(rejected);
+        onError((l) => groups.map((group) => `${listNames(group.names, l)} — ${group.problem(l)}`).join(" · "));
+      }
       return;
     }
-    if (file.size > maxSizeFor(kind)) {
-      onError((l) => fmt(translations[l].chat.errors.fileTooLarge, { max: formatBytes(maxSizeFor(kind), l) }));
-      return;
-    }
+    stopTyping();
+    setEmojiOpen(false);
+    setTray({ key: Date.now(), files: accepted, notices: noticesFor(rejected, overLimit) });
+  }
 
-    const typed = file.type === mime ? file : new File([file], file.name, { type: mime });
-    clearPending();
-    const hasPreview = kind === "image" || kind === "video";
-    setPending({ file: typed, kind, previewUrl: hasPreview ? URL.createObjectURL(typed) : null });
+  useImperativeHandle(ref, () => ({ addFiles: (files: File[]) => void addFiles(files) }));
+
+  function closeTray() {
+    setTray(null);
     requestAnimationFrame(() => textareaRef.current?.focus());
   }
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+    const files = Array.from(event.target.files ?? []);
     event.target.value = "";
-    if (file) acceptFile(file);
+    void addFiles(files);
   }
 
   function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
-    const file = event.clipboardData.files?.[0];
-    if (file) {
+    const files = Array.from(event.clipboardData.files ?? []);
+    if (files.length > 0) {
       event.preventDefault();
-      acceptFile(file);
+      void addFiles(files);
     }
   }
 
@@ -323,26 +310,6 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError, l
     if (sending) return;
     const message = text.trim();
 
-    if (pending) {
-      setSending(true);
-      setUploadProgress(0);
-      stopTyping();
-      const ok = await onSendAttachment(
-        pending.file,
-        pending.file.name,
-        message.slice(0, CHAT_LIMITS.maxCaptionLength),
-        undefined,
-        setUploadProgress,
-      );
-      setSending(false);
-      setUploadProgress(null);
-      if (ok) {
-        clearPending();
-        setText("");
-      }
-      return;
-    }
-
     if (!message && !listing) return;
     setSending(true);
     stopTyping();
@@ -359,7 +326,7 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError, l
     }
   }
 
-  const canSend = !sending && (Boolean(text.trim()) || pending !== null || Boolean(listing));
+  const canSend = !sending && (Boolean(text.trim()) || Boolean(listing));
   const iconButton =
     "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--color-muted)] transition hover:bg-[var(--color-background)] hover:text-[var(--color-text)] disabled:opacity-50";
 
@@ -407,7 +374,19 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError, l
     <div className="relative w-full min-w-0 border-t border-[var(--color-border)] bg-[var(--color-surface)]">
       {emojiOpen && <EmojiPicker t={t} onPick={insertEmoji} onClose={() => setEmojiOpen(false)} />}
 
-      {listing && !pending && (
+      {tray && (
+        <AttachmentTray
+          key={tray.key}
+          lang={lang}
+          initialFiles={tray.files}
+          initialNotices={tray.notices}
+          onSendAttachment={onSendAttachment}
+          onEnsureSpace={onEnsureSpace}
+          onClose={closeTray}
+        />
+      )}
+
+      {listing && (
         <div className="flex min-w-0 items-center gap-2 border-b border-[var(--color-border)] px-3 py-2 sm:px-4">
           <div className="min-w-0 flex-1">
             <ListingRefCard listing={listing} lang={lang} t={t} tone="composer" />
@@ -417,27 +396,6 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError, l
               <X size={18} />
             </button>
           )}
-        </div>
-      )}
-
-      {pending && (
-        <div className="flex min-w-0 items-center gap-3 border-b border-[var(--color-border)] px-3 py-2 sm:px-4">
-          {pending.previewUrl && pending.kind === "video" ? (
-            <video src={pending.previewUrl} muted playsInline preload="metadata" aria-hidden="true" className="h-14 w-20 shrink-0 rounded-lg bg-black object-cover" />
-          ) : pending.previewUrl ? (
-            <img src={pending.previewUrl} alt="" className="h-14 w-14 shrink-0 rounded-lg object-cover" />
-          ) : pending.kind === "audio" ? (
-            <Mic size={28} className="shrink-0 text-[var(--color-muted)]" />
-          ) : (
-            <FileText size={28} className="shrink-0 text-[var(--color-muted)]" />
-          )}
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-start text-sm font-semibold text-[var(--color-text)]"><bdi>{pending.file.name}</bdi></p>
-            <p className="text-xs text-[var(--color-muted)]">{formatBytes(pending.file.size, lang)}</p>
-          </div>
-          <button type="button" onClick={clearPending} disabled={sending} aria-label={t.removeAttachment} className={iconButton}>
-            <X size={18} />
-          </button>
         </div>
       )}
 
@@ -469,7 +427,7 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError, l
           void handleSend();
         }}
       >
-        <input ref={fileInputRef} type="file" accept={ACCEPT_ATTRIBUTE} onChange={handleFileChange} className="sr-only" tabIndex={-1} aria-hidden="true" />
+        <input ref={fileInputRef} type="file" multiple accept={ACCEPT_ATTRIBUTE} onChange={handleFileChange} className="sr-only" tabIndex={-1} aria-hidden="true" />
 
         <button type="button" onClick={() => fileInputRef.current?.click()} disabled={sending} aria-label={t.attach} title={t.attach} className={iconButton}>
           <Paperclip size={20} />
@@ -493,9 +451,9 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError, l
           id="message-input"
           rows={1}
           dir={text ? "auto" : undefined}
-          maxLength={pending ? CHAT_LIMITS.maxCaptionLength : CHAT_LIMITS.maxMessageLength}
+          maxLength={CHAT_LIMITS.maxMessageLength}
           className="min-w-0 max-h-32 flex-1 resize-none break-words [overflow-wrap:anywhere] rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 py-2.5 text-sm leading-5 text-[var(--color-text)] outline-none transition placeholder:text-[var(--color-muted)] focus:border-[var(--color-accent)] focus:bg-[var(--color-surface)] focus:ring-2 focus:ring-[var(--color-accent)]/20"
-          placeholder={pending ? t.captionPlaceholder : listing ? t.askAboutListing : t.typeMessage}
+          placeholder={listing ? t.askAboutListing : t.typeMessage}
           value={text}
           onChange={(event) => {
             setText(event.target.value);
@@ -507,7 +465,7 @@ function MessageInput({ lang, onSendText, onSendAttachment, onTyping, onError, l
           onBlur={stopTyping}
         />
 
-        {canSend || sending || pending ? (
+        {canSend || sending ? (
           <button
             type="submit"
             disabled={!canSend}

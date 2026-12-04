@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -11,9 +10,9 @@ import { ChatGateway } from '../chat/chat.gateway.js';
 import { ChatService } from '../chat/chat.service.js';
 import { PresenceService } from '../chat/presence.service.js';
 import {
+  FriendChatDto,
   FriendDto,
   FriendRequestsDto,
-  FriendshipStatus,
   FriendshipStatusDto,
   UserSearchResultDto,
 } from './dto/friend-response.dto.js';
@@ -53,14 +52,16 @@ export class FriendsService
       order: { updatedAt: 'DESC' },
     });
 
+    // a friend blocked in the chat (by me or by them) is hidden until the block is removed
+    const blocks = await this.chatService.getBlocksWith(me, rows.map((row) => getOtherUser(row, me).id));
     const friends: FriendDto[] = [];
     for (const row of rows) {
       const user = getOtherUser(row, me);
-      const blocked = await this.chatService.isBlockedBetween(me, user.id);
+      if (blocks.blockedByMe.has(user.id) || blocks.blockedByPeer.has(user.id)) continue;
       friends.push({
         user: toFriendUser(user),
         since: row.updatedAt,
-        online: !blocked && this.presence.isOnline(user.id),
+        online: this.presence.isOnline(user.id),
       });
     }
     return friends;
@@ -121,21 +122,31 @@ export class FriendsService
         { requesterId: In(ids), addresseeId: me },
       ],
     });
+    const blocks = await this.chatService.getBlocksWith(me, ids);
 
     return users.map((user) => {
       const row = rows.find((r) => r.requesterId === user.id || r.addresseeId === user.id) ?? null;
-      return { user: toFriendUser(user), status: getFriendshipStatus(row, me) };
+      return {
+        user: toFriendUser(user),
+        status: getFriendshipStatus(row, me),
+        blocked: blocks.blockedByMe.has(user.id) || blocks.blockedByPeer.has(user.id),
+      };
     });
   }
 
   // sends a friend request
+  // When things changed at the same moment (a block, a double click, both sent one), the answer is
+  // the current status instead of an error: a refused request shows as an error in the browser console.
   async sendRequest(me: number, otherId: number): Promise<FriendshipStatusDto> {
     this.assertNotSelf(me, otherId);
     await this.assertUserExists(otherId);
 
+    if (await this.chatService.isBlockedBetween(me, otherId)) {
+      return this.currentStatus(me, otherId, true);
+    }
     const existing = await this.findPair(me, otherId);
     if (existing) {
-      this.throwAlreadyLinked(getFriendshipStatus(existing, me));
+      return { status: getFriendshipStatus(existing, me) };
     }
 
     try {
@@ -148,8 +159,7 @@ export class FriendsService
       const code = (error as { code?: string }).code;
       // both clicked at the same time
       if (code === UNIQUE_VIOLATION) {
-        const row = await this.findPair(me, otherId);
-        this.throwAlreadyLinked(getFriendshipStatus(row, me));
+        return this.currentStatus(me, otherId);
       }
       if (code === FOREIGN_KEY_VIOLATION) {
         throw new NotFoundException('User not found');
@@ -163,12 +173,16 @@ export class FriendsService
 
   // accepts a request they sent me
   async acceptRequest(me: number, otherId: number): Promise<FriendshipStatusDto> {
+    if (await this.chatService.isBlockedBetween(me, otherId)) {
+      return this.currentStatus(me, otherId, true);
+    }
     const result = await this.friendshipRepository.update(
       { requesterId: otherId, addresseeId: me, status: 'pending' },
       { status: 'accepted' },
     );
+    // cancelled or already accepted meanwhile
     if (!result.affected) {
-      throw new NotFoundException('No pending friend request from this user');
+      return this.currentStatus(me, otherId);
     }
     this.chatGateway.emitFriendsChanged(me, otherId);
     return { status: 'friends' };
@@ -182,7 +196,7 @@ export class FriendsService
       status: 'pending',
     });
     if (!result.affected) {
-      throw new NotFoundException('No pending friend request from this user');
+      return this.currentStatus(me, otherId);
     }
     this.chatGateway.emitFriendsChanged(me, otherId);
     return { status: 'none' };
@@ -195,8 +209,9 @@ export class FriendsService
       addresseeId: otherId,
       status: 'pending',
     });
+    // already accepted or rejected meanwhile
     if (!result.affected) {
-      throw new NotFoundException('No pending friend request to this user');
+      return this.currentStatus(me, otherId);
     }
     this.chatGateway.emitFriendsChanged(me, otherId);
     return { status: 'none' };
@@ -214,10 +229,30 @@ export class FriendsService
       )
       .execute();
     if (!result.affected) {
-      throw new NotFoundException('This user is not your friend');
+      return this.currentStatus(me, otherId);
     }
     this.chatGateway.emitFriendsChanged(me, otherId);
     return { status: 'none' };
+  }
+
+  // opens my chat with a friend, and creates it the first time
+  // no chat when we are not friends or one of us blocked the other in the chat
+  async openChat(me: number, otherId: number): Promise<FriendChatDto> {
+    this.assertNotSelf(me, otherId);
+    if (await this.chatService.isBlockedBetween(me, otherId)) {
+      return { conversationId: null, blocked: true };
+    }
+    if (getFriendshipStatus(await this.findPair(me, otherId), me) !== 'friends') {
+      return { conversationId: null };
+    }
+    const conversation = await this.chatService.findOrCreateConversation(me, otherId);
+    return { conversationId: conversation.id };
+  }
+
+  // my status with this user right now
+  private async currentStatus(me: number, otherId: number, blocked = false): Promise<FriendshipStatusDto> {
+    const status = getFriendshipStatus(await this.findPair(me, otherId), me);
+    return blocked ? { status, blocked } : { status };
   }
 
   // finds the row between two users
@@ -243,16 +278,5 @@ export class FriendsService
     if (!exists) {
       throw new NotFoundException('User not found');
     }
-  }
-
-  // throws the right 409 message
-  private throwAlreadyLinked(status: FriendshipStatus): never {
-    if (status === 'friends') {
-      throw new ConflictException('You are already friends');
-    }
-    if (status === 'pending_received') {
-      throw new ConflictException('This user already sent you a request, accept it instead');
-    }
-    throw new ConflictException('You already sent a request to this user');
   }
 }

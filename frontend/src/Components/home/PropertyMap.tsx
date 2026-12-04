@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import {APIProvider, AdvancedMarker, Map} from '@vis.gl/react-google-maps';
-import { Home as HomeIcon } from 'lucide-react';
+import { Home as HomeIcon, MapPinOff } from 'lucide-react';
 
 
 
@@ -27,6 +27,7 @@ interface PropertyMapProps {
     cameraProps: MapCameraProps;
     apiKey: string;
     currencyLabel: string;
+    unavailableLabel: string;
 
     onCameraChanged: (camera: MapCameraProps) => void;
     onMarkerClick: (marker: MapMarker) => void;
@@ -40,8 +41,19 @@ export const PropertyMap: React.FC<PropertyMapProps> = ({
     onCameraChanged,
     onMarkerClick,
     currencyLabel,
+    unavailableLabel,
 }) => {
     const [hoveredMarker, setHoveredMarker] = useState<string | null>(null);
+
+    if (!apiKey || !mapId) {
+        return (
+            <div className="w-full h-[40vh] min-h-[260px] mt-4 rounded-3xl border border-gray-100 bg-white shadow-sm flex flex-col items-center justify-center gap-3 px-6 text-center">
+                <MapPinOff className="w-10 h-10 text-gray-300" />
+                <p className="text-sm font-bold text-gray-500">{unavailableLabel}</p>
+            </div>
+        );
+    }
+
     return (
             <div className="w-full h-[65vh] md:h-[80vh]  min-h-[380px] md:min-h-[550px] mt-4 rounded-3xl overflow-hidden shadow-2xl border border-gray-100">
             <APIProvider apiKey={apiKey}>

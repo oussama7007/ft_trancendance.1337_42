@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { DragEvent } from "react";
 import { ArrowLeft, ArrowRight, Bell, BellOff, MessageSquareOff } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import ConversationList from "./ConversationList";
 import MessageList from "./MessageList";
 import MessageInput from "./MessageInput";
+import type { MessageInputHandle } from "./MessageInput";
 import ChatAvatar from "./ChatAvatar";
 import PeerProfilePanel from "./PeerProfilePanel";
 import type { Language } from "../../types";
@@ -11,12 +13,14 @@ import { ChatApiError, chatService } from "../../services/chatService";
 import type { ApiConversation, ApiListingRef, ApiMessage } from "../../services/chatService";
 import { translations } from "../../translations";
 import { chatError, type ChatErrorMessage } from "./chatErrorFormatter";
-import { fmt, formatLastSeen } from "./chatUtils";
+import { finishSend, reserveSend, syncSendLimits, type SendKind } from "./sendLimits";
+import { fmt, formatLastSeen, idFromParam } from "./chatUtils";
 import ChatHandshake from "../handshakes/ChatHandshake";
 import { useChat } from "../../context/chatContextValue";
 import ConfirmDialog from "./ConfirmDialog";
 import type { ConfirmAction } from "./ConfirmDialog";
 import StorageFullDialog from "./StorageFullDialog";
+import type { SendOptions } from "./attachments";
 
 interface Thread {
   messages: ApiMessage[];
@@ -58,12 +62,16 @@ function Chat({ lang }: ChatProps) {
   const [reloadKey, setReloadKey] = useState(0);
   const [dialog, setDialog] = useState<{ title: string; description?: string; actions: ConfirmAction[] } | null>(null);
   // Open while a file waits for the user to free storage; resolve(true) sends it, resolve(false) cancels.
-  const [storagePrompt, setStoragePrompt] = useState<{ needed: number; resolve: (send: boolean) => void } | null>(null);
+  const [storagePrompt, setStoragePrompt] = useState<{ needed: number; count: number; resolve: (send: boolean) => void } | null>(null);
+  const messageInputRef = useRef<MessageInputHandle | null>(null);
+  // Files dragged over the conversation: dragenter/dragleave fire for every child, so they are counted.
+  const [draggingFiles, setDraggingFiles] = useState(false);
+  const dragDepthRef = useRef(0);
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const requestedId = Number(searchParams.get("conversationId")) || null;
+  const requestedId = idFromParam(searchParams.get("conversationId"));
   // ?about=<listing id>: the user came from a house's Contact button; the send bar shows that house.
-  const aboutId = Number(searchParams.get("about")) || null;
+  const aboutId = idFromParam(searchParams.get("about"));
   const [aboutListing, setAboutListing] = useState<ApiListingRef | null>(null);
 
   const selectedIdRef = useRef<number | null>(null);
@@ -123,15 +131,21 @@ function Chat({ lang }: ChatProps) {
     };
   }, [searchQuery, reloadKey, requestedId]);
 
+  // Asked only once the conversation is known to be ours, so a wrong id in the URL sends no request.
   useEffect(() => {
-    if (!aboutId || !requestedId) return;
+    if (!aboutId || !requestedId || selectedId !== requestedId) return;
     let cancelled = false;
     chatService
       .getListingRef(requestedId, aboutId)
       .then((listing) => { if (!cancelled) setAboutListing(listing); })
       .catch(() => undefined);
     return () => { cancelled = true; };
-  }, [requestedId, aboutId]);
+  }, [requestedId, aboutId, selectedId]);
+
+  // The server's count of what we already sent (again after a reconnect: a restarted server starts at zero).
+  useEffect(() => {
+    chatService.getSendLimits().then(syncSendLimits).catch(() => undefined);
+  }, [reloadKey]);
 
   const clearAboutListing = useCallback(() => {
     setAboutListing(null);
@@ -403,15 +417,49 @@ function Chat({ lang }: ChatProps) {
     };
   }, [socket, addMessage, markRead, setTyping, removeMessage]);
 
+  // The server counts a send only once its checks passed (a file over the storage quota is counted too).
+  function countedByServer(err: unknown, kind: SendKind): boolean {
+    if (!(err instanceof ChatApiError) || err.status < 400 || err.status >= 500) return true;
+    return kind === "upload" && (err.code === "QUOTA" || err.code === "SERVER_STORAGE_FULL");
+  }
+
+  function afterSendError(err: unknown, kind: SendKind, sendId: string) {
+    finishSend(kind, sendId, countedByServer(err, kind));
+    // Refused anyway (another device): take the server's count again.
+    if (err instanceof ChatApiError && err.status === 429) {
+      chatService.getSendLimits().then(syncSendLimits).catch(() => undefined);
+    }
+  }
+
+  // Same message as a refused send, without sending the request.
+  function showTooFast(report?: (message: ChatErrorMessage) => void) {
+    const message = chatError(new ChatApiError("Too fast", 429, "RATE_LIMIT"), "sendError");
+    if (report) report(message);
+    else setError(() => message);
+  }
+
   async function handleSendText(content: string): Promise<boolean> {
     if (!selected) return false;
     setError(null);
+    const slot = reserveSend("text");
+    if (!slot.ok) {
+      showTooFast();
+      return false;
+    }
     try {
       const listingId = shownListing?.id;
-      addMessage(await chatService.sendMessage(selected.id, content, listingId));
+      const result = await chatService.sendMessage(selected.id, content, listingId);
+      const saved = result.id !== undefined;
+      if (result.id !== undefined) addMessage(result);
+      finishSend("text", slot.id, saved);
       if (listingId) clearAboutListing();
+      // The house was deleted while its card waited in the send bar: the card is gone, and the chat says why.
+      if (result.listingRemoved) {
+        setError(() => (l: Language) => (saved ? translations[l].chat.listingGoneSentWithout : translations[l].chat.listingGone));
+      }
       return true;
     } catch (err) {
+      afterSendError(err, "text", slot.id);
       setError(() => chatError(err, "sendError"));
       return false;
     }
@@ -423,36 +471,95 @@ function Chat({ lang }: ChatProps) {
     caption: string,
     duration?: number,
     onProgress?: (percent: number) => void,
+    options: SendOptions = {},
   ): Promise<boolean> {
     if (!selected) return false;
     const conversationId = selected.id;
-    setError(null);
+    const report = options.onError;
+    if (!report) setError(null);
 
-    // Check the storage before every upload, so a big video is not uploaded for nothing.
-    // If the check itself fails, the server still checks the quota below.
-    const storage = await chatService.getStorage().catch(() => null);
+    const firstSlot = reserveSend("upload");
+    if (!firstSlot.ok) {
+      showTooFast(report);
+      return false;
+    }
+    let sendId = firstSlot.id;
+
+    // Check the storage before every upload, so a big video is not uploaded for nothing
+    // (files sent together were checked all at once). If the check fails, the server still checks below.
+    const storage = options.storageChecked ? null : await chatService.getStorage().catch(() => null);
     if (storage && storage.used + file.size > storage.limit && !(await waitForFreeSpace(file.size))) {
+      finishSend("upload", sendId, false);
       return false;
     }
 
     for (;;) {
       try {
-        addMessage(await chatService.sendAttachment(conversationId, file, fileName, caption, duration, onProgress));
+        addMessage(await chatService.sendAttachment(conversationId, file, fileName, caption, duration, onProgress, options.signal));
+        finishSend("upload", sendId, true);
         return true;
       } catch (err) {
+        afterSendError(err, "upload", sendId);
+        // Stopped by the user: nothing to report.
+        if (err instanceof DOMException && err.name === "AbortError") return false;
         // Storage filled up meanwhile (another tab, a race): ask again instead of just failing.
         if (err instanceof ChatApiError && err.code === "QUOTA") {
-          if (await waitForFreeSpace(file.size)) continue;
-          return false;
+          if (!(await waitForFreeSpace(file.size))) return false;
+          const nextSlot = reserveSend("upload");
+          if (!nextSlot.ok) {
+            showTooFast(report);
+            return false;
+          }
+          sendId = nextSlot.id;
+          continue;
         }
-        setError(() => chatError(err, "sendError"));
+        const message = chatError(err, "sendError");
+        if (report) report(message);
+        else setError(() => message);
         return false;
       }
     }
   }
 
-  function waitForFreeSpace(needed: number): Promise<boolean> {
-    return new Promise((resolve) => setStoragePrompt({ needed, resolve }));
+  function waitForFreeSpace(needed: number, count = 1): Promise<boolean> {
+    return new Promise((resolve) => setStoragePrompt({ needed, count, resolve }));
+  }
+
+  // Files sent together: one storage check for all of them, before the first upload.
+  async function ensureSpace(needed: number, count: number): Promise<boolean> {
+    const storage = await chatService.getStorage().catch(() => null);
+    if (!storage || storage.used + needed <= storage.limit) return true;
+    return waitForFreeSpace(needed, count);
+  }
+
+  const canDropFiles = Boolean(selected && !selected.blockedByMe && !selected.blockedByPeer);
+  const draggedFiles = (event: DragEvent) => canDropFiles && Array.from(event.dataTransfer.types).includes("Files");
+
+  function handleDragEnter(event: DragEvent) {
+    if (!draggedFiles(event)) return;
+    event.preventDefault();
+    dragDepthRef.current += 1;
+    setDraggingFiles(true);
+  }
+
+  function handleDragOver(event: DragEvent) {
+    if (!draggedFiles(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+  }
+
+  function handleDragLeave(event: DragEvent) {
+    if (!draggedFiles(event)) return;
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setDraggingFiles(false);
+  }
+
+  function handleDrop(event: DragEvent) {
+    if (!draggedFiles(event)) return;
+    event.preventDefault();
+    dragDepthRef.current = 0;
+    setDraggingFiles(false);
+    messageInputRef.current?.addFiles(Array.from(event.dataTransfer.files));
   }
 
   function closeStoragePrompt(send: boolean) {
@@ -600,7 +707,20 @@ function Chat({ lang }: ChatProps) {
           />
         </div>
 
-        <div className={`${showList ? "hidden" : "flex"} h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--color-background)] lg:flex`}>
+        <div
+          className={`${showList ? "hidden" : "flex"} relative h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--color-background)] lg:flex`}
+          onDragEnter={handleDragEnter}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+        >
+          {draggingFiles && (
+            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-4">
+              <div className="flex h-full w-full items-center justify-center rounded-2xl border-2 border-dashed border-[var(--color-accent)] bg-[var(--color-surface)]/90 p-6 text-center text-base font-bold text-[var(--color-accent-dark)] shadow-lg">
+                {t.chat.tray.dropHere}
+              </div>
+            </div>
+          )}
           {selected ? (
             <>
               <div className="flex min-w-0 shrink-0 items-center gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-2 shadow-sm sm:gap-3 sm:px-4 sm:py-3 lg:px-6">
@@ -706,9 +826,11 @@ function Chat({ lang }: ChatProps) {
                 ) : (
                   <MessageInput
                     key={selected.id}
+                    ref={messageInputRef}
                     lang={lang}
                     onSendText={handleSendText}
                     onSendAttachment={handleSendAttachment}
+                    onEnsureSpace={ensureSpace}
                     onTyping={handleTypingSignal}
                     onError={(message) => setError(() => message)}
                     listing={shownListing}
@@ -749,6 +871,7 @@ function Chat({ lang }: ChatProps) {
         <StorageFullDialog
           lang={lang}
           needed={storagePrompt.needed}
+          count={storagePrompt.count}
           onSend={() => closeStoragePrompt(true)}
           onCancel={() => closeStoragePrompt(false)}
         />

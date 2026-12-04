@@ -172,7 +172,19 @@ export function ChatProvider({ currentUserId, lang, children }: ChatProviderProp
     const newSocket = io(wsUrl, { withCredentials: true });
     newSocket.on("connect", () => setSocket(newSocket));
 
+    // After a password change the server closes the old live connection. This tab got a new cookie,
+    // so it connects again; a session that was really ended is refused and stops after a few tries.
+    let retriesLeft = 0;
+    let retryTimer: number | undefined;
+    newSocket.on("sessionChanged", () => { retriesLeft = 3; });
+    newSocket.on("disconnect", (reason) => {
+      if (reason !== "io server disconnect" || retriesLeft <= 0) return;
+      retriesLeft -= 1;
+      retryTimer = window.setTimeout(() => newSocket.connect(), 1500);
+    });
+
     return () => {
+      window.clearTimeout(retryTimer);
       newSocket.disconnect();
       setSocket(null);
       setUnreadTotal(0);
