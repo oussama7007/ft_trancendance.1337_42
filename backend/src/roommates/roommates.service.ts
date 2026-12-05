@@ -108,7 +108,7 @@ export class RoommatesService {
     return this.toResponse(post, []);
   }
 
-  async assertRoomHasPlace(listingId: number, clientId: number) {
+  async assertCanJoinRoom(listingId: number, clientId: number) {
     const post = await this.postRepository.findOneBy({
       listing: { id: listingId },
     });
@@ -126,6 +126,13 @@ export class RoommatesService {
 
     if (!cameForTheRoom) {
       return;
+    }
+
+    if (post.genderPreference !== 'any') {
+      const client = await this.userRepository.findOneBy({ id: clientId });
+      if (client?.gender !== post.genderPreference) {
+        throw new ForbiddenException('This room is not open to your gender');
+      }
     }
 
     const members = (await this.findMembers([listingId])).get(listingId) ?? [];

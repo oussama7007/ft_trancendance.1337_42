@@ -66,7 +66,7 @@ export class HandshakeService {
     const ownerId = await this.getListingOwnerId(listingId);
     this.assertParticipant(userId, ownerId, clientId);
     await this.assertAccepted(listingId, clientId);
-    await this.roommatesService.assertRoomHasPlace(listingId, clientId);
+    await this.roommatesService.assertCanJoinRoom(listingId, clientId);
 
     await this.handshakeRepository
       .createQueryBuilder()
