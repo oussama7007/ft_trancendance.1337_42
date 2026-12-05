@@ -10,6 +10,7 @@ import { IsNull, Repository } from 'typeorm';
 import { ChatGateway } from '../chat/chat.gateway.js';
 import { InterestRequest, InterestRequestStatus } from '../chat/entities/interest-request.entity.js';
 import { Listing } from '../listings/listing.entity.js';
+import { RoommatesService } from '../roommates/roommates.service.js';
 import { ChatHandshakeDto, HandshakeResponseDto } from './dto/handshake-response.dto.js';
 import { Handshake } from './entities/handshake.entity.js';
 import { toResponse } from './handshake.utils.js';
@@ -21,6 +22,7 @@ export class HandshakeService {
     @InjectRepository(Listing) private readonly listingRepository: Repository<Listing>,
     @InjectRepository(InterestRequest) private readonly interestRequestRepository: Repository<InterestRequest>,
     private readonly chatGateway: ChatGateway,
+    private readonly roommatesService: RoommatesService,
   ) {}
 
   // finds every listing of a chat from its accepted interest requests
@@ -64,6 +66,7 @@ export class HandshakeService {
     const ownerId = await this.getListingOwnerId(listingId);
     this.assertParticipant(userId, ownerId, clientId);
     await this.assertAccepted(listingId, clientId);
+    await this.roommatesService.assertRoomHasPlace(listingId, clientId);
 
     await this.handshakeRepository
       .createQueryBuilder()
