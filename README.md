@@ -1,929 +1,833 @@
-# iRent — Profile, Settings & Security Changes
+*This project has been created as part of the 42 curriculum by moel-hai, noaziki, oadouz, oait-si-, sellyani.*
 
-This document summarizes the profile, settings, authentication, security, validation, and deployment changes made to the iRent project: profile editing improvements, email validation fixes, name length reduction, password reset crash prevention, SMS 2FA removal, and the new **TOTP Two-Factor Authentication (2FA)** system.
+# iRent
 
-It includes visual flow diagrams for each feature and one complete system overview.
+**Student housing in Morocco: find a home or a roommate and talk directly with the owner. No broker.**
 
----
+iRent is our ft_transcendence project at 1337 Khouribga, built by a team of five.
 
-## Table of Contents
+## Table of contents
 
-1. [Overview at a Glance](#overview-at-a-glance)
-2. [Complete System Flow](#complete-system-flow)
-3. [Email Validation Fixes](#email-validation-fixes)
-4. [Name Length Reduction](#name-length-reduction)
-5. [Password Reset Crash Fix](#password-reset-crash-fix)
-6. [Profile, Settings, and UI Improvements](#profile-settings-and-ui-improvements)
-7. [Runtime and Deployment Updates](#runtime-and-deployment-updates)
-8. [TOTP Two-Factor Authentication (2FA)](#totp-two-factor-authentication-2fa)
-   - [Enrollment Flow](#enrollment-flow)
-   - [Login Flow with TOTP](#login-flow-with-totp)
-   - [Google OAuth + TOTP](#google-oauth--totp)
-   - [Disable & Recovery](#disable--recovery)
-9. [Google Authentication](#google-authentication)
-   - [Architecture Overview](#architecture-overview)
-   - [Google Account Linking Flow](#google-account-linking-flow)
-   - [Google Sign-in Flow](#google-sign-in-flow)
-   - [Reauthentication Before Linking](#reauthentication-before-linking)
-   - [TOTP Interaction with Google Authentication](#totp-interaction-with-google-authentication)
-   - [Security Decisions](#security-decisions)
-10. [Database Schema](#database-schema)
-11. [Environment Variables](#environment-variables)
-12. [All Files Changed](#all-files-changed)
-13. [Manual Test Flow](#manual-test-flow)
-14. [Resources](#resources)
+1. [Description](#description)
+2. [Instructions](#instructions)
+3. [Team information](#team-information)
+4. [Project management](#project-management)
+5. [Technical stack](#technical-stack)
+6. [Database schema](#database-schema)
+7. [Features list](#features-list)
+8. [Modules](#modules)
+9. [Individual contributions](#individual-contributions)
+10. [Resources](#resources)
+11. [Known limitations](#known-limitations)
+12. [More documentation](#more-documentation)
 
 ---
 
-## Overview at a Glance
+## Description
 
-| Area | What Changed | Why |
-|------|-------------|-----|
-| **Email parsing** | Frontend `type="email"` → `type="text"` + `validator.isEmail()`; Backend `@IsEmail()` on DTOs | Invalid emails were blocked by the browser before the app could show a translated error |
-| **Name max length** | 50 → 20 characters (backend + frontend + translations) | Updated product requirement |
-| **Password reset** | Added validation decorators to `VerifyPasswordResetDto` & `ResetPasswordDto` | Missing `email` caused `TypeError: Cannot read properties of undefined` → 500 crash |
-| **Profile & settings** | Editable names, resilient profile text, updated security/legal UI, and localized actions | More reliable profile management and clearer account controls |
-| **Runtime & deployment** | Updated container startup, backend readiness checks, environment loading, and default Compose services | More predictable local/container startup |
-| **TOTP 2FA** | New authenticator-app 2FA with QR codes, encrypted secrets, recovery codes | Industry-standard 2FA compatible with Google Authenticator, Microsoft Authenticator, etc. |
+### The problem
+
+A student who moves to a new city in Morocco often pays a broker 300 to 600 DH just to meet an owner. They also spend days searching door to door. Owners have the opposite problem: they rent to people they know nothing about.
+
+We checked this before writing any code, by talking with students and property owners in Khouribga. Our first users are 1337 Khouribga students.
+
+### Our answer
+
+iRent connects students directly with property owners. A student finds an apartment or a room on a live map, talks to the owner in real time and can secure a place before arriving in the city. Before saying yes, the owner can see who they are renting to: a profile, and reviews from people who really rented with that person.
+
+### Key features
+
+- **Map search**: listings and rooms appear on a live Google map as price markers. Filters (city, type, price, bedrooms), sorting and pagination.
+- **Interest requests and real-time chat**: a student sends a request about a listing. When the owner accepts, a chat opens. Messages, photos, videos, files and voice messages arrive live, with typing indicator, read receipts and online status.
+- **Trust system**: when a rental really happens, the owner and the tenant both confirm a *handshake*. Only then can they review each other, so every review comes from a real rental.
+- **Roommates**: post a room in your place or find one, on the same platform and the same map.
+- **Accounts**:
+  - sign-up with an email code, or with Google
+  - two-factor authentication with an authenticator app
+  - editable profiles with an avatar, public profile pages
+  - friends with online status
+- **Owner dashboard**: views, contacts and the most viewed listings over the last 7, 30 or 90 days.
+- **Three languages**: English, French and Arabic, with a fully mirrored right-to-left layout in Arabic.
+- **Security and operations**: the app is only served over HTTPS (through nginx), and Prometheus and Grafana monitor it.
+
+### How it fits together
+
+```
+ Browser (React single-page app)
+    |  HTTPS and secure WebSocket on https://localhost:8443
+    v
+ nginx  (TLS, security headers, http -> https)
+    |-- /            -> frontend   (React, served by Vite)
+    |-- /api/        -> backend    (NestJS REST API)
+    `-- /socket.io/  -> backend    (Socket.IO gateway)
+                           |
+                           | TypeORM
+                           v
+                       PostgreSQL 17
+
+ Prometheus  <- backend /metrics, postgres-exporter, node-exporter
+ Grafana     <- Prometheus          (http://localhost:3001)
+```
+
+Only nginx (port 8443) and Grafana (port 3001) are reachable from outside Docker. Prometheus only answers on the machine that runs Docker. The backend, the frontend and the database have no published port.
 
 ---
 
-## Complete System Flow
-
-This single diagram shows how authentication works end-to-end, including where TOTP fits in.
-
-```
-┌──────────────────────────────────────────────────────────────────────────────┐
-│                         iRent Authentication System                          │
-└──────────────────────────────────────────────────────────────────────────────┘
-
-  USER                                                    BACKEND (NestJS)           DATABASE
-─────────                                               ─────────────           ─────────
-
- ┌─────────────┐                                          ┌──────────────────┐       ┌─────────┐
- │  Login Page │                                          │  POST /auth/login  │       │  user   │
- │  (React)    │──────── email + password ───────────────►│  validateCredentials│────►│ (TypeORM)│
- └─────────────┘                                          └────────┬──────────┘       └─────────┘
-                                                    │                           │
-                                                    │ password correct?       │
-                                                    ▼                           │
-                                          ┌──────────────────┐                │
-                                          │  totpEnabled?    │◄───────────────┘
-                                          └────────┬─────────┘
-                                                   │
-              ┌────────────────────────┬───────────┴───────────┐
-              │ NO (Case A)            │ YES (Case B)          │
-              ▼                        ▼                        │
-   ┌──────────────────┐      ┌──────────────────────────┐       │
-   │ Issue JWT + set  │      │ Create login challenge   │       │
-   │ HttpOnly cookie  │      │ (5 min TTL, single-use)  │       │
-   └──────────────────┘      └─────────────┬────────────┘       │
-                                           │                    │
-                                           ▼                    │
-                              ┌──────────────────┐              │
-                              │ Return to frontend │              │
-                              │ requires2FA=true   │              │
-                              └──────────┬─────────┘              │
-                                         │                       │
-                                         ▼                       │
-                            ┌──────────────────┐                 │
-                            │ Frontend shows TOTP│                 │
-                            │ code entry form    │                 │
-                            └──────────┬─────────┘                 │
-                                       │                          │
-                                       ▼                          │
-                           ┌──────────────────┐                  │
-                           │ User enters 6-    │                  │
-                           │ digit code or     │                  │
-                           │ recovery code     │                  │
-                           └──────────┬─────────┘                  │
-                                      │                           │
-                                      ▼                           │
-                           ┌──────────────────┐                  │
-                           │ POST /auth/2fa/   │                  │
-                           │ totp/login/verify │                  │
-                           └──────────┬─────────┘                  │
-                                      │                           │
-                             valid?   │   invalid                 │
-                                  ┌───┴───┐                       │
-                                  │ YES   │                       │
-                                  ▼       ▼                       │
-                    ┌──────────────────┐  ↑ 401 Unauthorized       │
-                    │ Issue JWT + set  │                           │
-                    │ HttpOnly cookie  │                           │
-                    └──────────────────┘                           │
-```
-
----
-
-## Email Validation Fixes
-
-### The Problem
-
-The email input used `type="email"`, which triggers the **browser's native HTML5 validation**. When a user typed `test.com` (missing `@domain`), the browser blocked submission with its own English tooltip *before* the app's JavaScript validation ran. The translated "invalid email" error never appeared.
-
-### The Fix
-
-Changed all email inputs from `type="email"` to `type="text"` with `inputMode="email"`:
-
-- Keeps the mobile email keyboard (@ and .com buttons)
-- Browser stays out of the way
-- App's `validator.isEmail()` check runs and shows a localized error
-
-### Visual Flow
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│  User types: test.com  (invalid email — missing @domain)    │
-└─────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────┐
-│  OLD: type="email"                                          │
-│  Browser intercepts submit                                  │
-│  → Shows English tooltip: "Please fill out this field"      │
-│  → App validation never runs                                │
-│  → User sees non-translatable browser message               │
-└─────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────┐
-│  NEW: type="text" + inputMode="email"                       │
-│  Browser does NOT block                                     │
-│  → App runs: validator.isEmail("test.com") → false          │
-│  → Shows: t.invalidEmail                                    │
-│     ┌─────────────────────────────────────────────────┐     │
-│     │ AR: "أدخل بريداً إلكترونياً صحيحاً."             │     │
-│     │ EN: "Enter a valid email address."              │     │
-│     │ FR: "Veuillez saisir une adresse e-mail valide."│     │
-│     └─────────────────────────────────────────────────┘     │
-└─────────────────────────────────────────────────────────────┘
-```
-
-### Files Changed
-
-| File | Change |
-|------|--------|
-| `frontend/src/Pages/LoginPage.tsx` | Email input type + validator check |
-| `frontend/src/Pages/SignUpPage.tsx` | Email input type + validator check |
-| `frontend/src/Components/settings/EmailChangeSettings.tsx` | Email input type + validator check |
-| `frontend/src/Components/auth/ForgotPasswordModal.tsx` | Email input type + validator check |
-| `frontend/src/translations.ts` | Added `invalidEmail` in AR/EN/FR |
-| `backend/src/auth/dto/login.dto.ts` | Added `@IsEmail()` decorator |
-| `backend/src/auth/dto/reset-password.dto.ts` | Added `@IsEmail()` decorator |
-
----
-
-## Name Length Reduction
-
-### The Problem
-
-First name and last name were capped at **50 characters** everywhere. The requirement changed to **20 characters maximum**.
-
-### The Fix
-
-Changed `@MaxLength(50)` → `@MaxLength(20)` in backend DTOs, service length checks, frontend input `maxLength`, and all translation messages.
-
-### Visual Flow
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│  User enters a 30-character first name                      │
-└─────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────┐
-│  OLD: maxLength = 50                                        │
-│  → Accepted (30 ≤ 50)                                       │
-└─────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────┐
-│  NEW: maxLength = 20                                        │
-│  → Frontend input blocks at 20 chars                        │
-│  → Backend rejects if > 20 with:                            │
-│     "Name is too long. Maximum 20 characters."              │
-│     (translated in AR/EN/FR)                                │
-└─────────────────────────────────────────────────────────────┘
-```
-
-### Files Changed
-
-| File | Change |
-|------|--------|
-| `backend/src/profile/dto/update-profile.dto.ts` | `@MaxLength(50)` → `@MaxLength(20)` |
-| `backend/src/auth/auth.service.ts` | `length > 50` → `length > 20` |
-| `frontend/src/Pages/SignUpPage.tsx` | `maxLength={50}` → `maxLength={20}` |
-| `frontend/src/Components/settings/EditableNameField.tsx` | `maxLength={50}` → `maxLength={20}` |
-| `frontend/src/translations.ts` | `nameTooLong` message → 20 characters |
-
----
-
-## Password Reset Crash Fix
-
-### The Problem
-
-`VerifyPasswordResetDto` and `ResetPasswordDto` had **no validation decorators**. When a request was sent without an `email` field, `data.email.trim()` threw:
-
-```
-TypeError: Cannot read properties of undefined (reading 'trim')
-```
-
-This produced a **500 Internal Server Error** instead of a clean 400 Bad Request.
-
-### The Fix
-
-Added `@IsEmail()` on `email` and `@IsString() @IsNotEmpty()` on `code` (and `newPassword`) to both DTOs. The global `ValidationPipe` now rejects invalid requests before the handler runs.
-
-### Visual Flow
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│  Request: POST /auth/password/reset/verify                  │
-│  Body: { "code": "123456" }   ← email is missing!           │
-└─────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────┐
-│  OLD: No validation on DTO                                  │
-│  Service: data.email.trim()                                 │
-│  → TypeError: Cannot read properties of undefined           │
-│  → 500 Internal Server Error                                │
-└─────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────┐
-│  NEW: @IsEmail() on email field                             │
-│  ValidationPipe runs BEFORE the handler                     │
-│  → "email must be an email"                                 │
-│  → 400 Bad Request with validation details                  │
-└─────────────────────────────────────────────────────────────┘
-```
-
-### Files Changed
-
-| File | Change |
-|------|--------|
-| `backend/src/auth/dto/verify-password-reset.dto.ts` | Added `@IsEmail()`, `@IsString()`, `@IsNotEmpty()` |
-| `backend/src/auth/dto/reset-password.dto.ts` | Added `@IsEmail()`, `@IsString()`, `@IsNotEmpty()` |
-
----
-
-## Profile, Settings, and UI Improvements
-
-The profile and settings experience was updated alongside the authentication work:
-
-- **Editable profile names:** first name and last name can be edited independently from Settings, with save/cancel/loading states and the new 20-character limit.
-- **Email and password settings:** email changes continue through the verification flow, while password changes use the shared password-strength and validation UI.
-- **Security settings:** the previous SMS-focused section was replaced with the authenticator-app TOTP setup, verification, recovery-code, disable, and regeneration flows described below.
-- **Profile content resilience:** long descriptions and social profile values wrap instead of overflowing narrow layouts. The LinkedIn label also includes screen-reader text while retaining the icon presentation.
-- **Property titles:** long property titles in the details drawer are truncated to a readable 40-character preview while preserving the full title in the element tooltip.
-- **Removed obsolete profile UI:** the unused `CINCard` component was removed.
-- **Legal copy:** privacy/legal content now describes encrypted TOTP secrets and hashed recovery codes instead of phone/SMS verification data.
-- **Localization:** Arabic, English, and French translations were expanded for TOTP setup, login verification, recovery, security status, validation errors, and the updated settings labels.
-
-### Frontend validation behavior
-
-Email fields use `type="text"` with `inputMode="email"`, allowing the application to run `validator.isEmail()` and display translated errors instead of letting browser-native email validation replace them. Sign-up also validates alphabetic names, Arabic names, calendar-valid dates, the 18-year age requirement, and the 20-character name limit before sending requests.
-
----
-
-## Runtime and Deployment Updates
-
-- Added `validator` to both backend and frontend dependencies for consistent email validation.
-- Updated backend environment loading to look for both the project-level `.env` and the backend-local `.env`.
-- Disabled TypeScript incremental output in the backend build configuration.
-- Changed the backend container entrypoint to `bash start.sh`, so startup initialization and migrations run through the project startup script.
-- Updated Docker Compose backend health checks to wait for `/auth/me` and accept both authenticated (`200`) and unauthenticated (`401`) responses as evidence that the API is ready.
-- Disabled the Prometheus, Grafana, PostgreSQL exporter, and node exporter services in the default Compose stack while retaining their configuration as commented reference blocks.
-- Removed the unused Twilio dependency and the active SMS DTOs, service, routes, entities, and user fields. Historical SMS migrations remain only as migration history.
-
----
-
-## TOTP Two-Factor Authentication (2FA)
-
-### What is TOTP?
-
-TOTP (Time-Based One-Time Password, RFC 6238) is the standard used by **Google Authenticator, Microsoft Authenticator, Authy**, and similar apps. It generates a 6-digit code that changes every 30 seconds based on a shared secret and the current time.
-
-### Why authenticator TOTP?
-
-The project now uses authenticator-app TOTP as its only 2FA method. SMS 2FA was removed from the active backend and frontend because it required an external SMS provider and added a second, unused authentication path. TOTP works **offline after setup** and is compatible with Google Authenticator, Microsoft Authenticator, Authy, and similar apps.
-
-### SMS removal flow
-
-```text
-┌──────────────────────┐     ┌─────────────────────────┐     ┌──────────────────┐
-│ Settings / Login UI  │     │ NestJS authentication   │     │ User database    │
-│                      │     │                         │     │                  │
-│ TOTP only            │────►│ TOTP setup + login      │────►│ Encrypted secret │
-│ No phone/SMS fields  │     │ No SMS provider path    │     │ Recovery hashes  │
-└──────────────────────┘     └─────────────────────────┘     └──────────────────┘
-```
-
-Historical SMS migration files are retained only as database history; they are not loaded as active entities or routes.
-
----
-
-### Enrollment Flow (Enable 2FA)
-
-This is what happens when a user turns on authenticator 2FA in Settings.
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│  STEP 1: User clicks "Enable Authenticator 2FA"                     │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  STEP 2: Enter current password                                     │
-│  Frontend → POST /auth/2fa/totp/setup                               │
-│  Backend verifies password                                          │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  STEP 3: Backend generates:                                         │
-│    • Cryptographically secure random secret (base32)                │
-│    • Encrypts it with AES-256-GCM (key from env var)                │
-│    • Creates an otpauth:// provisioning URI                         │
-│    • Generates an enrollment token (5-minute TTL)                   │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  STEP 4: Backend returns to frontend:                               │
-│    • Provisioning URI (otpauth://totp/iRent:email?secret=...)        │
-│    • Enrollment token                                               │
-│    • Secret as text for manual entry in authenticator apps          │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  STEP 5: User scans QR with Google Authenticator                    │
-│  App starts generating 6-digit codes every 30 seconds               │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  STEP 6: User enters 6-digit code from app                          │
-│  Frontend → POST /auth/2fa/totp/verify-setup                        │
-│  Backend verifies code against secret                               │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  STEP 7: On success:                                                │
-│    • totpEnabled = true                                             │
-│    • Encrypted secret stored in DB                                  │
-│    • 8 recovery codes generated + SHA-256 hashed                    │
-│    • Recovery codes shown ONCE to user                              │
-│    • Enrollment record deleted                                      │
-└─────────────────────────────────────────────────────────────────────┘
-```
-
----
-
-### Login Flow with TOTP
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│  User logs in with email + password                                 │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  Backend verifies password                                          │
-│  ┌─────────────────────────────────────────────────────────────┐   │
-│  │  TOTP NOT enabled?  →  Issue JWT immediately               │   │
-│  │  TOTP enabled?      →  Create login challenge              │   │
-│  └─────────────────────────────────────────────────────────────┘   │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼ (TOTP enabled path)
-┌─────────────────────────────────────────────────────────────────────┐
-│  Backend returns: { requiresTwoFactor: true, challengeToken }       │
-│  Frontend shows: "Open your authenticator app..."                   │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  User enters 6-digit code OR recovery code                          │
-│  Frontend → POST /auth/2fa/totp/login/verify                        │
-│  Backend:                                                           │
-│    • Verify TOTP code (RFC 6238 implementation, ±1 time-step window)│
-│    • OR verify recovery code (single-use, hashed)                   │
-│    • Challenge: single-use, 5-min TTL, max 5 attempts               │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-              ┌───────────┴───────────┐
-              │ VALID                 │ INVALID
-              ▼                       ▼
-┌──────────────────────┐   ┌──────────────────────┐
-│ Issue JWT + set      │   │ 401 Unauthorized     │
-│ HttpOnly cookie      │   │ Attempt counter++    │
-│ Login complete       │   │ Max 5 → lockout      │
-└──────────────────────┘   └──────────────────────┘
-```
-
----
-
-### Google OAuth + TOTP
-
-Google OAuth authenticates identity, but **TOTP is enforced by iRent regardless of login method**. Google cannot bypass TOTP.
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│  User clicks "Sign in with Google"                                  │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  Google OAuth verified                                              │
-│  Backend finds local iRent user by googleId/googleEmail             │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-              ┌───────────┴───────────┐
-              │ NO TOTP               │ HAS TOTP
-              ▼                       ▼
-   ┌──────────────────┐     ┌──────────────────────┐
-   │ Issue JWT        │     │ Create TOTP challenge│
-   │ immediately      │     │ (same as email login)│
-   └──────────────────┘     └──────────────────────┘
-```
-
----
-
-### Disable & Recovery Codes
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│  DISABLE 2FA                                                        │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  User clicks "Disable authenticator 2FA" in Settings                │
-│  Frontend → POST /auth/2fa/totp/disable                             │
-│  Body: { currentPassword, code }                                    │
-│  Backend verifies:                                                  │
-│    1. Current password correct                                      │
-│    2. TOTP code OR recovery code valid                              │
-│  If valid: totpEnabled=false, secret cleared, recovery codes deleted│
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  REGENERATE RECOVERY CODES                                          │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  User clicks "Regenerate recovery codes"                            │
-│  Frontend → POST /auth/2fa/totp/regenerate-recovery                 │
-│  Backend verifies password, deletes old codes, generates 8 new ones │
-│  New codes shown ONCE; old codes invalidated                        │
-└─────────────────────────────────────────────────────────────────────┘
-```
-
----
-
-## Google Authentication
-
-This section documents how Google Sign-in and Google Account Linking work in the iRent application using OpenID Connect (OIDC) with ID Tokens.
-
-### Architecture Overview
-
-Google Authentication in iRent follows **OpenID Connect (OIDC)**, which is an identity layer on top of OAuth 2.0. The application does **not** use the OAuth Implicit Flow and does **not** request access to Google APIs. It only needs to verify the user's Google identity.
-
-#### Key Technical Concepts
-
-| Concept | Explanation |
-|---------|-------------|
-| **OAuth 2.0** | An authorization framework that enables third-party applications to obtain limited access to user accounts. |
-| **OpenID Connect (OIDC)** | An identity layer on top of OAuth 2.0 that provides user authentication and profile information via ID Tokens. |
-| **Google ID Token** | A JWT (JSON Web Token) issued by Google that contains claims about the authenticated user, including the `sub` (subject) identifier. |
-| **Token Signature Verification** | Cryptographic verification that the ID Token was issued by Google and has not been tampered with. |
-| **Token Audience Validation** | Checking that the `aud` claim in the ID Token matches the application's `GOOGLE_CLIENT_ID`, ensuring the token was issued for this application. |
-| **Token Issuer Validation** | Checking that the `iss` claim identifies Google as the issuer (`accounts.google.com` or `https://accounts.google.com`). |
-| **Google `sub` Claim** | The stable, unique identifier for a Google account. Used to link Google identities to iRent users. |
-| **Identity Linking** | Associating a Google account (`sub`) with an existing iRent user account. |
-| **HTTP-only Cookies** | Session cookies set by the backend with `HttpOnly` flag, preventing client-side JavaScript access and reducing XSS risk. |
-
-### Important Files
-
-| File | Responsibility |
-|------|----------------|
-| `backend/src/auth/auth.controller.ts` | HTTP endpoints: `POST /auth/google/login`, `POST /auth/google/link` |
-| `backend/src/auth/auth.service.ts` | Google ID Token verification, user lookup, session issuance, linking with reauthentication |
-| `backend/src/auth/dto/google-credential.dto.ts` | Request DTO for Google credential, current password, and TOTP code |
-| `backend/src/auth/user.entity.ts` | Database fields: `googleId`, `googleEmail` |
-| `frontend/src/Pages/LoginPage.tsx` | Google Sign-in button using Google Identity Services ID Token |
-| `frontend/src/Components/settings/GoogleAccountSettings.tsx` | Google Account linking button using Google Identity Services ID Token |
-| `frontend/src/main.tsx` | Google OAuth provider initialization with `VITE_GOOGLE_CLIENT_ID` |
-
-### Google Account Linking Flow
-
-This flow connects an existing iRent account to a Google account. It is user-initiated from Settings and requires reauthentication.
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│  STEP 1: User signs in to their existing iRent account              │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  STEP 2: User opens Settings → Connected Accounts                   │
-│  User clicks "Connect Google"                                       │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  STEP 3: Google Identity Services returns an ID Token               │
-│  Frontend receives: credential (ID Token)                           │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  STEP 4: Backend reauthentication                                   │
-│  POST /auth/google/link                                             │
-│  Body: { credential, currentPassword, code }                        │
-│  Backend verifies:                                                  │
-│    • JWT session is valid (JwtAuthGuard)                            │
-│    • Current password matches (if account has password)             │
-│    • TOTP code is valid (if TOTP is enabled)                        │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  STEP 5: Backend verifies Google ID Token                           │
-│  • verifyIdToken({ idToken, audience: GOOGLE_CLIENT_ID })           │
-│  • Validates signature, expiration, issuer, and audience            │
-│  • Requires email_verified = true                                   │
-│  • Extracts Google sub claim                                        │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  STEP 6: Backend checks for conflicts                               │
-│  • Search user by googleId                                          │
-│  • If Google account linked to another iRent user → 409 Conflict    │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  STEP 7: Link accounts                                              │
-│  • user.googleId = Google sub                                       │
-│  • user.googleEmail = Google email                                  │
-│  • Save to database                                                 │
-└─────────────────────────────────────────────────────────────────────┘
-```
-
-### Google Sign-in Flow
-
-This flow allows users to sign in using their linked Google account. **No automatic account creation or linking occurs.**
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│  STEP 1: User clicks "Sign in with Google" on Login Page            │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  STEP 2: Google Identity Services returns an ID Token               │
-│  Frontend receives: credential (ID Token)                           │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  STEP 3: Frontend sends ID Token to backend                         │
-│  POST /auth/google/login                                            │
-│  Body: { credential }                                               │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  STEP 4: Backend verifies Google ID Token                           │
-│  • verifyIdToken({ idToken, audience: GOOGLE_CLIENT_ID })           │
-│  • Validates signature, expiration, issuer, and audience            │
-│  • Requires email_verified = true                                   │
-│  • Extracts Google sub claim                                        │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  STEP 5: Backend searches user by googleId ONLY                     │
-│  ┌─────────────────────────────────────────────────────────────┐   │
-│  │ User found?  →  Continue to TOTP/JWT                         │   │
-│  │ Not found? →  401 GOOGLE_ACCOUNT_NOT_LINKED                  │   │
-│  └─────────────────────────────────────────────────────────────┘   │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼ (TOTP enabled path)
-┌─────────────────────────────────────────────────────────────────────┐
-│  STEP 6: If TOTP enabled, create login challenge                    │
-│  Return: requiresTwoFactor=true, challengeToken                     │
-│  Frontend shows TOTP code entry form                                │
-└─────────────────────────────────────────────────────────────────────┘
-                          │
-                          ▼ (no TOTP)
-┌─────────────────────────────────────────────────────────────────────┐
-│  STEP 7: Issue iRent JWT session                                    │
-│  • JWT contains sub: user.id                                        │
-│  • Set HttpOnly access_token cookie                                 │
-│  • Return user data                                                 │
-└─────────────────────────────────────────────────────────────────────┘
-```
-
-### Reauthentication Before Linking
-
-Connecting an external identity provider is a sensitive operation. Before linking Google, the backend requires:
-
-1. **Valid JWT session** — enforced by `JwtAuthGuard` on `POST /auth/google/link`
-2. **Current password** — required for accounts that use password authentication. The backend verifies it with `bcrypt.compare()`. Never accepts a user ID from the frontend; the account ID always comes from the JWT.
-3. **TOTP verification** — required when TOTP is enabled. Accepts either a valid TOTP code or an unused recovery code.
-
-If reauthentication fails, the linking is rejected with `401 Unauthorized`.
-
-### TOTP Interaction with Google Authentication
-
-When a user signs in with Google and TOTP is enabled on their iRent account:
-
-1. Google ID Token is verified successfully
-2. User is found by `googleId`
-3. Backend creates a TOTP login challenge (5-minute TTL, max 5 attempts)
-4. Frontend shows TOTP code entry form
-5. User enters TOTP code or recovery code
-6. Backend verifies and issues the normal iRent JWT session
-
-This ensures Google Sign-in is subject to the same second-factor protection as email/password sign-in.
-
-### Security Decisions
-
-| Decision | Justification |
-|----------|---------------|
-| **ID Token only (no Access Token)** | Eliminates the OAuth Implicit Flow. ID Tokens are specifically designed for authentication and are verified cryptographically. |
-| **Backend verifies every ID Token** | Frontend-provided identity claims are never trusted. `google-auth-library` verifies signature, issuer, audience, and expiration. |
-| **`sub` is the only linking key** | Google email can change and is not a stable identifier. `sub` is the canonical Google account identifier per OpenID Connect. |
-| **No email-based auto-linking** | Prevents account takeover if a Google email matches an existing iRent email but the accounts are unrelated. |
-| **No automatic account creation via Google** | Google remains an additional sign-in method for existing accounts only. New accounts must use email/password registration. |
-| **Reauthentication required for linking** | Prevents session hijacking from leading to Google account linkage. |
-| **Unique constraint on `googleId`** | Database-level protection against linking one Google account to multiple iRent users. |
-| **HTTP-only session cookie** | Protects the JWT from XSS theft. |
-
-### Database Fields for External Identity Linking
-
-| Field | Type | Nullable | Description |
-|-------|------|----------|-------------|
-| `googleId` | varchar | Yes | Google `sub` claim. Unique constraint prevents duplicate linking. |
-| `googleEmail` | varchar | Yes | Google account email. Supplementary information only, never used for lookup. |
-
-### API Endpoints
-
-| Endpoint | Method | Auth | Description |
-|----------|--------|------|-------------|
-| `POST /auth/google/login` | POST | Public | Verify Google ID Token and sign in linked user |
-| `POST /auth/google/link` | POST | JWT required | Link Google account to authenticated iRent user |
-| `GET /auth/security` | GET | JWT required | Returns `googleEmail` and `googleLinked` status |
-
-### Registration Flow (Unchanged)
-
-Normal registration remains email/password based:
-
-1. User submits first name, last name, email, date of birth, gender
-2. Backend creates a registration session and sends a verification code
-3. User verifies the code via email
-4. User sets a password and completes registration
-5. Backend hashes the password and creates the user account
-
-Google cannot be used to create new accounts.
-
-
-## Database Schema
-
-| Column | Type | Nullable | Default | Description |
-|--------|------|----------|---------|-------------|
-| `totpEnabled` | boolean | No | `false` | Whether TOTP 2FA is active |
-| `totpSecretEncrypted` | text | Yes | — | AES-256-GCM encrypted TOTP secret |
-| `totpLastUsedStep` | varchar | Yes | — | Last used TOTP time step (replay prevention) |
-
-### New tables
-
-**`totp_enrollment`** — pending enrollment + login challenges
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `id` | serial PK | Primary key |
-| `userId` | integer FK → user(id) | User owning the enrollment/challenge |
-| `secretEncrypted` | text | Encrypted TOTP secret (during setup) |
-| `tokenHash` | varchar(64) unique | SHA-256 hash of challenge token |
-| `expiresAt` | timestamptz | Expiration (5 minutes) |
-| `attempts` | integer | Failed attempt counter (max 5) |
-
-**`totp_recovery_codes`** — single-use recovery codes
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `id` | serial PK | Primary key |
-| `userId` | integer FK → user(id) | User owning the code |
-| `codeHash` | varchar(128) | SHA-256 hash of recovery code |
-| `used` | boolean | Whether code has been used |
-| `usedAt` | timestamptz | When code was used |
-
-### Schema diagram
-
-```
-┌──────────────┐      ┌──────────────────────┐      ┌─────────────────────┐
-│     user     │      │    totp_enrollment   │      │   totp_recovery_codes│
-├──────────────┤      ├──────────────────────┤      ├─────────────────────┤
-│ id (PK)      │      │ id (PK)              │      │ id (PK)             │
-│ email        │      │ userId (FK→user)     │      │ userId (FK→user)    │
-│ passwordHash │      │ secretEncrypted      │      │ codeHash            │
-│ totpEnabled  │      │ tokenHash (unique)   │      │ used (boolean)      │
-│ totpSecret   │      │ expiresAt            │      │ usedAt              │
-│   Encrypted  │      │ attempts             │      │                     │
-│ totpLastUsed │      └──────────────────────┘      └─────────────────────┘
-│   Step       │             ▲                                               │
-└──────────────┘             │                                               │
-       ▲                     │                                               │
-       └─────────────────────┴───────────────────────────────────────────────┘
-              (1 user → many enrollment records / recovery codes)
-```
-
----
-
-## Environment Variables
-
-Add to `backend/.env`:
-
-```bash
-# Required for TOTP secret encryption (32 bytes = 64 hex characters)
-# Generate with: openssl rand -hex 32
-TOTP_ENCRYPTION_KEY=your64characterhexkeyhere
-```
-
-There is no SMS provider variable anymore. The active application flow uses authenticator-app TOTP only.
-
-**Important:** Never commit `TOTP_ENCRYPTION_KEY` to version control. It must be exactly 64 hex characters (32 bytes) for AES-256-GCM.
-
----
-
-## All Files Changed
-
-### Backend — New Files
-
-| File | Purpose |
-|------|---------|
-| `backend/src/auth/totp.service.ts` | TOTP generation/verification, base32 handling, AES-256-GCM encryption, provisioning URI, and recovery codes |
-| `backend/src/auth/totp-enrollment.entity.ts` | Pending enrollment + login challenge entity |
-| `backend/src/auth/totp-recovery-code.entity.ts` | Recovery code entity (hashed, single-use) |
-| `backend/src/auth/dto/setup-totp.dto.ts` | Setup request DTO (current password) |
-| `backend/src/auth/dto/verify-totp-setup.dto.ts` | Setup verification DTO (token + code) |
-| `backend/src/auth/dto/verify-totp-login.dto.ts` | Login verification DTO (challenge + code) |
-| `backend/src/auth/dto/disable-totp.dto.ts` | Disable TOTP DTO |
-| `backend/src/auth/dto/regenerate-recovery-codes.dto.ts` | Regenerate codes DTO |
-| `backend/src/migrations/1795300000000-AddTotpTwoFactor.ts` | Database migration |
-
-### Backend — Modified Files
-
-| File | Change |
-|------|--------|
-| `backend/src/auth/user.entity.ts` | Added `totpEnabled`, `totpSecretEncrypted`, and `totpLastUsedStep`; removed active SMS fields |
-| `backend/src/auth/auth.service.ts` | Added TOTP enrollment, login challenge, recovery-code, disable, and regeneration logic; applied TOTP to password and Google login |
-| `backend/src/auth/auth.controller.ts` | Added TOTP setup, verification, login, disable, and recovery endpoints; removed SMS routes |
-| `backend/src/auth/auth.module.ts` | Registered only the TOTP entities and service |
-| `backend/src/auth/dto/google-credential.dto.ts` | Removed `accessToken` field; added `currentPassword` and `code` for reauthentication |
-| `backend/src/auth/dto/login.dto.ts` | Added `@IsEmail()` decorator |
-| `backend/src/auth/dto/verify-password-reset.dto.ts` | Added validation decorators (fixes 500 crash) |
-| `backend/src/auth/dto/reset-password.dto.ts` | Added validation decorators (fixes 500 crash) |
-| `backend/src/data-source.ts` | Registered TOTP entities and removed the legacy active login-challenge entity |
-| `backend/package.json` | Removed the unused Twilio dependency |
-| `backend/src/auth/sms-verification.service.ts` | Removed obsolete SMS provider service |
-| `backend/src/auth/dto/phone-number.dto.ts` | Removed obsolete SMS DTO |
-| `backend/src/auth/dto/verify-phone.dto.ts` | Removed obsolete SMS DTO |
-| `backend/src/auth/dto/disable-sms-2fa.dto.ts` | Removed obsolete SMS DTO |
-| `backend/src/auth/login-challenge.entity.ts` | Removed obsolete SMS challenge entity |
-| `backend/src/auth/dto/verify-login-2fa.dto.ts` | Removed obsolete SMS login DTO |
-
-### Backend — Earlier Changes (this session)
-
-| File | Change |
-|------|--------|
-| `backend/src/profile/dto/update-profile.dto.ts` | Name max length 50 → 20 |
-| `backend/src/auth/auth.service.ts` | Name length check 50 → 20 |
-
-### Frontend
-
-| File | Change |
-|------|--------|
-| `frontend/src/Components/settings/SecuritySettings.tsx` | TOTP-only security UI with password confirmation, setup instructions, QR/provisioning step, verification, recovery codes, disable, and regeneration; fixed visible button states |
-| `frontend/src/Pages/LoginPage.tsx` | TOTP-only login challenge form for email/password and Google OAuth; removed SMS challenge UI |
-| `frontend/src/Pages/SettingsPage.tsx` | Updated the security section label from SMS security to authenticator security |
-| `frontend/src/data/legalContent.ts` | Replaced SMS/phone privacy wording with encrypted TOTP and hashed recovery-code wording |
-| `frontend/src/Pages/SignUpPage.tsx` | Email input `type="text"` + `validator.isEmail()` validation |
-| `frontend/src/Components/auth/ForgotPasswordModal.tsx` | Email input `type="text"` + `validator.isEmail()` validation |
-| `frontend/src/Components/settings/EmailChangeSettings.tsx` | Email input `type="text"` + `validator.isEmail()` validation |
-| `frontend/src/Components/settings/EditableNameField.tsx` | Name max length 50 → 20 |
-| `frontend/src/Pages/SignUpPage.tsx` | Name max length 50 → 20 |
-| `frontend/src/translations.ts` | TOTP strings + `invalidEmail` + `nameTooLong` in AR/EN/FR |
-
----
-
-## Manual Test Flow
+## Instructions
 
 ### Prerequisites
 
-1. Install dependencies: `cd backend && npm install`
-2. Set `TOTP_ENCRYPTION_KEY` in `.env` (run `openssl rand -hex 32`)
-3. Ensure the TOTP migration has run: `npm run migration:run`
-4. Start backend: `npm run start:dev`
-5. Start frontend: `npm run dev` (Vite HMR auto-refreshes)
+| What | Notes |
+|---|---|
+| Docker Engine with the Compose plugin | `docker compose` (Compose v2). We use Docker 29 and Compose 5. |
+| GNU make | Optional: every `make` rule is a short `docker compose` command. |
+| Google Chrome, latest stable version | The browser we develop and test with. |
+| A Google Cloud project | A **Maps JavaScript API** key, a **vector Map ID**, and an **OAuth 2.0 client ID** of type *Web application*. |
+| A Gmail account with an app password | Used to send the sign-up, email-change and password-reset codes. |
+| openssl | Only to generate the secrets below. |
+| Free ports | `8443` (the app), `3001` (Grafana), `9090` (Prometheus, local only). |
 
-### Test 1: Enable TOTP 2FA
+### 1. Get the code
 
-1. Log in to iRent
-2. Go to **Settings → Security**
-3. Find **Authenticator Two-Factor Authentication** section
-4. Click **Enable authenticator 2FA**
-5. Enter your current password
-6. Scan the QR code with Google Authenticator / Microsoft Authenticator
-7. Enter the 6-digit code from the app
-8. **Save the 8 recovery codes shown** — they appear only once
-9. Click **Done**
+```bash
+git clone git@github.com:oussama7007/ft_trancendance.1337_42.git
+cd ft_trancendance.1337_42
+```
 
-### Test 2: Log in with TOTP
+### 2. Create the `.env` file
 
-1. Log out
-2. Log in with email + password
-3. After password is accepted, you'll see: "Open your authenticator app and enter the current 6-digit code"
-4. Enter the code from your authenticator app
-5. You should be logged in with JWT cookie set
+Every service reads one `.env` file at the root of the repository. git ignores it, so never commit real secrets. Start from the example:
 
-### Test 3: Log in with Recovery Code
+```bash
+cp .env.example .env
+```
 
-1. Start login, reach TOTP step
-2. Instead of the authenticator code, enter one of the 8 recovery codes
-3. Login succeeds; that recovery code is now marked as used and cannot be reused
+Then fill in the values:
 
-### Test 4: Disable TOTP
+| Variable | What to put |
+|---|---|
+| `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` | The database name, user and password. PostgreSQL creates them on the first start. |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | The same three values as above. |
+| `DB_HOST`, `DB_PORT` | Keep `database` and `5432` (the Docker service name and port). |
+| `JWT_SECRET` | A long random string, for example the output of `openssl rand -base64 48`. |
+| `TOTP_ENCRYPTION_KEY` | Exactly 64 hex characters: `openssl rand -hex 32`. It encrypts the 2FA secrets in the database. |
+| `FRONTEND_URL`, `PUBLIC_API_URL`, `VITE_API_URL` | Keep `https://localhost:8443`, `https://localhost:8443/api` and `https://localhost:8443/api`. |
+| `MAIL_USER`, `MAIL_PASSWORD` | A Gmail address and an app password for it (Google Account, then Security, then 2-Step Verification, then App passwords). |
+| `GOOGLE_CLIENT_ID`, `VITE_GOOGLE_CLIENT_ID` | The same OAuth client ID twice. In Google Cloud, add `https://localhost:8443` to its *Authorized JavaScript origins*. |
+| `VITE_GOOGLE_MAPS_API_KEY` | A key with the Maps JavaScript API enabled. |
+| `VITE_GOOGLE_MAPS_MAP_ID` | A **vector** Map ID. The 3D map and our custom markers need it. |
+| `DEMO_OWNER_PASSWORD` | The password of the four demo owner accounts created with the sample data. |
+| `GF_SECURITY_ADMIN_USER`, `GF_SECURITY_ADMIN_PASSWORD` | The Grafana login. Always set them: without them Grafana falls back to `admin` / `admin`. |
 
-1. Go to **Settings → Security → Authenticator 2FA** section
-2. Click **Disable authenticator 2FA**
-3. Enter current password + a valid TOTP code (or unused recovery code)
-4. TOTP is disabled; all recovery codes are cleared
+`SMS_2FA_ENABLED`, `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` are still in the example file, but the code no longer reads them. You can leave them as they are.
 
-### Test 5: Invalid Email Shows Localized Error
+### 3. Build and start
 
-1. On Login or Sign-up page, type `test.com` (no `@domain`)
-2. Click submit
-3. You should see the translated "invalid email" message, **not** a browser tooltip:
-   - **AR**: "أدخل بريداً إلكترونياً صحيحاً."
-   - **EN**: "Enter a valid email address."
-   - **FR**: "Veuillez saisir une adresse e-mail valide."
+```bash
+make            # same as: docker compose up -d --build
+make ps         # all containers should be "running" or "healthy"
+```
+
+The first start takes a few minutes. The startup order is:
+
+1. PostgreSQL starts.
+2. The backend waits until PostgreSQL is healthy, runs the database migrations (they also insert the sample data), then starts.
+3. nginx starts once the backend answers.
+
+### 4. Open the app
+
+| What | Address |
+|---|---|
+| iRent | **https://localhost:8443** |
+| Grafana (dashboards) | http://localhost:3001, with the login from `.env`. Open the **iRent overview** dashboard. |
+| Prometheus (targets, alerts) | http://localhost:9090, only from the machine that runs Docker |
+
+The HTTPS certificate is self-signed: it is created when the nginx image is built. The first time, the browser shows a warning. Choose *Advanced*, then *Proceed to localhost*. Plain `http://localhost:8443` is redirected to HTTPS.
+
+### 5. Try it
+
+- **Create an account** with a real email address (you receive a 6-digit code), or sign in with Google.
+- **Or use a demo owner**: `salma.owner@irent.local`, `hassan.owner@irent.local`, `imane.owner@irent.local` or `youssef.owner@irent.local`. The password is your `DEMO_OWNER_PASSWORD`.
+- **Test the real-time features** (chat, online status, handshake, friends): open a private window, or a second browser profile, with another account.
+
+The migrations add **54 sample listings in 10 Moroccan cities** and **2 roommate posts**. This is test data for development and evaluation. Real users and listings come from the sign-up and the *Add a listing* page.
+
+### Make commands
+
+| Command | What it does |
+|---|---|
+| `make` or `make up` | Build the images and start everything in the background |
+| `make build` | Only build the images |
+| `make ps` | Show the containers and their state |
+| `make logs` | Follow all logs (`make backend` or `make frontend` for one service) |
+| `make stop` and `make start` | Stop or start the existing containers |
+| `make down` | Stop and remove the containers. The database is kept. |
+| `make fclean` | Remove the containers, the volumes (**this deletes the database**) and the local images |
+| `make re` | `make fclean`, then `make up` |
+
+### Running the tests
+
+The backend has unit tests written with Vitest. Run them inside the running backend container:
+
+```bash
+docker compose exec backend npm test
+```
 
 ---
 
-## Security Summary
+## Team information
 
-| Security measure | Implementation |
-|-----------------|----------------|
-| TOTP secret at rest | AES-256-GCM encrypted; key from `TOTP_ENCRYPTION_KEY` env var |
-| Secret never exposed | Not returned in profile APIs; shown only once during setup |
-| Login challenge | Single-use, 5-minute TTL, max 5 attempts |
-| TOTP replay prevention | ±1 time-step window (30s each side for clock drift) |
-| Recovery codes | SHA-256 hashed, single-use, invalidated after use |
-| Disable 2FA | Requires password + valid TOTP or recovery code |
-| No JWT before 2FA | JWT issued only after TOTP verification succeeds |
-| Google OAuth | Cannot bypass TOTP; same challenge flow applied |
-| Input validation | `class-validator` on all DTOs + `validator.isEmail()` on frontend |
+| Member | Login | Role(s) | Area of responsibility |
+|---|---|---|---|
+| Oussama Ait Si Hamou | `oait-si-` | **Product Owner**, Developer | Authentication (sign-up, Google sign-in, 2FA), profile, settings, account security, design system |
+| Said Ellyani | `sellyani` | **Project Manager**, Developer | Home page, map search, listings search, languages and right-to-left layout, dashboard page, legal pages |
+| Oussama Adouz | `oadouz` | **Technical Lead**, Developer | Roommates, listing creation and file upload, analytics backend, monitoring |
+| Nouhaila Aziki | `noaziki` | Developer | Real-time chat (WebSockets), interest requests, chat attachments and voice messages, notifications |
+| Mohamed El haia | `moel-hai` | Developer | Trust system (handshake and reviews), friends, public profile, HTTPS with nginx |
+
+What each role meant for us:
+
+- **Product Owner (oait-si-)**: keeps the product vision and the list of features, decides priorities with the team, checks that finished work matches what users need, and is the contact for evaluators and peers.
+- **Project Manager (sellyani)**: organizes our meetings and planning, follows progress and deadlines, and makes sure blockers are raised and solved quickly.
+- **Technical Lead (oadouz)**: leads the architecture and stack decisions with the team, keeps the repository and the Docker setup consistent, and reviews the critical changes.
+- **Developers (all five of us)**: each of us builds one product area from start to end: the backend module, the database migration, the frontend pages, the translations in three languages, the validation on both sides and the tests. Everyone also reviews other members' pull requests.
+
+---
+
+## Project management
+
+### How we organized the work
+
+- **Split by product area, one owner per area** (see the table above). Each owner built the whole feature: API, database, pages, translations and validation. This way, everybody can explain their part from the database to the screen.
+- **Shared parts** were changed by everyone through pull requests: the two frameworks, the ORM, the Docker setup, the translation file and the design system.
+- **Three meetings a week** to share progress, blockers and the next tasks, and to agree on anything that touches more than one area.
+- **Before coding** we validated the idea with interviews in Khouribga. Then we chose the modules together and gave each one an owner. We wrote this down in a short project proposal.
+
+### Tools
+
+- **GitHub Issues and GitHub Projects** for tasks and bugs: what to do, who does it, and what is done.
+- **Git workflow**: `develop` is the integration branch. Every feature has its own branch (`feature/chat`, `feature/frontend`, `feature/profile-settings`, `feature/monitoring`, `feature/roommate`, `feature/dashboard-backend`...). It goes into `develop` through a pull request reviewed by another member. The history runs from September to December 2026, with **more than 25 merged pull requests**.
+- **Conventional commit messages** (`feat(chat): ...`, `fix(auth): ...`), so the history says what changed and where.
+- **Docker Compose and a Makefile**, so every member runs exactly the same stack with one command.
+
+### Communication
+
+- **Discord** for daily communication between meetings.
+- **Our three weekly meetings** for planning and for decisions that affect the whole team.
+
+---
+
+## Technical stack
+
+We use TypeScript from end to end.
+
+### Frontend
+
+| Technology | What we use it for |
+|---|---|
+| React 19 + TypeScript | Single-page application |
+| Vite 8 | Dev server and build tool |
+| React Router 7 | Pages and protected routes |
+| Tailwind CSS 4 | Styling, plus our own components in `frontend/src/Components/ui` |
+| socket.io-client | Chat, presence, notifications and live updates |
+| @vis.gl/react-google-maps | Google map with our own HTML markers |
+| Recharts | Charts of the owner dashboard |
+| validator.js | Form validation in the browser |
+| qrcode.react | The 2FA QR code, drawn in the browser |
+| Lucide, react-icons | Icons |
+| Geist, Noto Sans Arabic | Fonts for Latin and Arabic text |
+
+### Backend
+
+| Technology | What we use it for |
+|---|---|
+| NestJS 12 on Node.js 24 | REST API split into modules: `auth`, `profile`, `users`, `listings`, `roommates`, `chat`, `friends`, `handshake`, `reviews`, `analytics`, `metrics` |
+| Socket.IO 4 (`@nestjs/websockets`) | WebSocket gateway |
+| TypeORM | Entities, repositories and 31 versioned migrations |
+| class-validator, class-transformer | Validation of every request body, parameter and query |
+| bcrypt (cost 12) | Password hashing |
+| @nestjs/jwt, cookie-parser | Session as a JWT inside an HttpOnly, Secure cookie |
+| google-auth-library | Checks Google ID tokens (OpenID Connect) on the server |
+| Node.js `crypto` (AES-256-GCM) | Encrypts the TOTP secrets in the database |
+| Multer | File uploads |
+| Nodemailer (Gmail) | Verification and reset emails |
+| prom-client | `GET /metrics` for Prometheus |
+| Vitest | Unit tests |
+
+### Database
+
+**PostgreSQL 17**, accessed through TypeORM.
+
+We chose PostgreSQL because our data is strongly relational: users own listings, a handshake links an owner, a client and a listing, and a review depends on a handshake. PostgreSQL lets the database itself protect these rules with foreign keys and `UNIQUE` and `CHECK` constraints, so a bug in the code cannot break them. Examples:
+
+- one review per person per handshake
+- a rating between 1 and 5
+- only one friendship row per pair of users, even when both send a request at the same time
+
+It also gives us transactions, enum types, time zone aware dates and expression indexes, and it is free and well supported by TypeORM.
+
+### Infrastructure and services
+
+| Technology | What we use it for |
+|---|---|
+| Docker Compose | Starts the whole stack with one command |
+| nginx 1.28 | HTTPS entry point (TLS) and reverse proxy for the app, the API and the WebSocket. Adds security headers and redirects http to https. |
+| Prometheus 3, postgres-exporter, node-exporter | Collects metrics and checks the alert rules |
+| Grafana 13 | Dashboards |
+| Google Maps Platform, Google Identity Services, Gmail | External services: the map, Google sign-in, and emails |
+
+### Why these choices
+
+- **TypeScript everywhere**: one language for the whole team. Anyone can read and review any part of the project.
+- **React**: a component model that fits a page made of cards, drawers and panels. It also has a large ecosystem; we use it for the map and the charts.
+- **NestJS**: a clear structure (modules, controllers, services, dependency injection) that lets five people work in parallel without conflicts. Guards and pipes handle authentication and validation in one place, and it has a built-in WebSocket gateway.
+- **PostgreSQL and TypeORM**: see above. The migrations are in git, so every member gets the same schema, and schema changes are reviewed like code (`synchronize` is off).
+- **Socket.IO** instead of raw WebSockets: rooms per user and per conversation, automatic reconnection, and an easy way to send an event to all of a user's open tabs.
+- **JWT in an HttpOnly, Secure cookie**: JavaScript cannot read the token, which protects it from XSS, and it is only sent over HTTPS. A `sessionVersion` stored in the token lets us sign out every session after a password change.
+- **nginx in front of everything**: one HTTPS address for the pages, the API and the WebSocket. That means no CORS problems, no mixed content, and the backend is never exposed directly.
+- **Tailwind CSS and our own components**: a consistent design system. Its logical classes (`start` / `end`) make the right-to-left layout much easier.
+
+---
+
+## Database schema
+
+All changes to the schema go through **TypeORM migrations** (`backend/src/migrations`, 31 files). The backend runs them every time it starts (`backend/start.sh`). The diagram shows the main tables of the product.
+
+- **Solid lines** are real foreign keys.
+- **Dashed lines** are links that the code checks but that have no foreign key in the database.
+
+```mermaid
+erDiagram
+    user ||--o{ listing : owns
+    listing ||--o| roommate_post : "room offer"
+    user ||--o{ handshakes : "owner or client"
+    listing ||--o{ handshakes : "rental of"
+    handshakes ||--o{ reviews : unlocks
+    user ||--o{ reviews : "writes or receives"
+    user ||--o{ friendships : "requester or addressee"
+    conversations ||--o{ messages : contains
+    listing |o--o{ messages : "shared in"
+    listing ||--o{ listing_views : "viewed"
+    user ||--o{ listing_views : "viewer"
+    user ||..o{ interest_requests : "tenant or owner"
+    listing ||..o{ interest_requests : about
+    interest_requests |o..o| conversations : opens
+    user ||..o{ conversations : "takes part in"
+    user ||..o{ messages : sends
+
+    user {
+        int id PK
+        varchar email UK
+        varchar passwordHash "bcrypt"
+        varchar firstName
+        varchar lastName
+        varchar dateOfBirth
+        varchar avatarUrl "nullable"
+        varchar googleId UK "nullable"
+        boolean totpEnabled
+        text totpSecretEncrypted "AES-256-GCM"
+        int sessionVersion
+    }
+    listing {
+        int id PK
+        int ownerId FK
+        varchar type "apartment house studio riad villa"
+        int price
+        int bedrooms
+        varchar cityEn "also cityFr and cityAr"
+        varchar titleEn "also titleFr and titleAr"
+        text images "nullable"
+        double lat
+        double lng
+    }
+    roommate_post {
+        int id PK
+        int listingId FK, UK
+        int monthlyShare
+        int peopleWanted
+        varchar genderPreference
+    }
+    interest_requests {
+        int id PK
+        int tenantId
+        int ownerId
+        int listingId
+        enum kind "LISTING or ROOMMATE"
+        enum status "PENDING ACCEPTED REJECTED"
+        int conversationId "nullable"
+    }
+    conversations {
+        int id PK
+        int participant_one_id
+        int participant_two_id
+    }
+    messages {
+        int id PK
+        int conversation_id FK
+        int sender_id
+        varchar type "text image video audio file"
+        text content "max 4000 chars"
+        varchar attachment_path "nullable"
+        int listing_id FK "nullable"
+        timestamptz read_at "nullable"
+        timestamptz deleted_at "nullable"
+    }
+    handshakes {
+        int id PK
+        int listing_id FK
+        int owner_id FK
+        int client_id FK
+        boolean owner_approved
+        boolean client_approved
+        timestamptz confirmed_at "nullable"
+    }
+    reviews {
+        int id PK
+        int handshake_id FK
+        int reviewer_id FK
+        int reviewed_id FK
+        varchar role "owner tenant roommate"
+        smallint rating "1 to 5"
+        text comment "1 to 500 chars"
+    }
+    friendships {
+        int id PK
+        int requester_id FK
+        int addressee_id FK
+        varchar status "pending or accepted"
+    }
+    listing_views {
+        int id PK
+        int listingId FK
+        int viewerId FK
+        timestamptz createdAt
+    }
+```
+
+### All tables
+
+| Table | What it stores | Key fields and rules |
+|---|---|---|
+| `user` | Accounts | `email` unique, `passwordHash` (bcrypt), `googleId` unique, `totpSecretEncrypted`, `sessionVersion` |
+| `listing` | Homes to rent | `ownerId` → `user` (cascade), every text in Arabic, French and English, `price`, `bedrooms`, `lat` / `lng` |
+| `roommate_post` | A room offered in a listing | `listingId` → `listing`, unique (one post per listing) |
+| `interest_requests` | "I am interested" requests from a student to an owner | `kind` (`LISTING`, `ROOMMATE`), `status` (`PENDING`, `ACCEPTED`, `REJECTED`), `conversationId` once accepted |
+| `conversations` | One chat between two users | `CHECK participant_one_id <> participant_two_id` |
+| `messages` | Chat messages and attachments | `type` in (`text`, `image`, `video`, `audio`, `file`), content ≤ 4000 chars, `read_at`, `deleted_at`, `listing_id` → `listing` (set to null if the listing is deleted) |
+| `hidden_messages` | Messages someone deleted "for me" | primary key (`message_id`, `user_id`) |
+| `user_blocks` | Users blocked in the chat | primary key (`blocker_id`, `blocked_id`), `CHECK blocker_id <> blocked_id` |
+| `conversation_mutes` | Muted conversations | primary key (`user_id`, `conversation_id`) |
+| `handshakes` | The two-sided rental confirmation | `UNIQUE (listing_id, client_id)`, `CHECK owner_id <> client_id`, `confirmed_at` set when both approved |
+| `reviews` | Reviews unlocked by a handshake | `UNIQUE (handshake_id, reviewer_id)`, `CHECK rating BETWEEN 1 AND 5`, comment 1 to 500 chars, `reviewer_id <> reviewed_id`, `role` in (`owner`, `tenant`, `roommate`) |
+| `friendships` | Friend requests and friends | unique index on `(LEAST(requester_id, addressee_id), GREATEST(requester_id, addressee_id))`, `status` in (`pending`, `accepted`) |
+| `listing_views` | One row per listing view, for the dashboard | index on (`listingId`, `createdAt`) |
+| `registration_session` | A sign-up in progress, before the account exists | `token` (uuid, unique), hashed verification code, expiry, attempt counter |
+| `totp_enrollment` | A 2FA setup in progress | encrypted secret, `tokenHash` unique, expiry, attempts |
+| `totp_login_challenge` | The second login step when 2FA is on | `tokenHash` unique, expiry, attempts |
+| `totp_recovery_codes` | One-time 2FA recovery codes | `codeHash`, `used`, `usedAt` |
+| `password_reset_token` | A password reset in progress | `userId` unique, `tokenHash`, expiry, attempts, `used` |
+| `email_change_challenge` | An email change in progress | `userId` unique, `pendingEmail`, `codeHash`, expiry, attempts |
+
+Almost every table that points to `user` uses `ON DELETE CASCADE`, so deleting an account leaves no orphan rows. The `login_challenge` table and the `phoneNumber`, `phoneVerified` and `sms2faEnabled` columns of `user` remain from the SMS 2FA that we replaced with TOTP. The code no longer uses them.
+
+---
+
+## Features list
+
+| Feature | What it does | Member(s) |
+|---|---|---|
+| Sign-up | Steps with an email verification code (6 digits, valid 5 minutes, stored hashed). Strong password rule (8 to 64 characters, lowercase, uppercase, number, symbol). | oait-si- |
+| Sign-in and sessions | Email and password login. The JWT is kept in an HttpOnly, Secure cookie for 7 days. Changing or resetting the password signs out the other sessions. | oait-si- |
+| Google sign-in | Sign in or sign up with Google, and link a Google account to an existing account (asks for the current password) | oait-si- |
+| Two-factor authentication | Authenticator app (TOTP) with a QR code, 8 single-use recovery codes, and a 2FA step at login | oait-si- |
+| Password reset and email change | Codes sent by email, with expiry, attempt limits and a waiting time before a new code | oait-si- |
+| My profile and settings | Edit names, bio and social links, upload an avatar (initials by default), security settings | oait-si- (chat settings: noaziki) |
+| Public profile | `/users/:id`: another user's name, age, bio, avatar and reviews. Never their email. | moel-hai |
+| Home and map search | Search by city (in any of the 3 languages), type and price, with city suggestions. The map follows the search and geolocation finds the nearest city. | sellyani |
+| Listings page | Cards, filters, sorting and 12 listings per page. The search is kept in the URL, so refresh and the back button keep it. | sellyani |
+| Listing details | A drawer with a photo slider, description, owner and contact button. Your own listings are marked. | sellyani |
+| Add a listing | A form with up to 9 photos or videos and a position picked on the map | oadouz |
+| Delete a listing | Owners can delete their listings and the photos are removed. A listing with reviews is kept to protect the history. | sellyani |
+| Roommates | Post a room (share of the rent, people wanted, gender preference) and search by city, budget and gender. Rooms appear on the home map. | oadouz (contact flow: noaziki, moel-hai) |
+| Interest requests | Contact an owner. The owner accepts or declines from the notifications menu, and the chat opens when they accept. | noaziki |
+| Real-time chat | Messages, typing indicator, online status and last seen, read receipts, unread counters, a listing card inside the conversation | noaziki |
+| Attachments and voice messages | Images, videos (up to 25 MB), files and voice messages with a waveform player. Upload progress, a 200 MB storage quota per user, and a storage manager in the settings. | noaziki |
+| Chat safety | Delete for me or for everyone, block, mute, rate limits (30 messages per minute), desktop notifications | noaziki |
+| Handshake | In the chat header, the owner and the tenant both confirm that the rental happened. The button updates live on both sides. | moel-hai |
+| Reviews | After a confirmed handshake: 1 to 5 stars and a comment, owner ↔ tenant and roommate ↔ roommate, one review per person per handshake. Average and list on the profile. | moel-hai |
+| Friends | Search people, send, accept, reject or cancel requests, remove friends. Live online dot and avatars. Blocked users are hidden. | moel-hai (blocking: noaziki) |
+| Owner dashboard | Views, contacts and active listings, with the change from the previous period. Views per day chart, top listings, 7 / 30 / 90 days. | sellyani (page), oadouz (API) |
+| Languages and RTL | English, French and Arabic everywhere, a language switcher, and a fully mirrored layout in Arabic | sellyani, with every member for their own pages |
+| Privacy Policy and Terms of Service | Real content in 3 languages, linked from the footer | sellyani |
+| Design system | Colors, typography, icons and 11 reusable components | oait-si- |
+| HTTPS | nginx with TLS in front of the whole app. Backend and database ports are closed, and the cookie is only sent over HTTPS. | moel-hai |
+| Monitoring | Metrics from the API, the database and the host, a Grafana dashboard, and alert rules | oadouz |
+| Docker and Makefile | The whole stack with one command | whole team (Makefile: noaziki) |
+
+---
+
+## Modules
+
+### Point calculation
+
+| # | Module (name in the subject) | Type | Points | Member(s) |
+|---|---|---|---|---|
+| 1 | Use a framework for both the frontend and backend (React + NestJS) | Major | 2 | whole team |
+| 2 | Implement real-time features using WebSockets (Socket.IO) | Major | 2 | noaziki |
+| 3 | Allow users to interact with other users (chat, profile, friends) | Major | 2 | noaziki, oait-si-, moel-hai |
+| 4 | Standard user management and authentication | Major | 2 | oait-si-, moel-hai |
+| 5 | Monitoring system with Prometheus and Grafana | Major | 2 | oadouz |
+| 6 | Module of choice: interactive map-based search | Major | 2 | sellyani (rooms on the map: oadouz) |
+| 7 | Use an ORM for the database (TypeORM) | Minor | 1 | whole team |
+| 8 | Custom-made design system with reusable components | Minor | 1 | oait-si- |
+| 9 | Advanced search with filters, sorting and pagination | Minor | 1 | sellyani |
+| 10 | File upload and management system | Minor | 1 | oadouz, oait-si-, noaziki |
+| 11 | Support for multiple languages (3 languages) | Minor | 1 | sellyani, whole team |
+| 12 | Right-to-left (RTL) language support | Minor | 1 | sellyani, whole team |
+| 13 | Remote authentication with OAuth 2.0 (Google) | Minor | 1 | oait-si- |
+| 14 | Complete 2FA system | Minor | 1 | oait-si- |
+| 15 | User activity analytics and insights dashboard | Minor | 1 | sellyani, oadouz |
+| 16 | Module of choice: trust system (handshake and verified reviews) | Minor | 1 | moel-hai |
+
+**6 Major × 2 = 12 points, 10 Minor × 1 = 10 points. Total: 22 points.** The mandatory part needs 14 points. The modules beyond 14 are our bonus modules, and the subject counts at most 5 bonus points.
+
+### Why and how, module by module
+
+#### 1. Framework for frontend and backend (Major)
+- **Why**: a clear structure for a five-person team, and one language (TypeScript) on both sides.
+- **How**: React 19 + Vite on the frontend. NestJS 12 on the backend, with one module per product area, each with a controller, a service, DTOs and entities.
+
+#### 2. Real-time features using WebSockets (Major)
+- **Why**: a chat, online status and notifications are useless if you have to refresh the page.
+- **How**:
+  - A Socket.IO gateway in `backend/src/chat/chat.gateway.ts`. It authenticates each connection with the session cookie and puts every socket in a room for its user, so all the tabs of a user get the events.
+  - Events: `newMessage`, `typing`, `messagesRead`, `presence`, `incomingInterestRequest`, `handshakeChanged`, `friendsChanged`, `friendPresence`, `peerUpdated`, `blockChanged`, `muteChanged` and more.
+  - Disconnections are handled: a user goes offline (with a *last seen* time) only when their last tab closes, and the client reconnects by itself.
+  - Typing events and messages are rate-limited.
+
+#### 3. Allow users to interact with other users (Major)
+- **Why**: renting is a conversation between people who need to trust each other.
+- **How**:
+  - **Chat** (noaziki): send and receive messages in real time, with history, attachments and read receipts.
+  - **Profile system**: your own profile (oait-si-), and a public profile page `/users/:id` that shows a user's information and reviews but never their email (moel-hai).
+  - **Friends system** (moel-hai): add, accept, reject, cancel and remove friends, and see the friends list.
+
+#### 4. Standard user management and authentication (Major)
+- **Why**: every feature of iRent depends on knowing who the user is.
+- **How**:
+  - **Profile update**: names (letters only), bio and social links, validated on both sides (oait-si-).
+  - **Avatar**: upload (5 MB maximum, image types only), with the user's initials as the default avatar (oait-si-).
+  - **Friends and online status**: a live green dot, updated through the WebSocket (moel-hai).
+  - **Profile pages**: `/profile` for yourself and `/users/:id` for others (oait-si-, moel-hai).
+
+#### 5. Monitoring system with Prometheus and Grafana (Major)
+- **Why**: we want to know that the backend and the database are up and fast, and find out *before* a user complains.
+- **How** (oadouz):
+  - Prometheus collects metrics every 15 seconds from three sources:
+    - the backend's own `GET /metrics` (a middleware counts and times every request by route pattern and status)
+    - `postgres-exporter` for the database
+    - `node-exporter` for the host
+  - `monitoring/prometheus/alerts.yml` has 5 alert rules: backend down, database down, high error rate, slow requests, host memory almost full.
+  - The *iRent overview* dashboard and the data source are provisioned from files in the repository.
+  - Grafana requires a login, has no anonymous access and no self sign-up. Prometheus only listens on localhost.
+  - Details: [docs/README-monitoring.md](docs/README-monitoring.md).
+
+#### 6. Module of choice: interactive map-based search (Major)
+
+**Why we chose it.** Renting is about location. A student who is still in another city cannot judge a district name and a price from a list. They need to see where the place is: near the school, near the city center, or far from everything. The map is the main way to search on iRent, so it sits on the home page, next to the search.
+
+**Technical challenges.**
+- **Custom markers**: a 3D *vector* Google map (it needs a Map ID) with our own HTML price markers (Advanced Markers) instead of the default pins, for listings and for rooms.
+- **Map and search stay in sync**: the markers are exactly the results of the API. Typing a city moves the camera, and one resolved city drives the map, the listings and the URL together.
+- **Geolocation**: the browser position finds the nearest supported city and centers a 3D view on it. Without permission, the map shows the whole of Morocco.
+- **Spread markers**: listings of the same city are placed apart, so no marker hides another one.
+- **One details view**: a marker opens the same details drawer as a card, with the same contact flow. The search fields suggest cities in the three languages.
+- **Language independence**: the map works in all three languages and in the right-to-left layout.
+
+**Value for the project.** A student in Casablanca can see in a few seconds where the rooms near 1337 Khouribga are and what they cost, and contact the owner from the marker. Without the map, iRent would be one more list of ads.
+
+**Why it deserves Major status.** It combines an external mapping API, custom marker rendering on a vector map, browser geolocation, and state shared between the map, the filters, the URL and the details drawer, with server-side filtering behind it. It is separate from the *Advanced search* Minor module (number 9), which covers the list of results: filters, sorting and pages. The map module is the geographic side of the search, built on top of it. Its size and complexity are comparable to the other Major modules. Details: [docs/README-ellyani.md](docs/README-ellyani.md).
+
+#### 7. ORM (Minor)
+- **Why**: no hand-written SQL strings, and a schema that lives in git.
+- **How**: TypeORM entities and repositories, 31 migrations run at startup, `synchronize` off. Queries use bound parameters, so user input is never concatenated into SQL.
+
+#### 8. Custom-made design system (Minor)
+- **Why**: five people building pages need the same buttons, inputs and colors, or the site looks like five sites.
+- **How** (oait-si-):
+  - 11 reusable components in `frontend/src/Components/ui`: alert, avatar, badge, button, card, checkbox, dialog, input, label, select, textarea. They are used across the app.
+  - A color palette and typography (Geist, and Noto Sans Arabic for Arabic) defined in `index.css`.
+  - Lucide icons.
+  - Documentation: [frontend/docs/design-system.md](frontend/docs/design-system.md).
+
+#### 9. Advanced search with filters, sorting and pagination (Minor)
+- **Why**: sending every listing to the browser does not scale. The server should only send the page the user is looking at.
+- **How** (sellyani):
+  - `GET /listings` accepts these parameters, and the backend validates every one of them:
+    - filters: city (searched in the 3 languages), type, `minPrice` and `maxPrice`, `minBedrooms`
+    - sorting: `sortBy` and `sortOrder`
+    - pages: `page` and `limit`
+  - One SQL query does the filtering, the sorting and the paging, and returns `{ data, meta }`.
+  - Every sort also uses the `id`, so the pages stay stable.
+  - The filters, the sort and the page are kept in the URL.
+
+#### 10. File upload and management system (Minor)
+- **Why**: a housing platform needs photos, and a chat needs files.
+- **How**:
+  - **Listing photos and videos** (oadouz): up to 9 files of up to 50 MB each, an allowed-type list, and random file names.
+  - **Avatars** (oait-si-): images up to 5 MB.
+  - **Chat attachments** (noaziki):
+    - images (5 MB), videos (25 MB), voice messages (3 MB, 2 minutes) and documents (10 MB)
+    - the type and size are checked in the browser *and* on the server, which also reads the file content
+    - files are stored outside the public folder and served only to the two people in the conversation
+    - previews for images, videos and audio, and a real upload progress bar
+    - a 200 MB quota per user
+    - the user can delete a file, and it is removed from the server once both people have deleted it
+
+#### 11. Multiple languages (Minor)
+- **Why**: our users in Morocco speak Arabic, French and English.
+- **How**:
+  - One typed dictionary (`frontend/src/translations.ts`) with the same keys in the three languages. The build fails if a key is missing.
+  - A language switcher in the navbar. The choice is saved, and the first visit uses the browser language.
+  - No text is written directly in the pages. Each member translated their own pages.
+
+#### 12. Right-to-left support (Minor)
+- **Why**: Arabic is read from right to left, so the whole layout must mirror, not only the text.
+- **How**:
+  - `<html dir="rtl">` in Arabic.
+  - Logical CSS (`start` / `end`) everywhere, plus `rtl:` variants for special cases: arrows, drawers, hover motion and chart axes.
+  - Switching between LTR and RTL needs no reload.
+
+#### 13. Remote authentication with OAuth 2.0 (Minor)
+- **Why**: many students already have a Google account, and signing in with it is faster and avoids one more password.
+- **How** (oait-si-):
+  - The Google Identity Services button gives an ID token. This is OpenID Connect, which is built on top of OAuth 2.0.
+  - The backend checks the token's signature and audience with `google-auth-library` before trusting it.
+  - A new Google user can sign up. An existing user can link Google after typing their current password.
+  - 2FA still applies to Google sign-in.
+
+#### 14. Complete 2FA system (Minor)
+- **Why**: accounts hold private conversations and rental history.
+- **How** (oait-si-):
+  - TOTP (RFC 6238), compatible with Google Authenticator, Microsoft Authenticator and similar apps.
+  - Setup with a QR code drawn in the browser, then confirmation with a first code.
+  - The secret is encrypted with AES-256-GCM in the database. A code cannot be used twice.
+  - The login challenge has an expiry and an attempt limit.
+  - 8 recovery codes, stored hashed and usable once. 2FA can be turned off, and the recovery codes can be regenerated.
+
+#### 15. User activity analytics and insights dashboard (Minor)
+- **Why**: an owner wants to know if people look at their listings and contact them.
+- **How**:
+  - The backend (oadouz) records a view when a signed-in user opens a listing.
+  - `GET /analytics?range=7d|30d|90d` returns views, contacts and active listings, the same numbers for the previous period, the views per day and the top listings.
+  - The page `/dashboard` (sellyani) shows them with Recharts, in three languages and in RTL.
+
+#### 16. Module of choice: trust system, handshake and verified reviews (Minor)
+
+**Why we chose it.** In housing, fake or unfair reviews are the main problem: anyone can rate an owner they never rented from. Our rule is simple: **only people who really rented together can review each other**. This is also what lets a student trust an owner without a broker.
+
+**Technical challenges.**
+- **A two-sided handshake.** The owner and the tenant each approve, and the rental is confirmed (`confirmed_at`) only when both have approved. The rules are:
+  - the owner is the real owner of the listing, read from the database
+  - the tenant is the logged-in user, read from the session cookie, never from the request body
+  - approving is only possible after the owner accepted the tenant's interest request
+  - there is one handshake per listing and tenant
+- **Reviews only after a confirmed handshake**, with roles: owner → tenant, tenant → owner, and roommate ↔ roommate for people who share a roommate post.
+- **Rules in two places**: the service checks them, and the database enforces them too, so even a bug cannot create bad data:
+  - `UNIQUE (listing_id, client_id)`
+  - `UNIQUE (handshake_id, reviewer_id)`
+  - `CHECK rating BETWEEN 1 AND 5`, comment length, reviewer ≠ reviewed, owner ≠ client
+- **Real time**: the handshake button updates live for both people through the Socket.IO gateway (`handshakeChanged`).
+- **History is kept**: a listing that has reviews cannot be deleted.
+
+**Value for the project.** Owners see real feedback on a student before accepting them, and students see the rating and reviews of an owner. Trust comes from the platform, not from a broker. This is the core promise of iRent.
+
+**Why it deserves Minor status.** It is more than a CRUD feature: it has a two-sided state machine, integrity enforced by the database, rules about roles and order, and real-time updates. But it builds on the chat, the listings and the profiles that already exist, and adds two tables and their screens. That is smaller than a Major module, so we claim it as Minor.
+
+---
+
+## Individual contributions
+
+The commit history shows everyone's work: `git log --author=<name>`.
+
+### Oussama Ait Si Hamou (oait-si-): Product Owner, Developer
+
+**Built**
+- The backend's PostgreSQL and TypeORM setup, and the first migration.
+- The whole authentication system:
+  - sign-up in steps with an email code
+  - login and the JWT cookie session
+  - password reset and email change with codes
+  - signing out the other sessions after a password change
+- Google sign-in and account linking with OpenID Connect ID tokens.
+- TOTP two-factor authentication with recovery codes.
+- The profile and settings pages (backend and frontend) and the avatar upload.
+- The design system: 11 reusable components, the palette and the typography.
+- A large cleanup at the end: one exception filter for expected errors, one `api()` function for the frontend calls, and shared validation rules.
+
+**Challenges and solutions**
+- **SMS two-factor authentication** needed an external SMS provider and added a second login path that nobody used. It was replaced with TOTP, which works offline after setup in any authenticator app. The secrets are encrypted at rest, and a code cannot be reused.
+- **Google account linking**: linking by email would let someone take over an iRent account whose email matches their Google email. The backend now checks every ID token itself (signature, issuer, audience, expiry). It links only by Google's stable account id (`sub`), and only after the user types their current password.
+- **The password reset crashed (500)** when a field was missing. Every DTO now has validation decorators.
+- **Expected errors filled the browser console** (wrong password, wrong code). They now come back as clear error codes through one exception filter, so the console stays clean.
+- **Old sessions stayed valid after a password change.** A `sessionVersion` inside the token fixed it: changing the password signs out every other session.
+
+### Said Ellyani (sellyani): Project Manager, Developer
+
+**Built**
+- The home page with the search panel and the map.
+- The listings page with filters, sorting, pagination and the details drawer.
+- The `GET /listings` API, with its migrations and sample data.
+- The three languages and the right-to-left layout.
+- The Privacy Policy and Terms of Service pages.
+- The analytics dashboard page.
+- Deleting listings.
+
+**Challenges and solutions** (more in [docs/README-ellyani.md](docs/README-ellyani.md))
+- **The backend crashed at startup** because PostgreSQL was not ready yet. A healthcheck on the database now makes the backend wait for it.
+- **The search was lost** when changing page, refreshing or going back. The filters, the sort and the page now live in the URL.
+- **The Arabic layout did not mirror**: only the text direction changed. Fixed sides (`left` / `right`) were replaced with logical CSS (`start` / `end`) and `rtl:` variants.
+- **Pages were unstable** when many listings had the same price: a listing could appear on two pages. Every sort now also uses the `id`.
+- **Sample listings pointed to owners who did not exist.** A migration creates four demo owners and adds the foreign key.
+
+### Oussama Adouz (oadouz): Technical Lead, Developer
+
+**Built**
+- The roommates feature: posts saved in the database, search by city, budget and gender, posting steps, and rooms on the home map.
+- The listing creation API and page, with photo and video upload and a position picked on the map.
+- The analytics backend that records listing views.
+- The whole monitoring module:
+  - request metrics in the backend
+  - Prometheus with exporters and alert rules
+  - Grafana with a provisioned dashboard and a login
+
+**Challenges and solutions**
+- **Too many time series**: labelling metrics with real URLs (`/listings/42`) would create one series per id. The metrics use route patterns (`/listings/:id`) as labels, and unknown routes are grouped.
+- **The same dashboards on every machine**: the Grafana data source and dashboard are files in git, loaded automatically at start. Nobody has to click them together by hand.
+- **Alerts must not depend on Grafana**: the alert rules live in Prometheus, so they keep working even when Grafana is stopped.
+- **Uploads are a security risk.** Files are limited in number, size and type, and saved under random names.
+
+### Nouhaila Aziki (noaziki): Developer
+
+**Built**
+- The chat, from the first screen to the final version:
+  - the NestJS chat API, its persistence and the Socket.IO gateway
+  - presence and read receipts
+  - interest requests with accept and decline in a notifications menu
+  - attachments, videos and voice messages with a waveform player
+  - upload progress, the storage quota and the storage manager
+  - delete for me or for everyone, blocking, muting
+  - desktop notifications and unread counters
+- The Makefile.
+
+**Challenges and solutions**
+- **Reliable presence and read receipts**: a user with several tabs must not appear offline when one tab closes, and read ticks must stay right even when a message copy arrives late. The server tracks every socket of each user and sends events to one room per user, so all tabs stay in sync.
+- **Securing the chat files.** Attachments are stored outside the public folder and checked by size, declared type *and* real content. They are served only to the two people in the conversation, and a file is removed from the server only when both have deleted it.
+- **Abuse and storage**: rate limits for messages, uploads and typing events, and a 200 MB quota per user with a page to free space.
+- **A responsive, right-to-left chat** on phones, tablets and desktops, with arrows that follow the language.
+
+### Mohamed El haia (moel-hai): Developer
+
+**Built**
+- The trust system:
+  - the handshake API and button, updated live in the chat header
+  - the reviews API and interface: stars, comments, rating summary, review tabs
+  - the database rules for both
+- The friends system: the API, the friends panel, search, requests, a live online dot and avatars.
+- The public profile endpoint and page `/users/:id`.
+- HTTPS for the project:
+  - nginx with a self-signed certificate
+  - the backend and frontend ports closed
+  - the cookie only sent over HTTPS
+  - http redirected to https
+  - security headers
+
+**Challenges and solutions**
+- **A handshake must reflect a real rental.** The first version did not use the real listing owner or the logged-in user. Now:
+  - the owner is read from the listing and the client from the login cookie
+  - approving is only allowed after the owner accepted the interest request
+  - the database allows one handshake per listing and client
+- **One chat, several listings**: two people can talk about more than one home, so the handshake now works for every listing discussed in a conversation.
+- **Two friend requests at the same time** could create two rows. A unique index on the *pair* of users (`LEAST`, `GREATEST`) makes the second request fail cleanly with a conflict.
+- **Too-large ids returned a server error (500)**: PostgreSQL integers stop at 2,147,483,647. A shared `IdPipe` rejects bigger ids with a 400 error.
+- **Mixed content and exposed ports**: nginx in front gives one HTTPS address for the pages, the API and the WebSocket.
 
 ---
 
 ## Resources
 
-### Official Documentation
+### Documentation and references
 
-- [Google Identity Services — Web](https://developers.google.com/identity/gsi/web) — JavaScript client library for obtaining Google ID Tokens.
-- [Google OpenID Connect](https://developers.google.com/identity/openid-connect) — Overview of using OIDC with Google for sign-in.
-- [OAuth 2.0 Authorization Framework (RFC 6749)](https://datatracker.ietf.org/doc/html/rfc6749) — IETF specification for OAuth 2.0.
-- [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html) — OpenID Connect specification including ID Token validation rules.
-- [OAuth 2.0 for Browser-Based Apps (RFC 8252)](https://datatracker.ietf.org/doc/html/rfc8252) — Best practices for OAuth in browser-based applications.
-- [google-auth-library for Node.js](https://github.com/googleapis/google-auth-library-nodejs#verify-the-id-token) — `verifyIdToken()` documentation and examples.
-- [OWASP Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html) — Authentication best practices, including multi-factor authentication and session management.
-- [OWASP Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) — Guidance on secure session tokens, cookies, and logout.
-- [NestJS Documentation](https://docs.nestjs.com/) — NestJS framework documentation for controllers, guards, and modules.
-- [TypeORM Documentation](https://typeorm.io/) — TypeORM ORM documentation for entities and repositories.
-- [Vercel @react-oauth/google](https://www.npmjs.com/package/@react-oauth/google) — React library for Google Sign-In (used for Google Identity Services integration).
+- **Frontend**
+  - [React](https://react.dev/)
+  - [Vite](https://vite.dev/guide/)
+  - [TypeScript Handbook](https://www.typescriptlang.org/docs/handbook/intro.html)
+  - [React Router](https://reactrouter.com/)
+  - [Tailwind CSS](https://tailwindcss.com/docs)
+  - [Recharts](https://recharts.org/)
+- **Backend**
+  - [NestJS documentation](https://docs.nestjs.com/), especially [Guards](https://docs.nestjs.com/guards), [Validation](https://docs.nestjs.com/techniques/validation) and [Gateways](https://docs.nestjs.com/websockets/gateways)
+  - [TypeORM](https://typeorm.io/)
+  - [Socket.IO v4](https://socket.io/docs/v4/) and [Rooms](https://socket.io/docs/v4/rooms/)
+  - [Nodemailer](https://nodemailer.com/)
+- **Database**
+  - [PostgreSQL 17 documentation](https://www.postgresql.org/docs/17/)
+  - [Constraints](https://www.postgresql.org/docs/17/ddl-constraints.html)
+- **Maps**
+  - [Maps JavaScript API](https://developers.google.com/maps/documentation/javascript)
+  - [Advanced Markers](https://developers.google.com/maps/documentation/javascript/advanced-markers/overview)
+  - [vis.gl react-google-maps](https://visgl.github.io/react-google-maps/)
+- **Authentication and security**
+  - [Google Identity Services](https://developers.google.com/identity/gsi/web/guides/overview)
+  - [Verify the Google ID token](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
+  - [RFC 6238, TOTP](https://datatracker.ietf.org/doc/html/rfc6238)
+  - [RFC 4226, HOTP](https://datatracker.ietf.org/doc/html/rfc4226)
+  - OWASP cheat sheets: [Authentication](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html), [Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html), [Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [File Upload](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html)
+  - [MDN: Set-Cookie (HttpOnly, Secure, SameSite)](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie)
+- **Languages and RTL**
+  - [W3C: structural markup and right-to-left text](https://www.w3.org/International/questions/qa-html-dir)
+  - [MDN: CSS logical properties](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_logical_properties_and_values)
+- **DevOps**
+  - [Docker Compose](https://docs.docker.com/compose/)
+  - [Control startup order](https://docs.docker.com/compose/how-tos/startup-order/)
+  - [nginx SSL module](https://nginx.org/en/docs/http/ngx_http_ssl_module.html)
+  - [nginx WebSocket proxying](https://nginx.org/en/docs/http/websocket.html)
+- **Monitoring**
+  - [Prometheus](https://prometheus.io/docs/introduction/overview/)
+  - [Alerting rules](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/)
+  - [prom-client](https://github.com/siimon/prom-client)
+  - [Grafana provisioning](https://grafana.com/docs/grafana/latest/administration/provisioning/)
+- **Teamwork**
+  - [Conventional Commits](https://www.conventionalcommits.org/)
+
+### How we used AI
+
+We used AI assistants (chat tools) mainly as a **learning aid**, in the same way we used the documentation above:
+
+- **Understanding new topics** before we implemented them: NestJS guards and pipes, TypeORM migrations, Socket.IO rooms, TOTP, OpenID Connect ID tokens, Prometheus metrics and alert rules, right-to-left layouts.
+- **Understanding error messages** while debugging: TypeScript errors, Docker networking, CORS.
+- **Reviewing our code** before the evaluation, to find possible bugs and security problems. Every finding was checked against our code, and every fix was reviewed and tested by the member who owns that part.
+- **Organizing and proofreading our documentation**, including this README.
+
+Every member is responsible for the code of their own area: they read it, tested it and can explain it. When an AI answer and the official documentation disagreed, we followed the documentation.
 
 ---
 
-## Remaining Notes
+## Known limitations
 
-- TOTP uses the backend’s built-in Node.js crypto implementation for RFC 6238-compatible base32 decoding, HMAC-SHA1 codes, and AES-256-GCM encryption; no TOTP runtime package is required.
-- The frontend setup UI now defines all security labels in the correct `settings.security` translation namespace, so status text and action buttons render in Arabic, English, and French.
-- SMS 2FA is removed from the active application flow. The historical SMS migration is retained only for database migration history.
+- **Self-signed certificate**: the browser shows a warning the first time.
+- **External services**: the sign-up and reset emails need a Gmail app password, and the map and Google sign-in need Google keys. Without them, those features do not work, but the demo accounts can still sign in.
+- **Map labels**: the street and city names drawn by Google Maps use Google's own language, not our translations.
+- **Development servers**: the frontend runs on the Vite development server behind nginx. That is fine for the evaluation, but it is not an optimized production build.
+- **Grafana and Prometheus are for the team only**: Grafana uses plain HTTP on port 3001 with a login, and Prometheus only listens on localhost. Alerts are shown in Prometheus and Grafana but are not sent by email or chat.
+- **Sample data**: the sample listings and the demo owners are test data, and their coordinates are approximate.
 
 ---
 
-**End of README**
+## More documentation
+
+- [docs/README-ellyani.md](docs/README-ellyani.md): listings, search, map, dashboard, languages (sellyani)
+- [docs/README-monitoring.md](docs/README-monitoring.md): monitoring with Prometheus and Grafana (oadouz)
+- [docs/README-auth-security.md](docs/README-auth-security.md): profile, settings, 2FA and Google sign-in changes, with flow diagrams (oait-si-)
+- [oussamareadme.md](oussamareadme.md): how the authentication works, step by step (oait-si-)
+- [frontend/docs/design-system.md](frontend/docs/design-system.md): the design system (oait-si-)
