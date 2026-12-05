@@ -1,7 +1,9 @@
+import { useEffect } from 'react';
 import type React from 'react';
 import { MapPin } from 'lucide-react';
 import type { Language } from '../../types';
 import type { Roommate } from '../../types/roommate';
+import { recordListingView } from '../../api/analytics';
 import { translations } from '../../translations';
 import { Dialog } from '../ui/dialog';
 import { FriendRow } from '../friends/FriendRow';
@@ -17,6 +19,16 @@ interface RoommateDetailsModalProps {
 }
 
 export const RoommateDetailsModal: React.FC<RoommateDetailsModalProps> = ({ lang, room, currentUserId, onClose, onContact }) => {
+  const viewedListingId = room?.listing.id;
+  const isSignedIn = currentUserId !== undefined;
+  const isMine = room?.listing.ownerId === currentUserId;
+
+  useEffect(() => {
+    if (viewedListingId !== undefined && isSignedIn && !isMine) {
+      void recordListingView(viewedListingId);
+    }
+  }, [viewedListingId, isSignedIn, isMine]);
+
   if (!room) {
     return null;
   }
