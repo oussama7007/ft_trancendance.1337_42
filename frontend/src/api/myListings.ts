@@ -30,9 +30,9 @@ export async function fetchMyListings(): Promise<Listing[]> {
   return response.json();
 }
 
-export async function uploadFiles(files: File[]): Promise<string[]> {
+export async function uploadFile(file: File): Promise<string> {
   const body = new FormData();
-  files.forEach((file) => body.append('files', file));
+  body.append('files', file);
 
   const response = await fetch(`${API_URL}/listings/upload`, {
     method: 'POST',
@@ -44,7 +44,8 @@ export async function uploadFiles(files: File[]): Promise<string[]> {
     throw new ApiError(response.status);
   }
 
-  return response.json();
+  const urls: string[] = await response.json();
+  return urls[0];
 }
 
 export async function deleteListing(listingId: number): Promise<void> {

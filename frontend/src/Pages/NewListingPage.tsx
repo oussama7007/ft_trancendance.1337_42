@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { createListing, uploadFiles } from '../api/myListings';
+import { createListing, uploadFile } from '../api/myListings';
 import { ApiError } from '../api/apiError';
 import { LocationPicker, type Position } from '../Components/listings/LocationPicker';
 import { CITIES } from '../data/cities';
@@ -13,11 +13,15 @@ interface NewListingPageProps {
 }
 
 const MAX_IMAGES = 8;
+const MAX_FILE_SIZE = 45 * 1024 * 1024;
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const VIDEO_TYPE = 'video/mp4';
 const MOROCCO_CENTER: Position = { lat: 31.7917, lng: -7.0926 };
 const PROPERTY_TYPES = ['apartment', 'house', 'studio', 'riad', 'villa'] as const;
 
-const INPUT_STYLE = 'w-full bg-gray-50 rounded-2xl border border-gray-200 px-4 py-3 text-sm font-bold outline-none';
+const INPUT_STYLE = 'w-full bg-gray-50 rounded-2xl border px-4 py-3 text-sm font-bold outline-none';
 const LABEL_STYLE = 'block text-sm font-bold text-gray-700 mb-1';
+const ERROR_STYLE = 'block text-sm text-red-600 mt-1';
 
 export const NewListingPage: React.FC<NewListingPageProps> = ({ lang }) => {
   const t = translations[lang].newListing;
@@ -34,47 +38,93 @@ export const NewListingPage: React.FC<NewListingPageProps> = ({ lang }) => {
   const [images, setImages] = useState<File[]>([]);
   const [video, setVideo] = useState<File | null>(null);
   const [position, setPosition] = useState<Position | null>(null);
+  const [showErrors, setShowErrors] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
   const city = CITIES.find((item) => item.en === cityName);
 
-  const findMissingInfo = () => {
-    if (!city) return t.missingCity;
-    if (images.length === 0) return t.missingImage;
-    if (images.length > MAX_IMAGES) return t.tooManyImages;
-    if (!position) return t.missingPosition;
-    return '';
+  const findErrors = () => {
+    const errors = {
+      title: '',
+      description: '',
+      city: '',
+      district: '',
+      price: '',
+      bedrooms: '',
+      images: '',
+      video: '',
+      position: '',
+    };
+    const priceNumber = Number(price);
+    const bedroomsNumber = Number(bedrooms);
+
+    if (title.trim().length < 3) errors.title = t.titleTooShort;
+    if (description.trim().length < 10) errors.description = t.descriptionTooShort;
+    if (!city) errors.city = t.missingCity;
+    if (district.trim().length < 2) errors.district = t.districtTooShort;
+
+    if (!Number.isInteger(priceNumber) || priceNumber < 1 || priceNumber > 10000000) errors.price = t.wrongPrice;
+
+    if (bedrooms.trim() === '' || !Number.isInteger(bedroomsNumber) || bedroomsNumber < 0 || bedroomsNumber > 50) {
+      errors.bedrooms = t.wrongBedrooms;
+    }
+
+    if (images.length === 0) errors.images = t.missingImage;
+    else if (images.length > MAX_IMAGES) errors.images = t.tooManyImages;
+    else if (images.some((image) => !IMAGE_TYPES.includes(image.type))) errors.images = t.wrongImageType;
+    else if (images.some((image) => image.size > MAX_FILE_SIZE)) errors.images = t.fileTooBig;
+
+    if (video && video.type !== VIDEO_TYPE) errors.video = t.wrongVideoType;
+    else if (video && video.size > MAX_FILE_SIZE) errors.video = t.fileTooBig;
+
+    if (!position) errors.position = t.missingPosition;
+
+    return errors;
+  };
+
+  const errors = findErrors();
+  const hasErrors = Object.values(errors).some((message) => message !== '');
+
+  const inputStyle = (message: string) => {
+    if (showErrors && message) return `${INPUT_STYLE} border-red-500`;
+    return `${INPUT_STYLE} border-gray-200`;
+  };
+
+  const errorFor = (message: string) => {
+    if (!showErrors || !message) return null;
+    return <span className={ERROR_STYLE}>{message}</span>;
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    setShowErrors(true);
 
-    const missingInfo = findMissingInfo();
-    if (missingInfo || !city || !position) {
-      setErrorMessage(missingInfo);
-      return;
-    }
+    if (hasErrors || !city || !position) return;
 
     setIsSaving(true);
     setErrorMessage('');
 
     try {
-      const uploaded = await uploadFiles(video ? [...images, video] : images);
+      const imageUrls = await Promise.all(images.map((image) => uploadFile(image)));
+      let videoUrl: string | undefined;
+      if (video) {
+        videoUrl = await uploadFile(video);
+      }
 
       await createListing({
-        title,
-        description,
+        title: title.trim(),
+        description: description.trim(),
         type,
         cityAr: city.ar,
         cityFr: city.fr,
         cityEn: city.en,
-        district,
+        district: district.trim(),
         price: Number(price),
         bedrooms: Number(bedrooms),
         hasWifi,
-        images: uploaded.slice(0, images.length),
-        video: video ? uploaded[images.length] : undefined,
+        images: imageUrls,
+        video: videoUrl,
         lat: position.lat,
         lng: position.lng,
       });
@@ -91,20 +141,22 @@ export const NewListingPage: React.FC<NewListingPageProps> = ({ lang }) => {
     <main className="max-w-2xl mx-auto px-4 py-10">
       <h1 className="text-2xl font-black text-gray-900 mb-6">{t.pageTitle}</h1>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form noValidate onSubmit={handleSubmit} className="space-y-4">
         <label className="block">
           <span className={LABEL_STYLE}>{t.title}</span>
-          <input required minLength={3} maxLength={120} value={title} onChange={(event) => setTitle(event.target.value)} className={INPUT_STYLE} />
+          <input maxLength={120} value={title} onChange={(event) => setTitle(event.target.value)} className={inputStyle(errors.title)} />
+          {errorFor(errors.title)}
         </label>
 
         <label className="block">
           <span className={LABEL_STYLE}>{t.description}</span>
-          <textarea required minLength={10} maxLength={2000} rows={4} value={description} onChange={(event) => setDescription(event.target.value)} className={INPUT_STYLE} />
+          <textarea maxLength={2000} rows={4} value={description} onChange={(event) => setDescription(event.target.value)} className={inputStyle(errors.description)} />
+          {errorFor(errors.description)}
         </label>
 
         <label className="block">
           <span className={LABEL_STYLE}>{t.type}</span>
-          <select value={type} onChange={(event) => setType(event.target.value)} className={INPUT_STYLE}>
+          <select value={type} onChange={(event) => setType(event.target.value)} className={inputStyle('')}>
             {PROPERTY_TYPES.map((item) => (
               <option key={item} value={item}>{t.types[item]}</option>
             ))}
@@ -114,34 +166,37 @@ export const NewListingPage: React.FC<NewListingPageProps> = ({ lang }) => {
         <label className="block">
           <span className={LABEL_STYLE}>{t.city}</span>
           <select
-            required
             value={cityName}
             onChange={(event) => {
               setCityName(event.target.value);
               setPosition(null);
             }}
-            className={INPUT_STYLE}
+            className={inputStyle(errors.city)}
           >
             <option value="">{t.chooseCity}</option>
             {CITIES.map((item) => (
               <option key={item.en} value={item.en}>{item[lang]}</option>
             ))}
           </select>
+          {errorFor(errors.city)}
         </label>
 
         <label className="block">
           <span className={LABEL_STYLE}>{t.district}</span>
-          <input required minLength={2} maxLength={80} value={district} onChange={(event) => setDistrict(event.target.value)} className={INPUT_STYLE} />
+          <input maxLength={80} value={district} onChange={(event) => setDistrict(event.target.value)} className={inputStyle(errors.district)} />
+          {errorFor(errors.district)}
         </label>
 
         <div className="flex gap-4">
           <label className="block flex-1">
             <span className={LABEL_STYLE}>{t.price}</span>
-            <input required type="number" min="1" max="10000000" value={price} onChange={(event) => setPrice(event.target.value)} className={INPUT_STYLE} />
+            <input type="number" min="1" max="10000000" value={price} onChange={(event) => setPrice(event.target.value)} className={inputStyle(errors.price)} />
+            {errorFor(errors.price)}
           </label>
           <label className="block flex-1">
             <span className={LABEL_STYLE}>{t.bedrooms}</span>
-            <input required type="number" min="0" max="50" value={bedrooms} onChange={(event) => setBedrooms(event.target.value)} className={INPUT_STYLE} />
+            <input type="number" min="0" max="50" value={bedrooms} onChange={(event) => setBedrooms(event.target.value)} className={inputStyle(errors.bedrooms)} />
+            {errorFor(errors.bedrooms)}
           </label>
         </div>
 
@@ -157,8 +212,9 @@ export const NewListingPage: React.FC<NewListingPageProps> = ({ lang }) => {
             multiple
             accept="image/jpeg,image/png,image/webp"
             onChange={(event) => setImages(Array.from(event.target.files ?? []))}
-            className={INPUT_STYLE}
+            className={inputStyle(errors.images)}
           />
+          {errorFor(errors.images)}
         </label>
 
         <label className="block">
@@ -167,8 +223,9 @@ export const NewListingPage: React.FC<NewListingPageProps> = ({ lang }) => {
             type="file"
             accept="video/mp4"
             onChange={(event) => setVideo(event.target.files?.[0] ?? null)}
-            className={INPUT_STYLE}
+            className={inputStyle(errors.video)}
           />
+          {errorFor(errors.video)}
         </label>
 
         <div>
@@ -179,8 +236,10 @@ export const NewListingPage: React.FC<NewListingPageProps> = ({ lang }) => {
             position={position}
             onPick={setPosition}
           />
+          {errorFor(errors.position)}
         </div>
 
+        {showErrors && hasErrors && <p className="text-sm text-red-600">{t.checkFields}</p>}
         {errorMessage && <p className="text-sm text-red-600">{errorMessage}</p>}
 
         <button
