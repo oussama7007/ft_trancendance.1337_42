@@ -10,13 +10,10 @@ export function roomsToMarkers(rooms: Roommate[]): MapMarker[] {
   }));
 }
 
-export function cameraForRooms(rooms: Roommate[]): MapCameraProps {
-  const totalLat = rooms.reduce((sum, room) => sum + room.listing.lat, 0);
-  const totalLng = rooms.reduce((sum, room) => sum + room.listing.lng, 0);
-
+export function cameraForCity(city: { lat: number; lng: number }): MapCameraProps {
   return {
-    center: { lat: totalLat / rooms.length, lng: totalLng / rooms.length },
-    zoom: rooms.length === 1 ? 15 : 12.5,
+    center: { lat: city.lat, lng: city.lng },
+    zoom: 12.5,
     tilt: 45,
     heading: 0,
   };
