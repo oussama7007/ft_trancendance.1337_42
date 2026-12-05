@@ -3,8 +3,8 @@ import { MapPin } from 'lucide-react';
 import type { Language } from '../../types';
 import type { Roommate } from '../../types/roommate';
 import { translations } from '../../translations';
+import { Dialog } from '../ui/dialog';
 import { FriendRow } from '../friends/FriendRow';
-import { ModalShell } from './ModalShell';
 import { RoommateContactButton } from './RoommateContactButton';
 
 interface RoommateDetailsModalProps {
@@ -33,7 +33,7 @@ export const RoommateDetailsModal: React.FC<RoommateDetailsModalProps> = ({ lang
   ];
 
   return (
-    <ModalShell title={listing.title[lang]} closeLabel={translations[lang].homePage.close} onClose={onClose}>
+    <Dialog open title={listing.title[lang]} closeLabel={translations[lang].homePage.close} onClose={onClose}>
       <div className="flex gap-2 overflow-x-auto mb-4">
         {(listing.images ?? []).map((image) => (
           <img key={image} src={image} alt={listing.title[lang]} className="h-40 rounded-2xl object-cover" />
@@ -77,6 +77,6 @@ export const RoommateDetailsModal: React.FC<RoommateDetailsModalProps> = ({ lang
         onClose={onClose}
         onOpenChat={onContact}
       />
-    </ModalShell>
+    </Dialog>
   );
 };

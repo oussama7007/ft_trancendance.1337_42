@@ -4,8 +4,8 @@ import { ApiError } from '../../api/apiError';
 import { createRoommatePost } from '../../api/roommates';
 import type { Language, Listing } from '../../types';
 import { translations } from '../../translations';
+import { Dialog } from '../ui/dialog';
 import { ChooseListingStep } from './ChooseListingStep';
-import { ModalShell } from './ModalShell';
 import { RoomDetailsStep, type RoomDetails } from './RoomDetailsStep';
 
 interface PostRoomWizardProps {
@@ -58,7 +58,7 @@ export const PostRoomWizard: React.FC<PostRoomWizardProps> = ({ lang, onClose, o
   };
 
   return (
-    <ModalShell title={t.postRoom} closeLabel={translations[lang].homePage.close} onClose={onClose}>
+    <Dialog open title={t.postRoom} closeLabel={translations[lang].homePage.close} onClose={onClose}>
       {step === 'listing' && (
         <ChooseListingStep
           lang={lang}
@@ -108,6 +108,6 @@ export const PostRoomWizard: React.FC<PostRoomWizardProps> = ({ lang, onClose, o
           </div>
         </div>
       )}
-    </ModalShell>
+    </Dialog>
   );
 };
