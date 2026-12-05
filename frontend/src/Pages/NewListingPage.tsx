@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { createListing, uploadFile } from '../api/myListings';
 import { ApiError } from '../api/apiError';
 import { LocationPicker, type Position } from '../Components/listings/LocationPicker';
@@ -26,6 +26,7 @@ const ERROR_STYLE = 'block text-sm text-red-600 mt-1';
 export const NewListingPage: React.FC<NewListingPageProps> = ({ lang }) => {
   const t = translations[lang].newListing;
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -129,7 +130,11 @@ export const NewListingPage: React.FC<NewListingPageProps> = ({ lang }) => {
         lng: position.lng,
       });
 
-      navigate('/?tab=roommate');
+      if (searchParams.get('from') === 'roommate') {
+        navigate('/?tab=roommate');
+      } else {
+        navigate('/');
+      }
     } catch (error) {
       const isSignedOut = error instanceof ApiError && error.status === 401;
       setErrorMessage(isSignedOut ? t.signInAgain : t.saveError);
