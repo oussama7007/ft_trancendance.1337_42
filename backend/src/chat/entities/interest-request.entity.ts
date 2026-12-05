@@ -2,9 +2,11 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import type { LocalizedText } from './message.entity.js';
 
 export enum InterestRequestStatus {
   PENDING = 'PENDING',
@@ -19,6 +21,8 @@ export enum InterestRequestKind {
 }
 
 @Entity('interest_requests')
+// One request per person, house and kind, even if Contact is clicked many times at once.
+@Index('UQ_interest_requests_tenant_listing_kind', ['tenantId', 'listingId', 'kind'], { unique: true })
 export class InterestRequest {
   @PrimaryGeneratedColumn()
   id: number;
@@ -48,6 +52,10 @@ export class InterestRequest {
 
   @Column({ nullable: true })
   conversationId: number;
+
+  // The house's title when the request was sent, so the lists still name it after the house is deleted.
+  @Column({ type: 'jsonb', nullable: true })
+  listingTitle: LocalizedText | null;
 
   @CreateDateColumn()
   createdAt: Date;

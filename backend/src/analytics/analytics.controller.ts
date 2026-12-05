@@ -4,7 +4,6 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseIntPipe,
   Post,
   Query,
   Req,
@@ -13,6 +12,7 @@ import {
 import { JwtAuthGuard, type AuthenticatedRequest } from '../auth/jwt-auth.guard.js';
 import { AnalyticsDashboard, AnalyticsService } from './analytics.service.js';
 import { AnalyticsQueryDto } from './dto/analytics-query.dto.js';
+import { IdPipe } from '../id.pipe.js';
 
 @Controller('analytics')
 @UseGuards(JwtAuthGuard)
@@ -32,7 +32,7 @@ export class AnalyticsController {
   @Post('views/:listingId')
   @HttpCode(HttpStatus.NO_CONTENT)
   recordView(
-    @Param('listingId', ParseIntPipe) listingId: number,
+    @Param('listingId', IdPipe) listingId: number,
     @Req() request: AuthenticatedRequest,
   ): Promise<void> {
     return this.analyticsService.recordView(listingId, request.user!.sub);

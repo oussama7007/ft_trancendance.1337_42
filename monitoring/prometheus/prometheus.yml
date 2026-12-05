@@ -7,6 +7,9 @@ rule_files:
 
 scrape_configs:
   - job_name: backend
+    # /metrics needs a sign-in, so Prometheus shows the METRICS_TOKEN from .env
+    authorization:
+      credentials_file: /run/secrets/metrics_token
     static_configs:
       - targets: ['backend:3000']
 

@@ -15,6 +15,7 @@ import { useRoommateSearch } from '../hooks/useRoommateSearch';
 import type { Roommate } from '../types/roommate';
 import { cameraForRooms, roomsToMarkers } from '../utils/roommateMap';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Building2, Handshake, MapPinned, MessageCircleMore } from 'lucide-react';
 import { filtersFromParams, filtersToParams, PRICE_LIMITS } from '../utils/searchFilters';
 import { CITIES, findCity } from '../data/cities';
 import { chatPathFor } from '../services/interestService';
@@ -72,6 +73,12 @@ export const HomePage: React.FC<HomePageProps> = ({
     const initialFilters = filtersFromParams(searchParams);
 
     const currentLang = translations[lang].homePage;
+    const tickerMessages = [
+      { icon: MapPinned, color: 'text-rose-500', text: currentLang.ticker1 },
+      { icon: Building2, color: 'text-sky-500', text: currentLang.ticker2 },
+      { icon: Handshake, color: 'text-emerald-500', text: currentLang.ticker3 },
+      { icon: MessageCircleMore, color: 'text-violet-500', text: currentLang.ticker4 },
+    ];
     const isRTL = lang === 'ar';
 
     const [activeTab, setActiveTab] = useState<HomeTab>(searchParams.get('tab') === 'roommate' ? 'roommate' : 'home');
@@ -210,7 +217,12 @@ useEffect(() => {
     }
   };
 
+  const isHomeSearchEmpty =
+    activeTab === 'home' && !searchQuery.trim() && !propertyType && !priceRange;
+
   const handleSearchClick = () => {
+    if (isHomeSearchEmpty) return;
+
     if (activeTab === 'roommate') {
       if (rooms.length > 0) {
         setCameraProps(cameraForRooms(rooms));
@@ -253,24 +265,20 @@ const visibleMarkers = activeTab === 'roommate'
     return(
       <div dir={isRTL ? 'rtl' : 'ltr'} className='min-h-screen font-sans bg-(--color-background) relative'>
 
-        <div className='overflow-hidden whitespace-nowrap bg-(--color-accent) text-white py-2.5'>
-            <div className={`animate-ticker items-center ${isRTL ? 'ticker-rtl' : 'ticker-ltr'}`}>
-                <div className='flex items-center gap-12 px-6'>
-                  <span className='text-xs md:text-sm font-black tracking-wider'>
-                    {currentLang.ticker1}
-                  </span>
-                  <span className='text-xs md:text-sm font-black tracking-wider'>
-                    {currentLang.ticker2}
-                  </span>
-                </div>
-                <div className='flex items-center gap-12 px-6'>
-                  <span className='text-xs md:text-sm font-black tracking-wider'>
-                    {currentLang.ticker1}
-                  </span>
-                  <span className='text-xs md:text-sm font-black tracking-wider'>
-                    {currentLang.ticker2}
-                  </span>
-                </div>
+        <div dir='ltr' className='overflow-hidden whitespace-nowrap bg-(--color-accent) text-white py-2.5'>
+            <div className={`animate-ticker items-center ${isRTL ? '' : 'ticker-to-right'}`}>
+                {[0, 1, 2, 3].map((copy) => (
+                  <div key={copy} aria-hidden={copy > 0} className='flex items-center gap-12 px-6'>
+                    {tickerMessages.map(({ icon: Icon, color, text }) => (
+                      <span key={text} dir={isRTL ? 'rtl' : 'ltr'} className='flex items-center gap-2 text-xs md:text-sm font-black tracking-wider'>
+                        <span className='flex w-6 h-6 items-center justify-center rounded-full bg-white shadow-sm'>
+                          <Icon className={`w-3.5 h-3.5 ${color}`} strokeWidth={2.5} />
+                        </span>
+                        {text}
+                      </span>
+                    ))}
+                  </div>
+                ))}
             </div>
         </div>
 
@@ -328,6 +336,7 @@ const visibleMarkers = activeTab === 'roommate'
           onSearch={
             handleSearchClick
           }
+          searchDisabled={isHomeSearchEmpty}
 
           showRoommateSearch={isJoiningRoom}
           roommateChoice={
@@ -351,6 +360,7 @@ const visibleMarkers = activeTab === 'roommate'
             showRooms ? handleRoomMarkerClick : handleMarkerClick
           }
           currencyLabel={currentLang.currency}
+          unavailableLabel={currentLang.mapUnavailable}
         />
 
       {showRooms && (

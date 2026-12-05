@@ -129,8 +129,20 @@ export function sanitizeFileName(name: string | undefined, fallbackExtension: st
     .filter((char) => !isUnsafeNameChar(char))
     .join('')
     .replace(/^\.+/, '')
-    .trim()
-    .slice(0, 120);
+    .trim();
 
-  return clean || `file${fallbackExtension}`;
+  return shortenName(clean) || `file${fallbackExtension}`;
+}
+
+const MAX_NAME_LENGTH = 120;
+
+// A long name is cut before its extension, so the downloaded file keeps its type.
+// It counts characters, not UTF-16 units, so an emoji is never cut in half.
+function shortenName(name: string): string {
+  const chars = Array.from(name);
+  if (chars.length <= MAX_NAME_LENGTH) return name;
+  const dot = name.lastIndexOf('.');
+  const extension = dot > 0 ? Array.from(name.slice(dot)) : [];
+  const kept = extension.length <= 16 ? extension : [];
+  return chars.slice(0, MAX_NAME_LENGTH - kept.length).join('').trimEnd() + kept.join('');
 }

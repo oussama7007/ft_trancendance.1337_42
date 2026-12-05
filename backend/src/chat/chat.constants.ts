@@ -1,3 +1,6 @@
+// Ids are Postgres integer columns: no row can have a bigger id, and asking the database for one fails.
+export const MAX_DB_ID = 2_147_483_647;
+
 export const MAX_MESSAGE_LENGTH = 4000;
 export const MAX_CAPTION_LENGTH = 1000;
 export const MESSAGES_PAGE_SIZE = 50;

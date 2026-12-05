@@ -11,6 +11,7 @@ import {
   User,
   Ban,
   FileText,
+  Video as VideoIcon,
   Trash2,
 } from 'lucide-react';
 import type { Language, Listing } from '../../types';
@@ -69,7 +70,7 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
   const isMine = item !== null && item.ownerId === currentUserId;
 
   const tInterests = translations[lang].chat.interests;
-  const { sentRequests } = useChat();
+  const { sentRequests, socket } = useChat();
   // The status the server gave, remembered with its listing so another listing never shows it.
   const [stored, setStored] = useState<{ listingId: number; status: InterestStatus | 'NONE'; conversationId?: number } | null>(null);
   const storedForItem = item !== null && stored?.listingId === item.id ? stored : null;
@@ -78,12 +79,10 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
   const setRequestStatus = (status: InterestStatus | 'NONE', conversationId?: number) => {
     if (item) setStored({ listingId: item.id, status, conversationId });
   };
-  // Only listing requests: a roommate request for the same listing belongs to the roommate post.
   const liveRequest = item && !isMine
     ? sentRequests.find((request) => request.listingId === item.id && request.kind !== 'ROOMMATE')
     : undefined;
-  // ACCEPTED from the server wins: it also means "you already chat with this owner",
-  // even while an older request for this listing is still pending.
+
   const requestStatus = storedStatus === 'ACCEPTED' ? 'ACCEPTED' : liveRequest?.status ?? storedStatus;
   const conversationId = (liveRequest?.status === 'ACCEPTED' ? liveRequest.conversationId : null) ?? storedConversationId;
   const [loading, setLoading] = useState<boolean>(false);
@@ -97,13 +96,23 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  // A block or unblock in the chat (by either person) changes what Contact can do: ask the server again.
+  const [statusVersion, setStatusVersion] = useState(0);
+  useEffect(() => {
+    if (!socket) return;
+    const refresh = () => setStatusVersion((version) => version + 1);
+    socket.on('blockChanged', refresh);
+    return () => {
+      socket.off('blockChanged', refresh);
+    };
+  }, [socket]);
+
   const itemId = item?.id;
   useEffect(() => {
-    // Visitors have no interest requests: asking would only answer 401.
     if (itemId === undefined || isMine || currentUserId === undefined) return;
 
     let cancelled = false;
-    // An empty answer means no request yet: NONE, never the status of the listing opened before.
+
     interestService
       .getStatus(itemId, 'LISTING')
       .then((data) => {
@@ -113,13 +122,15 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
           status: data?.status ?? 'NONE',
           conversationId: typeof data?.conversationId === 'number' ? data.conversationId : undefined,
         });
+        // Known before any click, so Contact never sends a request the server refuses.
+        setBlockedListingId((previous) => (data?.blocked ? itemId : previous === itemId ? null : previous));
       })
       .catch(() => undefined);
 
     return () => {
       cancelled = true;
     };
-  }, [itemId, isMine, currentUserId]);
+  }, [itemId, isMine, currentUserId, statusVersion]);
 
   const viewedListingId = item?.id;
   const isSignedIn = currentUserId !== undefined;
@@ -339,6 +350,26 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
                   {description}
                 </p>
               </div>
+            </div>
+          )}
+
+          {/* Video */}
+          {item.video && (
+            <div className="mt-5">
+              <div className="flex items-center gap-3 mb-3">
+                <div className="w-10 h-10 rounded-xl bg-(--color-accent-soft) flex items-center justify-center shrink-0">
+                  <VideoIcon className="w-4 h-4 text-(--color-accent)" />
+                </div>
+                <p className="text-[11px] font-bold text-gray-400">{tHome.videoLabel}</p>
+              </div>
+              <video
+                key={item.video}
+                src={item.video}
+                controls
+                playsInline
+                preload="metadata"
+                className="w-full max-h-64 rounded-xl bg-black"
+              />
             </div>
           )}
 

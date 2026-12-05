@@ -21,11 +21,16 @@ export class ProfileSyncSubscriber implements EntitySubscriberInterface<User> {
 
   afterUpdate(event: UpdateEvent<User>) {
     const changed = event.updatedColumns.map((column) => column.propertyName);
-    if (!changed.some((name) => PUBLIC_PROFILE_FIELDS.includes(name))) return;
-
-    const entity = { ...event.databaseEntity, ...event.entity } as Partial<User>;
+    // The saved row, overwritten by what changed (both can be partial).
+    const entity: Partial<User> = Object.assign({}, event.databaseEntity, event.entity);
     const userId = Number(entity.id);
     if (!Number.isSafeInteger(userId) || userId <= 0) return;
+
+    // Password changed or reset: live connections of the old sessions are closed.
+    if (changed.includes('sessionVersion')) {
+      void this.chatGateway.closeOldSessions(userId, Number(entity.sessionVersion ?? 0)).catch(() => undefined);
+    }
+    if (!changed.some((name) => PUBLIC_PROFILE_FIELDS.includes(name))) return;
 
     void this.chatGateway
       .broadcastProfile(userId, {

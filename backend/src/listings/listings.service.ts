@@ -188,7 +188,6 @@ export class ListingsService {
     );
   }
 
-  // same struct libghay  frontend (Listing فـ types/index.ts)
   toResponse(l: Listing) {
     return {
       id: l.id,

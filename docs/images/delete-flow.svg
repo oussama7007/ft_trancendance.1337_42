@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600" viewBox="0 0 1000 600" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1e3a5f"/>
+    </marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/>
+    </marker>
+    <filter id="s" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#1e3a5f" flood-opacity="0.13"/>
+    </filter>
+  </defs>
+
+  <rect width="1000" height="600" rx="18" fill="#eef3f7"/>
+  <text x="32" y="44" font-size="22" font-weight="800" fill="#1e3a5f">Deleting a listing</text>
+  <text x="32" y="68" font-size="13" fill="#6b7280">Every check is done by the backend. Hiding the button is only for comfort, not for security.</text>
+
+  <!-- frontend lane -->
+  <rect x="32" y="88" width="210" height="490" rx="14" fill="#fff1ec"/>
+  <text x="137" y="112" font-size="12" font-weight="800" fill="#f4845f" text-anchor="middle" letter-spacing="1">IN THE BROWSER</text>
+
+  <g filter="url(#s)"><rect x="52" y="128" width="170" height="54" rx="12" fill="#ffffff"/></g>
+  <text x="137" y="152" font-size="14" font-weight="700" fill="#1e3a5f" text-anchor="middle">🗑️ Delete listing</text>
+  <text x="137" y="170" font-size="11" fill="#6b7280" text-anchor="middle">only on your own listing</text>
+
+  <line x1="137" y1="184" x2="137" y2="212" stroke="#1e3a5f" stroke-width="2.5" marker-end="url(#a)"/>
+
+  <g filter="url(#s)"><rect x="52" y="216" width="170" height="54" rx="12" fill="#ffffff"/></g>
+  <text x="137" y="240" font-size="14" font-weight="700" fill="#1e3a5f" text-anchor="middle">Are you sure?</text>
+  <text x="137" y="258" font-size="11" fill="#6b7280" text-anchor="middle">Cancel = nothing happens</text>
+
+  <line x1="137" y1="272" x2="137" y2="300" stroke="#1e3a5f" stroke-width="2.5" marker-end="url(#a)"/>
+
+  <g filter="url(#s)"><rect x="52" y="304" width="170" height="64" rx="12" fill="#1e3a5f"/></g>
+  <text x="137" y="330" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="Consolas, monospace">DELETE</text>
+  <text x="137" y="350" font-size="12" fill="#ffffff" text-anchor="middle" font-family="Consolas, monospace">/listings/7 + cookie</text>
+
+  <!-- result back in browser -->
+  <g filter="url(#s)"><rect x="52" y="470" width="170" height="80" rx="12" fill="#ecfdf5" stroke="#059669" stroke-width="2"/></g>
+  <text x="137" y="496" font-size="14" font-weight="800" fill="#065f46" text-anchor="middle">✓ 204</text>
+  <text x="137" y="516" font-size="11" fill="#065f46" text-anchor="middle">drawer closes, card goes,</text>
+  <text x="137" y="532" font-size="11" fill="#065f46" text-anchor="middle">page and count reload</text>
+
+  <!-- backend lane -->
+  <rect x="262" y="88" width="706" height="490" rx="14" fill="#ffffff" opacity="0.55"/>
+
+  <!-- arrow to backend -->
+  <path d="M224 336 L290 336" stroke="#1e3a5f" stroke-width="2.5" marker-end="url(#a)"/>
+  <text x="615" y="112" font-size="12" font-weight="800" fill="#1e3a5f" text-anchor="middle" letter-spacing="1">IN THE BACKEND</text>
+
+  <!-- checks column -->
+  <g font-size="13" font-weight="700" fill="#1e3a5f">
+    <g filter="url(#s)"><rect x="294" y="128" width="200" height="48" rx="24" fill="#ffffff" stroke="#1e3a5f" stroke-width="2"/></g>
+    <text x="394" y="157" text-anchor="middle">1. Signed in?</text>
+    <g filter="url(#s)"><rect x="294" y="208" width="200" height="48" rx="24" fill="#ffffff" stroke="#1e3a5f" stroke-width="2"/></g>
+    <text x="394" y="237" text-anchor="middle">2. Is the id a number?</text>
+    <g filter="url(#s)"><rect x="294" y="288" width="200" height="48" rx="24" fill="#ffffff" stroke="#1e3a5f" stroke-width="2"/></g>
+    <text x="394" y="317" text-anchor="middle">3. Does it exist?</text>
+    <g filter="url(#s)"><rect x="294" y="368" width="200" height="48" rx="24" fill="#ffffff" stroke="#1e3a5f" stroke-width="2"/></g>
+    <text x="394" y="397" text-anchor="middle">4. Is it yours?</text>
+  </g>
+  <line x1="394" y1="178" x2="394" y2="204" stroke="#1e3a5f" stroke-width="2.5" marker-end="url(#a)"/>
+  <line x1="394" y1="258" x2="394" y2="284" stroke="#1e3a5f" stroke-width="2.5" marker-end="url(#a)"/>
+  <line x1="394" y1="338" x2="394" y2="364" stroke="#1e3a5f" stroke-width="2.5" marker-end="url(#a)"/>
+  <text x="404" y="196" font-size="11" fill="#059669" font-weight="700">yes</text>
+  <text x="404" y="276" font-size="11" fill="#059669" font-weight="700">yes</text>
+  <text x="404" y="356" font-size="11" fill="#059669" font-weight="700">yes</text>
+
+  <!-- error chips -->
+  <g font-size="12" font-weight="700">
+    <line x1="496" y1="152" x2="530" y2="152" stroke="#dc2626" stroke-width="2" marker-end="url(#r)"/>
+    <rect x="534" y="138" width="150" height="28" rx="14" fill="#fef2f2" stroke="#dc2626"/>
+    <text x="609" y="157" fill="#991b1b" text-anchor="middle">no → 401</text>
+    <line x1="496" y1="232" x2="530" y2="232" stroke="#dc2626" stroke-width="2" marker-end="url(#r)"/>
+    <rect x="534" y="218" width="150" height="28" rx="14" fill="#fef2f2" stroke="#dc2626"/>
+    <text x="609" y="237" fill="#991b1b" text-anchor="middle">"abc" → 400</text>
+    <line x1="496" y1="312" x2="530" y2="312" stroke="#dc2626" stroke-width="2" marker-end="url(#r)"/>
+    <rect x="534" y="298" width="150" height="28" rx="14" fill="#fef2f2" stroke="#dc2626"/>
+    <text x="609" y="317" fill="#991b1b" text-anchor="middle">no → 404</text>
+    <line x1="496" y1="392" x2="530" y2="392" stroke="#dc2626" stroke-width="2" marker-end="url(#r)"/>
+    <rect x="534" y="378" width="150" height="28" rx="14" fill="#fef2f2" stroke="#dc2626"/>
+    <text x="609" y="397" fill="#991b1b" text-anchor="middle">no → 403</text>
+  </g>
+  <text x="394" y="440" font-size="11" fill="#6b7280" text-anchor="middle">who you are comes from the signed cookie,</text>
+  <text x="394" y="455" font-size="11" fill="#6b7280" text-anchor="middle">never from the request body</text>
+
+  <!-- transaction -->
+  <g filter="url(#s)"><rect x="716" y="128" width="236" height="300" rx="14" fill="#fff1ec" stroke="#f4845f" stroke-width="2.5" stroke-dasharray="7 4"/></g>
+  <text x="834" y="154" font-size="13" font-weight="800" fill="#f4845f" text-anchor="middle" letter-spacing="1">ONE TRANSACTION</text>
+  <text x="834" y="172" font-size="11" fill="#6b7280" text-anchor="middle">all of it, or nothing</text>
+
+  <g filter="url(#s)"><rect x="736" y="188" width="196" height="46" rx="10" fill="#ffffff"/></g>
+  <text x="834" y="208" font-size="13" font-weight="700" fill="#1e3a5f" text-anchor="middle">Has reviews?</text>
+  <text x="834" y="225" font-size="11" fill="#991b1b" text-anchor="middle">yes → 409, nothing deleted</text>
+
+  <line x1="834" y1="236" x2="834" y2="256" stroke="#1e3a5f" stroke-width="2.5" marker-end="url(#a)"/>
+  <g filter="url(#s)"><rect x="736" y="260" width="196" height="42" rx="10" fill="#ffffff"/></g>
+  <text x="834" y="286" font-size="13" font-weight="700" fill="#1e3a5f" text-anchor="middle">Delete its handshakes</text>
+
+  <line x1="834" y1="304" x2="834" y2="324" stroke="#1e3a5f" stroke-width="2.5" marker-end="url(#a)"/>
+  <g filter="url(#s)"><rect x="736" y="328" width="196" height="54" rx="10" fill="#ffffff"/></g>
+  <text x="834" y="350" font-size="13" font-weight="700" fill="#1e3a5f" text-anchor="middle">Delete the listing</text>
+  <text x="834" y="368" font-size="11" fill="#6b7280" text-anchor="middle">views + roommate post follow</text>
+
+  <!-- arrow from check 4 to transaction -->
+  <path d="M394 418 L394 426 L700 426 L700 208 L732 208" fill="none" stroke="#1e3a5f" stroke-width="2.5" marker-end="url(#a)"/>
+  <text x="560" y="420" font-size="11" fill="#059669" font-weight="700">yes, yours</text>
+
+  <!-- after transaction -->
+  <line x1="834" y1="430" x2="834" y2="462" stroke="#1e3a5f" stroke-width="2.5" marker-end="url(#a)"/>
+  <g filter="url(#s)"><rect x="716" y="466" width="236" height="54" rx="12" fill="#1e3a5f"/></g>
+  <text x="834" y="489" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">Delete its photos</text>
+  <text x="834" y="507" font-size="11" fill="#cbd5e1" text-anchor="middle">from uploads/, after the commit</text>
+
+  <!-- back to browser -->
+  <path d="M716 545 L700 545 L700 556 L230 556 L230 520 L224 520" fill="none" stroke="#059669" stroke-width="2.5"/>
+  <polygon points="224,514 214,520 224,526" fill="#059669"/>
+  <text x="470" y="550" font-size="11" fill="#059669" font-weight="700" text-anchor="middle">204 No Content</text>
+  <line x1="834" y1="522" x2="834" y2="545" stroke="#059669" stroke-width="2.5"/>
+  <line x1="834" y1="545" x2="716" y2="545" stroke="#059669" stroke-width="2.5"/>
+</svg>

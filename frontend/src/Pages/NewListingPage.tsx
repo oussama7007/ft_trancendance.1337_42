@@ -137,7 +137,7 @@ export const NewListingPage: React.FC<NewListingPageProps> = ({ lang }) => {
         <div className="flex gap-4">
           <label className="block flex-1">
             <span className={LABEL_STYLE}>{t.price}</span>
-            <input required type="number" min="1" value={price} onChange={(event) => setPrice(event.target.value)} className={INPUT_STYLE} />
+            <input required type="number" min="1" max="10000000" value={price} onChange={(event) => setPrice(event.target.value)} className={INPUT_STYLE} />
           </label>
           <label className="block flex-1">
             <span className={LABEL_STYLE}>{t.bedrooms}</span>

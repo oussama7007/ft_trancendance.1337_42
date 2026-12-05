@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useChat } from '../context/chatContextValue';
 import * as friendService from '../services/friendService';
-import type { Friend, FriendRequests, FriendshipStatus } from '../services/friendService';
+import type { Friend, FriendActionResult, FriendRequests } from '../services/friendService';
 
-type Action = (userId: number) => Promise<FriendshipStatus>;
+type Action = (userId: number) => Promise<FriendActionResult>;
 
 // loads my friends and requests
 export function useFriends()
 {
   const [friends, setFriends] = useState<Friend[]>([]);
   const [requests, setRequests] = useState<FriendRequests>({ incoming: [], outgoing: [] });
-  const [failed, setFailed] = useState(false);
+  // 'blocked' / 'blockedChat': not done because one of us blocked the other in the chat
+  const [failed, setFailed] = useState<false | 'error' | 'blocked' | 'blockedChat'>(false);
   const [refresh, setRefresh] = useState(0);
   const { socket } = useChat();
 
@@ -27,7 +28,7 @@ export function useFriends()
         }
       })
       .catch(() => {
-        if (!ignore) setFailed(true);
+        if (!ignore) setFailed('error');
       });
 
     return () => {
@@ -70,16 +71,36 @@ export function useFriends()
     setFailed(false);
     try
 	{
-      return await action(userId);
+      const result = await action(userId);
+      if (result.blocked) setFailed('blocked');
+      return result.status;
     }
 	catch
 	{
-      setFailed(true);
+      setFailed('error');
       return null;
     }
 	finally
 	{
       setRefresh((count) => count + 1);
+    }
+  }
+
+  // my chat with a friend, or null (not friends any more, or blocked)
+  async function openChat(userId: number)
+  {
+    setFailed(false);
+    try
+	{
+      const result = await friendService.openChat(userId);
+      if (result.blocked) setFailed('blockedChat');
+      if (!result.conversationId) setRefresh((count) => count + 1);
+      return result.conversationId;
+    }
+	catch
+	{
+      setFailed('error');
+      return null;
     }
   }
 
@@ -92,5 +113,6 @@ export function useFriends()
     rejectRequest: (userId: number) => run(friendService.rejectRequest, userId),
     cancelRequest: (userId: number) => run(friendService.cancelRequest, userId),
     removeFriend: (userId: number) => run(friendService.removeFriend, userId),
+    openChat,
   };
 }

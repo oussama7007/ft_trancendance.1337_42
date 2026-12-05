@@ -12,6 +12,11 @@ export const CHAT_LIMITS = {
 
 export type AttachmentKind = "image" | "video" | "audio" | "file";
 
+export interface ApiSendLimits {
+  text: { max: number; windowMs: number; recentAges: number[] };
+  upload: { max: number; windowMs: number; recentAges: number[] };
+}
+
 export const ALLOWED_ATTACHMENTS: Record<string, AttachmentKind> = {
   "image/jpeg": "image",
   "image/png": "image",
@@ -67,6 +72,8 @@ export interface ApiAttachment {
   size: number;
   duration: number | null;
   url: string;
+  // The file is no longer on the server: shown as unavailable, never asked for.
+  missing?: boolean;
 }
 
 /** The house a message asks about (sent from a listing's Contact button). */
@@ -76,6 +83,12 @@ export interface ApiListingRef {
   city: Record<"en" | "fr" | "ar", string>;
   price: number;
   imageUrl: string | null;
+}
+
+/** The card of a house deleted since: shown as no longer available (title and city unknown for old cards). */
+export interface ApiRemovedListing {
+  title: Record<"en" | "fr" | "ar", string> | null;
+  city: Record<"en" | "fr" | "ar", string> | null;
 }
 
 export interface ApiMessage {
@@ -89,6 +102,7 @@ export interface ApiMessage {
   deleted: boolean;
   attachment: ApiAttachment | null;
   listing?: ApiListingRef | null;
+  removedListing?: ApiRemovedListing | null;
   senderName?: string;
   // Only on live "newMessage" events: true when the receiver muted this conversation.
   muted?: boolean;
@@ -186,8 +200,13 @@ async function toChatApiError(response: Response): Promise<ChatApiError> {
 }
 
 // fetch() cannot report upload progress, so uploads use XMLHttpRequest.
-function uploadWithProgress<T>(url: string, form: FormData, onProgress?: (percent: number) => void): Promise<T> {
+// signal: stops the upload (the promise then fails with an AbortError).
+function uploadWithProgress<T>(url: string, form: FormData, onProgress?: (percent: number) => void, signal?: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("Upload stopped", "AbortError"));
+      return;
+    }
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${API_URL}${url}`);
     xhr.withCredentials = true;
@@ -208,7 +227,8 @@ function uploadWithProgress<T>(url: string, form: FormData, onProgress?: (percen
     };
     // Same wording as fetch, so the error formatter shows the translated "network" message.
     xhr.onerror = () => reject(new TypeError("Failed to fetch"));
-    xhr.onabort = () => reject(new TypeError("Failed to fetch"));
+    xhr.onabort = () => reject(signal?.aborted ? new DOMException("Upload stopped", "AbortError") : new TypeError("Failed to fetch"));
+    signal?.addEventListener("abort", () => xhr.abort(), { once: true });
 
     xhr.send(form);
   });
@@ -236,6 +256,11 @@ export function attachmentUrl(attachment: ApiAttachment): string {
   return `${API_URL}${attachment.url}`;
 }
 
+/** Same file, sent as a download (images, videos and audio otherwise open in the browser). */
+export function attachmentDownloadUrl(attachment: ApiAttachment): string {
+  return `${attachmentUrl(attachment)}?download=1`;
+}
+
 export const chatService = {
   getConversations(search?: string) {
     const params = new URLSearchParams();
@@ -251,16 +276,26 @@ export const chatService = {
     return request<MessagesPage>(`/chat/conversations/${conversationId}/messages${query ? `?${query}` : ""}`);
   },
 
+  /**
+   * listingRemoved: the house of the card was deleted meanwhile. The text went without the card;
+   * a card sent alone was not sent (the answer then has no message).
+   */
   sendMessage(conversationId: number, content: string, listingId?: number) {
-    return request<ApiMessage>(`/chat/conversations/${conversationId}/messages`, {
+    return request<(ApiMessage & { listingRemoved?: true }) | { listingRemoved: true; id?: undefined }>(`/chat/conversations/${conversationId}/messages`, {
       method: "POST",
       body: JSON.stringify(listingId ? { content, listingId } : { content }),
     });
   },
 
-  /** The house card to show in the send bar; only works for a house of one of the two people. */
-  getListingRef(conversationId: number, listingId: number) {
-    return request<ApiListingRef>(`/chat/conversations/${conversationId}/listings/${listingId}`);
+  /** The house card to show in the send bar; null for a house of neither of the two people. */
+  async getListingRef(conversationId: number, listingId: number) {
+    const { listing } = await request<{ listing: ApiListingRef | null }>(`/chat/conversations/${conversationId}/listings/${listingId}`);
+    return listing;
+  },
+
+  /** What the user already sent in the server's rate-limit windows. */
+  getSendLimits() {
+    return request<ApiSendLimits>("/chat/send-limits");
   },
 
   sendAttachment(
@@ -270,13 +305,17 @@ export const chatService = {
     caption?: string,
     duration?: number,
     onProgress?: (percent: number) => void,
+    signal?: AbortSignal,
   ) {
     const form = new FormData();
     if (caption?.trim()) form.append("caption", caption.trim());
     if (duration != null) form.append("duration", String(Math.round(duration)));
-    form.append("file", file, fileName);
+    // The browser sends control characters of a name as they are (possible on Linux and macOS), which the
+    // server cannot read: the upload would be refused. They are dropped here, like the server does.
+    const safeName = Array.from(fileName).filter((char) => char >= " " && char !== "\u007f").join("") || "file";
+    form.append("file", file, safeName);
 
-    return uploadWithProgress<ApiMessage>(`/chat/conversations/${conversationId}/attachments`, form, onProgress);
+    return uploadWithProgress<ApiMessage>(`/chat/conversations/${conversationId}/attachments`, form, onProgress, signal);
   },
 
   getStorage() {

@@ -1,4 +1,4 @@
-import { MapPin, ArrowRight, BedDouble, User } from "lucide-react";
+import { MapPin, ArrowRight, BedDouble, User, Play } from "lucide-react";
 import type React from "react";
 import type { Language, Listing } from "../types";
 import { translations } from '../translations';
@@ -48,6 +48,19 @@ export const ListingCard: React.FC<ListingCardProps> = ({
                     <span className="absolute top-3 start-3 flex items-center gap-1 bg-(--color-accent) text-white font-black text-[10px] px-2.5 py-1.5 rounded-xl shadow-md">
                         <User className="w-3 h-3" />
                         {translations[lang].homePage.yourListing}
+                    </span>
+                )}
+
+                {/* Video */}
+                {item.video && (
+                    <span className="absolute bottom-3 start-3 flex items-center gap-1.5 bg-(--color-accent) text-white font-black text-[10px] ps-1 pe-2.5 py-1 rounded-full shadow-lg shadow-(--color-accent)/40 ring-2 ring-white/70 pointer-events-none transition-transform duration-300 group-hover:scale-110">
+                        <span className="relative flex w-5 h-5 items-center justify-center">
+                            <span className="absolute inset-0 rounded-full bg-white/60 motion-safe:animate-ping" />
+                            <span className="relative flex w-5 h-5 items-center justify-center rounded-full bg-white">
+                                <Play className="w-2.5 h-2.5 text-(--color-accent) fill-current ml-px" />
+                            </span>
+                        </span>
+                        {translations[lang].homePage.videoLabel}
                     </span>
                 )}
 
