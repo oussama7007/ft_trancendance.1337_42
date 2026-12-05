@@ -27,7 +27,7 @@ export const RoommateResults: React.FC<RoommateResultsProps> = ({ lang, rooms, h
             key={room.id}
             item={{ ...room.listing, price: room.monthlyShare }}
             lang={lang}
-            availableLabel={`${t.peopleWanted}: ${room.peopleWanted}`}
+            availableLabel={`${t.placesLeft}: ${room.placesLeft}`}
             detailsLabel={t.details}
             onSelect={() => onSelect(room)}
           />
