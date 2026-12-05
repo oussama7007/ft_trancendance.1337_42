@@ -349,8 +349,10 @@ export const translations = {
        
         homePage: {
             
-            ticker1: 'اكتشف مسكنك المثالي في المغرب',
-            ticker2: 'اعثر على رفيق سكن يناسبك',
+            ticker1: 'من طنجة للكويرة، لقا الدار اللي كتناسبك',
+            ticker2: 'رياض، شقة ولا فيلا: ختار اللي تحس فيها بحال فدارك',
+            ticker3: 'قسم الكرا ولقا شريك فالسكنى تيق فيه',
+            ticker4: 'هضر مع مول الدار نيشان، بلا سمسار',
 
             titleMain: 'لقا',
             titleAccent: 'دارك بسهولة',
@@ -385,6 +387,7 @@ export const translations = {
             female: 'أنثى',
 
             searchBtn: 'بحث',
+            searchHint: 'اكتب مدينة أو اختر نوع السكن أو السعر',
             
             featured: 'عروض مميزة',
 
@@ -1209,8 +1212,10 @@ export const translations = {
         },
         
         homePage: {
-            ticker1: 'Discover your perfect home in Morocco',
-            ticker2: 'Find the roommate that suits you',
+            ticker1: 'From Tangier to Lagouira, find the home that fits you',
+            ticker2: 'Riad, apartment or villa: pick the one that feels like home',
+            ticker3: 'Split the rent and find a roommate you can trust',
+            ticker4: 'Talk straight to the owner, no middleman',
           
             titleMain: 'Find your',
             titleAccent: 'home easily',
@@ -1245,6 +1250,7 @@ export const translations = {
             female: 'Female',
 
             searchBtn: 'Search',
+            searchHint: 'Type a city or choose a property type or a price',
 
             featured: 'Featured Listings',
             available: 'Available',
@@ -2023,8 +2029,10 @@ export const translations = {
         },
   
         homePage: {
-            ticker1: 'Découvrez votre logement idéal au Maroc',
-            ticker2: 'Trouvez le colocataire qui vous correspond',
+            ticker1: 'De Tanger à Lagouira, trouvez le logement qui vous ressemble',
+            ticker2: 'Riad, appartement ou villa : choisissez celui où vous êtes chez vous',
+            ticker3: 'Partagez le loyer et trouvez un colocataire de confiance',
+            ticker4: 'Parlez directement au propriétaire, sans intermédiaire',
             titleMain: 'Trouvez votre',
             titleAccent: 'logement facilement',
             subtitle: 'Découvrez les meilleures annonces et trouvez le logement qui vous convient',
@@ -2057,6 +2065,7 @@ export const translations = {
             female: 'Femme',
 
             searchBtn: 'Rechercher',
+            searchHint: 'Tapez une ville ou choisissez un type de logement ou un prix',
 
             featured: 'Annonces en vedette',
             available: 'Disponible',

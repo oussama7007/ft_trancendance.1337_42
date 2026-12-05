@@ -56,7 +56,7 @@ export const PropertyMap: React.FC<PropertyMapProps> = ({
 
     return (
             <div className="w-full h-[65vh] md:h-[80vh]  min-h-[380px] md:min-h-[550px] mt-4 rounded-3xl overflow-hidden shadow-2xl border border-gray-100">
-            <APIProvider apiKey={apiKey}>
+            <APIProvider apiKey={apiKey} region="MA">
                 <Map
                     center={cameraProps.center}
                     zoom={cameraProps.zoom}
