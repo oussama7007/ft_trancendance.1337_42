@@ -98,7 +98,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
     const showRooms = activeTab === 'roommate' && isJoiningRoom;
     const roomCity = findCity(roommateLocation);
-    const { rooms, hasError: hasRoomsError, reload: reloadRooms } = useRoommateSearch({
+    const { rooms, isLoading: isLoadingRooms, hasError: hasRoomsError, reload: reloadRooms } = useRoommateSearch({
       enabled: showRooms,
       city: roomCity ? roomCity.en : roommateLocation,
       budget,
@@ -396,7 +396,7 @@ const visibleMarkers = activeTab === 'roommate'
         />
 
       {showRooms && (
-        <RoommateResults lang={lang} rooms={rooms} hasError={hasRoomsError} onSelect={setActiveRoom} />
+        <RoommateResults lang={lang} rooms={rooms} isLoading={isLoadingRooms} hasError={hasRoomsError} onSelect={setActiveRoom} />
       )}
 
       {activeTab !== 'roommate' && (

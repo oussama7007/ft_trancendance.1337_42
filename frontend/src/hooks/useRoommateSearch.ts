@@ -11,6 +11,7 @@ interface RoommateSearch {
 
 export function useRoommateSearch({ enabled, city, budget, gender }: RoommateSearch) {
   const [rooms, setRooms] = useState<Roommate[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
 
@@ -22,6 +23,7 @@ export function useRoommateSearch({ enabled, city, budget, gender }: RoommateSea
     const controller = new AbortController();
 
     const timeoutId = setTimeout(async () => {
+      setIsLoading(true);
       try {
         const data = await fetchRoommates(
           {
@@ -38,6 +40,7 @@ export function useRoommateSearch({ enabled, city, budget, gender }: RoommateSea
         setRooms([]);
         setHasError(true);
       }
+      setIsLoading(false);
     }, 300);
 
     return () => {
@@ -48,5 +51,5 @@ export function useRoommateSearch({ enabled, city, budget, gender }: RoommateSea
 
   const reload = () => setReloadCount((count) => count + 1);
 
-  return { rooms, hasError, reload };
+  return { rooms, isLoading, hasError, reload };
 }
