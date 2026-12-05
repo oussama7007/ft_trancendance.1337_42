@@ -42,6 +42,7 @@ interface HomeLabels {
     female: string;
 
     searchBtn: string;
+    searchHint: string;
 }
 
 interface HomeSearchPanelProps {
@@ -69,6 +70,7 @@ interface HomeSearchPanelProps {
     onRoommateGenderChange: (value: GenderPreference) => void;
 
     onSearch: () => void;
+    searchDisabled: boolean;
     roommateChoice: React.ReactNode;
     showRoommateSearch: boolean;
 
@@ -128,6 +130,7 @@ export const HomeSearchPanel: React.FC<HomeSearchPanelProps> = ({
     onRoommateGenderChange,
 
     onSearch,
+    searchDisabled,
     roommateChoice,
     showRoommateSearch,
     labels,
@@ -237,7 +240,13 @@ export const HomeSearchPanel: React.FC<HomeSearchPanelProps> = ({
                 </>
                 )}
                 {/*search button*/}
-                <button type="button" onClick={onSearch} className="w-full flex flex-[0.3] md:w-auto bg-(--color-accent) text-white px-7 py-3 rounded-xl font-black text-xs hover:bg-(--color-accent-dark) transition cursor-pointer shadow-md justify-center gap-2 shrink-0">
+                <button
+                    type="button"
+                    onClick={onSearch}
+                    disabled={searchDisabled}
+                    title={searchDisabled ? labels.searchHint : undefined}
+                    className="w-full flex flex-[0.3] md:w-auto bg-(--color-accent) text-white px-7 py-3 rounded-xl font-black text-xs hover:bg-(--color-accent-dark) transition cursor-pointer shadow-md justify-center gap-2 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-(--color-accent)"
+                >
                         <Search className="w-4 h-4"/>
                         {labels.searchBtn}
                         

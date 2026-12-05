@@ -79,17 +79,7 @@
 }
 
 
-@keyframes tickerLTR{/*les etapes animation*/
-  0%{
-    transform: translateX(-50%); /*left move*/
-  }
-
-  100%{
-    transform: translateX(0);
-  }
-}
-
-@keyframes tickerRTL{
+@keyframes ticker{
   0%{
     transform: translateX(0);
   }
@@ -102,16 +92,18 @@
 .animate-ticker{
   display: flex;
   width: max-content;
+  animation: ticker 90s linear infinite;
 }
-
-.ticker-ltr{
-  animation: tickerLTR 20s linear infinite;
-}
-.ticker-rtl{
-  animation: tickerRTL 20s linear infinite;/*3awed lanimation infinitly 20s f time dialha , o vitese constante*/
+.animate-ticker.ticker-to-right{
+  animation-direction: reverse;
 }
 .animate-ticker:hover{
   animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce){
+  .animate-ticker{
+    animation-play-state: paused;
+  }
 }
 
 @keyframes marker-bounce {
