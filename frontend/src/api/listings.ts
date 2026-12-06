@@ -1,6 +1,5 @@
 import type { Listing } from '../types';
-
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+import { API_URL } from '../config';
 
 export type SortBy = 'id' | 'price' | 'bedrooms';
 export type SortOrder = 'ASC' | 'DESC';

@@ -69,7 +69,7 @@ iRent connects students directly with property owners. A student finds an apartm
  Grafana     <- Prometheus          (http://localhost:3001)
 ```
 
-Only nginx (port 8443) and Grafana (port 3001) are reachable from outside Docker. Prometheus only answers on the machine that runs Docker. The backend, the frontend and the database have no published port.
+Only nginx (port 8443) is reachable from other machines. Grafana (port 3001) and Prometheus only answer on the machine that runs Docker. The backend, the frontend and the database have no published port.
 
 ---
 
@@ -116,7 +116,6 @@ Then fill in the values:
 | `GOOGLE_CLIENT_ID`, `VITE_GOOGLE_CLIENT_ID` | The same OAuth client ID twice. In Google Cloud, add `https://localhost:8443` to its *Authorized JavaScript origins*. |
 | `VITE_GOOGLE_MAPS_API_KEY` | A key with the Maps JavaScript API enabled. |
 | `VITE_GOOGLE_MAPS_MAP_ID` | A **vector** Map ID. The 3D map and our custom markers need it. |
-| `DEMO_OWNER_PASSWORD` | The password of the four demo owner accounts created with the sample data. |
 | `GF_SECURITY_ADMIN_USER`, `GF_SECURITY_ADMIN_PASSWORD` | The Grafana login. Always set them: without them Grafana falls back to `admin` / `admin`. |
 
 `SMS_2FA_ENABLED`, `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` are still in the example file, but the code no longer reads them. You can leave them as they are.
@@ -131,7 +130,7 @@ make ps         # all containers should be "running" or "healthy"
 The first start takes a few minutes. The startup order is:
 
 1. PostgreSQL starts.
-2. The backend waits until PostgreSQL is healthy, runs the database migrations (they also insert the sample data), then starts.
+2. The backend waits until PostgreSQL is healthy, runs the database migrations, then starts.
 3. nginx starts once the backend answers.
 
 ### 4. Open the app
@@ -149,7 +148,7 @@ The HTTPS certificate is self-signed: it is created when the nginx image is buil
 - **Create an account** with a real email address (you receive a 6-digit code), or sign in with Google.
 - **Test the real-time features** (chat, online status, handshake, friends): open a private window, or a second browser profile, with another account.
 
-The migrations add **54 sample listings in 10 Moroccan cities** and **2 roommate posts**. This is test data for development and evaluation. Real users and listings come from the sign-up and the *Add a listing* page.
+The site starts empty, with no sample listings or users. Every user and listing comes from the sign-up and the *Add a listing* page.
 
 ### Make commands
 
@@ -836,8 +835,7 @@ Every member is responsible for the code of their own area: they read it, tested
 - **External services**: the sign-up and reset emails need a Gmail app password, and the map and Google sign-in need Google keys. Without them, those features do not work, but the demo accounts can still sign in.
 - **Map labels**: the street and city names drawn by Google Maps use Google's own language, not our translations.
 - **Development servers**: the frontend runs on the Vite development server behind nginx. That is fine for the evaluation, but it is not an optimized production build.
-- **Grafana and Prometheus are for the team only**: Grafana uses plain HTTP on port 3001 with a login, and Prometheus only listens on localhost. Alerts are shown in Prometheus and Grafana but are not sent by email or chat.
-- **Sample data**: the sample listings and the demo owners are test data, and their coordinates are approximate.
+- **Grafana and Prometheus are for the team only**: Grafana uses plain HTTP on port 3001 with a login, and Grafana and Prometheus only listen on localhost. Alerts are shown in Prometheus and Grafana but are not sent by email or chat.
 
 ---
 

@@ -1,20 +1,13 @@
-import { ExecutionContext, Injectable } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import type { Request } from 'express';
 import { safeEqual, sha256 } from '../auth/hash.js';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 
-// /metrics is for signed-in users. Prometheus cannot sign in,
-// so it sends the METRICS_TOKEN from .env as a Bearer token instead.
+// Only Prometheus reads /metrics, with the METRICS_TOKEN from .env.
 @Injectable()
-export class MetricsAccessGuard extends JwtAuthGuard {
-  async canActivate(context: ExecutionContext): Promise<boolean> {
+export class MetricsAccessGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest<Request>();
-
-    if (isPrometheus(request.headers.authorization)) {
-      return true;
-    }
-
-    return super.canActivate(context);
+    return isPrometheus(request.headers.authorization);
   }
 }
 

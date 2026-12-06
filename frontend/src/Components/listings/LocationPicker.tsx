@@ -16,7 +16,7 @@ interface LocationPickerProps {
 export const LocationPicker: React.FC<LocationPickerProps> = ({ center, zoom, position, onPick }) => {
   return (
     <div className="w-full h-80 rounded-2xl overflow-hidden border border-gray-200">
-      <APIProvider apiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY}>
+      <APIProvider apiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY} region="MA">
         <Map
           key={`${center.lat},${center.lng}`}
           defaultCenter={center}

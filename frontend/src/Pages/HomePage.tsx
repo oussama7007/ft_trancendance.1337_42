@@ -17,7 +17,7 @@ import { cameraForCity, roomsToMarkers } from '../utils/roommateMap';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Building2, Handshake, MapPinned, MessageCircleMore } from 'lucide-react';
 import { filtersFromParams, filtersToParams, PRICE_LIMITS } from '../utils/searchFilters';
-import { CITIES, findCity, type City } from '../data/cities';
+import { cityAt, findCity, type City } from '../data/cities';
 import { chatPathFor } from '../services/interestService';
 
 interface HomePageProps {
@@ -48,20 +48,6 @@ const cameraAt = (point: { lat: number; lng: number }): MapCameraProps => ({
   tilt: 55,
   heading: 45,
 });
-
-const detectNearestCity= (lat: number, lng: number)=>{
-    let nearest = CITIES[0];
-    let miniDistance = Infinity;
-
-    CITIES.forEach((city)=>{
-        const distance = Math.pow(city.lat - lat, 2) + Math.pow(city.lng - lng, 2);
-        if (distance < miniDistance){
-            miniDistance = distance;
-            nearest = city;
-        }
-    });
-    return nearest;
-};
 
 export const HomePage: React.FC<HomePageProps> = ({
     lang,
@@ -98,7 +84,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
     const showRooms = activeTab === 'roommate' && isJoiningRoom;
     const roomCity = findCity(roommateLocation);
-    const { rooms, hasError: hasRoomsError, reload: reloadRooms } = useRoommateSearch({
+    const { rooms, isLoading: isLoadingRooms, hasError: hasRoomsError, reload: reloadRooms } = useRoommateSearch({
       enabled: showRooms,
       city: roomCity ? roomCity.en : roommateLocation,
       budget,
@@ -158,7 +144,7 @@ useEffect(() => {
         const userLat = position.coords.latitude;
         const userLng = position.coords.longitude;
 
-        const nearestCity = detectNearestCity(userLat, userLng);
+        const nearestCity = cityAt({ lat: userLat, lng: userLng });
         setUserCity(nearestCity);
         setSearchQuery(nearestCity[lang]);
         if (activeTab !== 'roommate') {
@@ -396,7 +382,7 @@ const visibleMarkers = activeTab === 'roommate'
         />
 
       {showRooms && (
-        <RoommateResults lang={lang} rooms={rooms} hasError={hasRoomsError} onSelect={setActiveRoom} />
+        <RoommateResults lang={lang} rooms={rooms} isLoading={isLoadingRooms} hasError={hasRoomsError} onSelect={setActiveRoom} />
       )}
 
       {activeTab !== 'roommate' && (
