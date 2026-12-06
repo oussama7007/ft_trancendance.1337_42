@@ -246,7 +246,7 @@ We use TypeScript from end to end.
 |---|---|
 | NestJS 12 on Node.js 24 | REST API split into modules: `auth`, `profile`, `users`, `listings`, `roommates`, `chat`, `friends`, `handshake`, `reviews`, `analytics`, `metrics` |
 | Socket.IO 4 (`@nestjs/websockets`) | WebSocket gateway |
-| TypeORM | Entities, repositories and 31 versioned migrations |
+| TypeORM | Entities, repositories and 37 versioned migrations |
 | class-validator, class-transformer | Validation of every request body, parameter and query |
 | bcrypt (cost 12) | Password hashing |
 | @nestjs/jwt, cookie-parser | Session as a JWT inside an HttpOnly, Secure cookie |
@@ -294,7 +294,7 @@ It also gives us transactions, enum types, time zone aware dates and expression 
 
 ## Database schema
 
-All changes to the schema go through **TypeORM migrations** (`backend/src/migrations`, 31 files). The backend runs them every time it starts (`backend/start.sh`). The diagram shows the main tables of the product.
+All changes to the schema go through **TypeORM migrations** (`backend/src/migrations`, 37 files). The backend runs them every time it starts (`backend/start.sh`). The diagram shows the main tables of the product.
 
 Every line in the diagram is a real foreign key in the database.
 
@@ -552,7 +552,7 @@ Almost every table that points to `user` uses `ON DELETE CASCADE`, so deleting a
 
 #### 7. ORM (Minor)
 - **Why**: no hand-written SQL strings, and a schema that lives in git.
-- **How**: TypeORM entities and repositories, 31 migrations run at startup, `synchronize` off. Queries use bound parameters, so user input is never concatenated into SQL.
+- **How**: TypeORM entities and repositories, 37 migrations run at startup, `synchronize` off. Queries use bound parameters, so user input is never concatenated into SQL.
 
 #### 8. Custom-made design system (Minor)
 - **Why**: five people building pages need the same buttons, inputs and colors, or the site looks like five sites.
