@@ -22,7 +22,7 @@ import { VerifyPasswordResetDto } from './dto/verify-password-reset.dto.js';
 import { ResetPasswordDto } from './dto/reset-password.dto.js';
 import { InjectRepository } from '@nestjs/typeorm';
 import { JwtService } from '@nestjs/jwt';
-import { LessThan, MoreThan, Repository } from 'typeorm';
+import { LessThan, MoreThan, QueryFailedError, Repository } from 'typeorm';
 
 import * as bcrypt from 'bcrypt';
 import { LoginDto } from './dto/login.dto.js';
@@ -46,6 +46,11 @@ const TOTP_LOGIN_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const TOTP_MAX_ATTEMPTS = 5;
 const RECOVERY_CODE_COUNT = 8;
 const REGISTRATION_MAX_ATTEMPTS = 5;
+
+// Postgres "unique_violation": two requests saved the same value at once.
+function isUniqueViolation(error: unknown): boolean {
+  return error instanceof QueryFailedError && (error.driverError as { code?: string })?.code === '23505';
+}
 
 @Injectable()
 export class AuthService {
@@ -398,7 +403,10 @@ export class AuthService {
 
     const oldEmail = user.email;
     user.email = challenge.pendingEmail;
-    await this.userRepository.save(user);
+    await this.userRepository.save(user).catch((error) => {
+      if (isUniqueViolation(error)) throw new ConflictException('This email is already used');
+      throw error;
+    });
     await this.emailChangeChallengeRepository.delete(challenge.id);
 
     try {
@@ -582,7 +590,10 @@ export class AuthService {
       googleEmail: session.googleId ? session.email : null,
     });
 
-    const savedUser = await this.userRepository.save(user);
+    const savedUser = await this.userRepository.save(user).catch((error) => {
+      if (isUniqueViolation(error)) throw new ConflictException('This contact is already registered');
+      throw error;
+    });
     const login = await this.issueAuthenticatedSession(savedUser);
     await this.registrationSessionRepository.delete(session.id);
 
