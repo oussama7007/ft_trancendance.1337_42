@@ -7,6 +7,7 @@ import { translations } from '../translations';
 import { EmailChangeSettings } from '../Components/settings/EmailChangeSettings';
 
 import { ProfileSidebar } from '../Components/profile/ProfileSidebar';
+import { FriendsMenu } from '../Components/friends/FriendsMenu';
 import { AccountSection } from '../Components/shared/AccountSection';
 import { SecuritySettings } from '../Components/settings/SecuritySettings';
 
@@ -42,7 +43,9 @@ export function SettingsPage({
             className="min-h-[65vh] bg-irent-background px-4 py-5 md:px-8 lg:py-7"
         >
             <div className="mx-auto grid w-full grid-cols-1 items-start gap-4 md:grid-cols-[72px_minmax(0,1fr)] md:gap-5 lg:gap-6">
-                <ProfileSidebar t={sidebarT} />
+                <ProfileSidebar t={sidebarT}>
+                    <FriendsMenu lang={lang} />
+                </ProfileSidebar>
 
                 <div className="min-w-0">
                     <header className="mb-5">
