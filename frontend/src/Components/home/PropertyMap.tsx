@@ -44,6 +44,7 @@ export const PropertyMap: React.FC<PropertyMapProps> = ({
     unavailableLabel,
 }) => {
     const [hoveredMarker, setHoveredMarker] = useState<string | null>(null);
+    const [isVectorMap, setIsVectorMap] = useState(false);
 
     if (!apiKey || !mapId) {
         return (
@@ -60,11 +61,13 @@ export const PropertyMap: React.FC<PropertyMapProps> = ({
                 <Map
                     center={cameraProps.center}
                     zoom={cameraProps.zoom}
-                    tilt={cameraProps.tilt}
-                    heading={cameraProps.heading}
+                    tilt={isVectorMap ? cameraProps.tilt : undefined}
+                    heading={isVectorMap ? cameraProps.heading : undefined}
                     mapId={mapId}
                     gestureHandling="greedy"
-                    renderingType="VECTOR"
+                    onRenderingTypeChanged={(event) =>
+                        setIsVectorMap(event.map.getRenderingType() === 'VECTOR')
+                    }
                     onCameraChanged={(event) => onCameraChanged(event.detail)}
                     style={{width: '100%', height: '100%',}}     
                 >
