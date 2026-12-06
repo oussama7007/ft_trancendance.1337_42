@@ -33,6 +33,7 @@ interface PropertyMapProps {
     onMarkerClick: (marker: MapMarker) => void;
 }
 const mapId = import.meta.env.VITE_GOOGLE_MAPS_MAP_ID;
+const canDraw3d = !!document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true });
 
 export const PropertyMap: React.FC<PropertyMapProps> = ({
     markers,
@@ -64,6 +65,7 @@ export const PropertyMap: React.FC<PropertyMapProps> = ({
                     tilt={isVectorMap ? cameraProps.tilt : undefined}
                     heading={isVectorMap ? cameraProps.heading : undefined}
                     mapId={mapId}
+                    renderingType={canDraw3d ? 'VECTOR' : undefined}
                     gestureHandling="greedy"
                     onRenderingTypeChanged={(event) =>
                         setIsVectorMap(event.map.getRenderingType() === 'VECTOR')
