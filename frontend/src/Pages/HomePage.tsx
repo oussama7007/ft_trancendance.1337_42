@@ -13,11 +13,11 @@ import { RoommateResults } from '../Components/roommates/RoommateResults';
 import { PostRoomWizard } from '../Components/roommates/PostRoomWizard';
 import { useRoommateSearch } from '../hooks/useRoommateSearch';
 import type { Roommate } from '../types/roommate';
-import { cameraForRooms, roomsToMarkers } from '../utils/roommateMap';
+import { cameraForCity, roomsToMarkers } from '../utils/roommateMap';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Building2, Handshake, MapPinned, MessageCircleMore } from 'lucide-react';
 import { filtersFromParams, filtersToParams, PRICE_LIMITS } from '../utils/searchFilters';
-import { CITIES, findCity } from '../data/cities';
+import { CITIES, findCity, type City } from '../data/cities';
 import { chatPathFor } from '../services/interestService';
 
 interface HomePageProps {
@@ -69,7 +69,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     currentUserId
 }) => {
     const navigate = useNavigate();
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
     const initialFilters = filtersFromParams(searchParams);
 
     const currentLang = translations[lang].homePage;
@@ -81,8 +81,8 @@ export const HomePage: React.FC<HomePageProps> = ({
     ];
     const isRTL = lang === 'ar';
 
-    const [activeTab, setActiveTab] = useState<HomeTab>(searchParams.get('tab') === 'roommate' ? 'roommate' : 'home');
-    const [isJoiningRoom, setIsJoiningRoom] = useState(false);
+    const activeTab: HomeTab = searchParams.get('tab') === 'roommate' ? 'roommate' : 'home';
+    const isJoiningRoom = activeTab === 'roommate' && searchParams.get('view') === 'join';
     const [isPostingRoom, setIsPostingRoom] = useState(false);
     const [activeRoom, setActiveRoom] = useState<Roommate | null>(null);
     const [searchQuery, setSearchQuery] = useState(initialFilters.city);
@@ -94,10 +94,13 @@ export const HomePage: React.FC<HomePageProps> = ({
 
     const [activeDetailItem, setActiveDetailItem] = useState<Listing | null>(null);
 
+    const [userCity, setUserCity] = useState<City | null>(null);
+
     const showRooms = activeTab === 'roommate' && isJoiningRoom;
+    const roomCity = findCity(roommateLocation);
     const { rooms, hasError: hasRoomsError, reload: reloadRooms } = useRoommateSearch({
       enabled: showRooms,
-      city: roommateLocation,
+      city: roomCity ? roomCity.en : roommateLocation,
       budget,
       gender: roommateGender,
     });
@@ -156,8 +159,11 @@ useEffect(() => {
         const userLng = position.coords.longitude;
 
         const nearestCity = detectNearestCity(userLat, userLng);
+        setUserCity(nearestCity);
         setSearchQuery(nearestCity[lang]);
-        setCameraProps(cameraAt({ lat: userLat, lng: userLng }));
+        if (activeTab !== 'roommate') {
+          setCameraProps(cameraAt({ lat: userLat, lng: userLng }));
+        }
       },
       () => {setSearchQuery('')},
       {enableHighAccuracy: true,}
@@ -171,15 +177,41 @@ useEffect(() => {
     setCameraProps(targetCity ? cameraAt(targetCity) : DEFAULT_CAMERA);
   };
 
-  useEffect(() => {
-    if (showRooms && roommateLocation.trim() !== '' && rooms.length > 0) {
-      setCameraProps(cameraForRooms(rooms));
+  const roomSearchCamera = useMemo(() => {
+    if (roommateLocation.trim() === '') {
+      return userCity ? cameraForCity(userCity) : DEFAULT_CAMERA;
     }
-  }, [showRooms, roommateLocation, rooms]);
+    return roomCity ? cameraForCity(roomCity) : null;
+  }, [roommateLocation, roomCity, userCity]);
+
+  useEffect(() => {
+    if (showRooms && roomSearchCamera) {
+      setCameraProps(roomSearchCamera);
+    }
+  }, [showRooms, roomSearchCamera]);
+
+  const openTab = (tab: 'home' | 'roommate', joining: boolean) => {
+    setSearchParams((params) => {
+      const next = new URLSearchParams(params);
+
+      if (tab === 'roommate') {
+        next.set('tab', 'roommate');
+      } else {
+        next.delete('tab');
+      }
+
+      if (joining) {
+        next.set('view', 'join');
+      } else {
+        next.delete('view');
+      }
+
+      return next;
+    });
+  };
 
   const handleJoinRoom = () => {
-    setIsJoiningRoom(true);
-    setCameraProps(DEFAULT_CAMERA);
+    openTab('roommate', true);
   };
 
   const handlePostRoom = () => {
@@ -192,7 +224,7 @@ useEffect(() => {
 
   const handleRoomPosted = () => {
     setIsPostingRoom(false);
-    setIsJoiningRoom(true);
+    openTab('roommate', true);
     reloadRooms();
   };
 
@@ -212,8 +244,8 @@ useEffect(() => {
   const handleTabChange = (tab: HomeTab) => {
     if (tab === 'list') {
       navigate(isLoggedIn ? '/listings/new' : '/signin');
-    } else {
-      setActiveTab(tab);
+    } else if (tab !== activeTab) {
+      openTab(tab, false);
     }
   };
 
@@ -224,8 +256,8 @@ useEffect(() => {
     if (isHomeSearchEmpty) return;
 
     if (activeTab === 'roommate') {
-      if (rooms.length > 0) {
-        setCameraProps(cameraForRooms(rooms));
+      if (roomSearchCamera) {
+        setCameraProps(roomSearchCamera);
       }
       return;
     }

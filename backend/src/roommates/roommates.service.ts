@@ -5,7 +5,16 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
+import { User } from '../auth/user.entity.js';
+import {
+  InterestRequest,
+  InterestRequestKind,
+  InterestRequestStatus,
+} from '../chat/entities/interest-request.entity.js';
+import { FriendUserDto } from '../friends/dto/friend-response.dto.js';
+import { toFriendUser } from '../friends/friends.utils.js';
+import { Handshake } from '../handshake/entities/handshake.entity.js';
 import { Listing } from '../listings/listing.entity.js';
 import { ListingsService } from '../listings/listings.service.js';
 import { CreateRoommatePostDto } from './dto/create-roommate-post.dto.js';
@@ -19,13 +28,20 @@ export class RoommatesService {
     private readonly postRepository: Repository<RoommatePost>,
     @InjectRepository(Listing)
     private readonly listingRepository: Repository<Listing>,
+    @InjectRepository(Handshake)
+    private readonly handshakeRepository: Repository<Handshake>,
+    @InjectRepository(InterestRequest)
+    private readonly requestRepository: Repository<InterestRequest>,
+    @InjectRepository(User)
+    private readonly userRepository: Repository<User>,
     private readonly listingsService: ListingsService,
   ) {}
 
   async search(filters: FilterRoommatesDto) {
     const query = this.postRepository
       .createQueryBuilder('post')
-      .innerJoinAndSelect('post.listing', 'listing');
+      .innerJoinAndSelect('post.listing', 'listing')
+      .innerJoinAndSelect('listing.owner', 'owner');
 
     if (filters.city) {
       query.andWhere(
@@ -47,13 +63,21 @@ export class RoommatesService {
     }
 
     const posts = await query.orderBy('post.id', 'DESC').getMany();
+    const members = await this.findMembers(
+      posts.map((post) => post.listing.id),
+    );
 
-    return posts.map((post) => this.toResponse(post));
+    const rooms = posts.map((post) =>
+      this.toResponse(post, members.get(post.listing.id) ?? []),
+    );
+
+    return rooms.filter((room) => room.placesLeft > 0);
   }
 
   async createPost(ownerId: number, data: CreateRoommatePostDto) {
-    const listing = await this.listingRepository.findOneBy({
-      id: data.listingId,
+    const listing = await this.listingRepository.findOne({
+      where: { id: data.listingId },
+      relations: { owner: true },
     });
 
     if (!listing) {
@@ -81,16 +105,99 @@ export class RoommatesService {
       }),
     );
 
-    return this.toResponse(post);
+    return this.toResponse(post, []);
   }
 
-  private toResponse(post: RoommatePost) {
+  async assertRoomHasPlace(listingId: number, clientId: number) {
+    const post = await this.postRepository.findOneBy({
+      listing: { id: listingId },
+    });
+
+    if (!post) {
+      return;
+    }
+
+    const cameForTheRoom = await this.requestRepository.existsBy({
+      listingId,
+      tenantId: clientId,
+      kind: InterestRequestKind.ROOMMATE,
+      status: InterestRequestStatus.ACCEPTED,
+    });
+
+    if (!cameForTheRoom) {
+      return;
+    }
+
+    const members = (await this.findMembers([listingId])).get(listingId) ?? [];
+    const alreadyIn = members.some((member) => member.id === clientId);
+
+    if (!alreadyIn && members.length >= post.peopleWanted) {
+      throw new ConflictException('This room is full');
+    }
+  }
+
+  private async findMembers(listingIds: number[]) {
+    const members = new Map<number, FriendUserDto[]>();
+
+    if (listingIds.length === 0) {
+      return members;
+    }
+
+    const deals = await this.handshakeRepository
+      .createQueryBuilder('handshake')
+      .innerJoin(
+        InterestRequest,
+        'request',
+        'request.listingId = handshake.listingId AND request.tenantId = handshake.clientId',
+      )
+      .where('handshake.listingId IN (:...listingIds)', { listingIds })
+      .andWhere('handshake.confirmedAt IS NOT NULL')
+      .andWhere('request.kind = :kind', { kind: InterestRequestKind.ROOMMATE })
+      .andWhere('request.status = :status', {
+        status: InterestRequestStatus.ACCEPTED,
+      })
+      .orderBy('handshake.confirmedAt', 'ASC')
+      .getMany();
+
+    if (deals.length === 0) {
+      return members;
+    }
+
+    const people = await this.userRepository.findBy({
+      id: In(deals.map((deal) => deal.clientId)),
+    });
+
+    for (const deal of deals) {
+      const person = people.find((user) => user.id === deal.clientId);
+
+      if (!person) {
+        continue;
+      }
+
+      const list = members.get(deal.listingId) ?? [];
+      list.push(toFriendUser(person));
+      members.set(deal.listingId, list);
+    }
+
+    return members;
+  }
+
+  private toResponse(post: RoommatePost, members: FriendUserDto[]) {
+    let owner: FriendUserDto | null = null;
+
+    if (post.listing.owner) {
+      owner = toFriendUser(post.listing.owner);
+    }
+
     return {
       id: post.id,
       monthlyShare: post.monthlyShare,
       peopleWanted: post.peopleWanted,
+      placesLeft: post.peopleWanted - members.length,
       genderPreference: post.genderPreference,
       listing: this.listingsService.toResponse(post.listing),
+      owner,
+      members,
     };
   }
 }

@@ -3,6 +3,7 @@ import { MapPin } from 'lucide-react';
 import type { Language } from '../../types';
 import type { Roommate } from '../../types/roommate';
 import { translations } from '../../translations';
+import { FriendRow } from '../friends/FriendRow';
 import { ModalShell } from './ModalShell';
 import { RoommateContactButton } from './RoommateContactButton';
 
@@ -25,8 +26,7 @@ export const RoommateDetailsModal: React.FC<RoommateDetailsModalProps> = ({ lang
   const genderLabels = { any: t.anyone, male: t.men, female: t.women };
 
   const rows = [
-    { label: t.owner, value: listing.ownerName },
-    { label: t.peopleWanted, value: room.peopleWanted },
+    { label: t.placesLeft, value: room.placesLeft },
     { label: t.whoCanJoin, value: genderLabels[room.genderPreference] },
     { label: t.bedrooms, value: listing.bedrooms },
     { label: t.wifi, value: listing.hasWifi ? t.yes : t.no },
@@ -52,6 +52,13 @@ export const RoommateDetailsModal: React.FC<RoommateDetailsModalProps> = ({ lang
       </p>
 
       <p className="text-sm text-gray-700 mb-4">{listing.description[lang]}</p>
+
+      <ul className="mb-4">
+        {room.owner && <FriendRow user={room.owner} subtitle={t.owner} />}
+        {room.members.map((member) => (
+          <FriendRow key={member.id} user={member} subtitle={t.member} />
+        ))}
+      </ul>
 
       <dl className="space-y-3 border-t border-gray-100 pt-4 mb-5">
         {rows.map((row) => (
