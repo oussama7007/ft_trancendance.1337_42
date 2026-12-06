@@ -147,7 +147,6 @@ The HTTPS certificate is self-signed: it is created when the nginx image is buil
 ### 5. Try it
 
 - **Create an account** with a real email address (you receive a 6-digit code), or sign in with Google.
-- **Or use a demo owner**: `salma.owner@irent.local`, `hassan.owner@irent.local`, `imane.owner@irent.local` or `youssef.owner@irent.local`. The password is your `DEMO_OWNER_PASSWORD`.
 - **Test the real-time features** (chat, online status, handshake, friends): open a private window, or a second browser profile, with another account.
 
 The migrations add **54 sample listings in 10 Moroccan cities** and **2 roommate posts**. This is test data for development and evaluation. Real users and listings come from the sign-up and the *Add a listing* page.
@@ -156,14 +155,18 @@ The migrations add **54 sample listings in 10 Moroccan cities** and **2 roommate
 
 | Command | What it does |
 |---|---|
-| `make` or `make up` | Build the images and start everything in the background |
+| `make` (or `make all`, `make up`) | Build the images and start everything in the background |
 | `make build` | Only build the images |
-| `make ps` | Show the containers and their state |
+| `make ps` (or `make status`) | Show the containers and their state |
 | `make logs` | Follow all logs (`make backend` or `make frontend` for one service) |
 | `make stop` and `make start` | Stop or start the existing containers |
+| `make restart` | `make down`, then `make up`. The database is kept. |
 | `make down` | Stop and remove the containers. The database is kept. |
-| `make fclean` | Remove the containers, the volumes (**this deletes the database**) and the local images |
+| `make clean` | Like `make down`, and also removes old containers of services that are no longer in `docker-compose.yml`. The database is kept. |
+| `make fclean` | Remove the containers, the volumes (**this deletes the database** and the monitoring data) and the images built for the project. Uploaded files stay in `backend/`. |
 | `make re` | `make fclean`, then `make up` |
+| `make prune` | `make fclean`, then clear Docker's build cache (`docker builder prune -f`) |
+| `make help` | List the commands |
 
 ### Running the tests
 
@@ -182,7 +185,7 @@ docker compose exec backend npm test
 | Oussama Ait Si Hamou | `oait-si-` | **Product Owner**, Developer | Authentication (sign-up, Google sign-in, 2FA), profile, settings, account security, design system |
 | Said Ellyani | `sellyani` | **Project Manager**, Developer | Home page, map search, listings search, languages and right-to-left layout, dashboard page, legal pages |
 | Oussama Adouz | `oadouz` | **Technical Lead**, Developer | Roommates, listing creation and file upload, analytics backend, monitoring |
-| Nouhaila Aziki | `noaziki` | Developer | Real-time chat (WebSockets), interest requests, chat attachments and voice messages, notifications |
+| Nouhaila Aziki | `noaziki` | Developer | Real-time chat (WebSockets), interest requests and contact buttons, chat attachments and voice messages, notifications, Makefile |
 | Mohamed El haia | `moel-hai` | Developer | Trust system (handshake and reviews), friends, public profile, HTTPS with nginx |
 
 What each role meant for us:
@@ -449,13 +452,13 @@ Almost every table that points to `user` uses `ON DELETE CASCADE`, so deleting a
 | Add a listing | A form with up to 9 photos or videos and a position picked on the map | oadouz |
 | Delete a listing | Owners can delete their listings and the photos are removed. A listing with reviews is kept to protect the history. | sellyani |
 | Roommates | Post a room (share of the rent, people wanted, gender preference) and search by city, budget and gender. Rooms appear on the home map. | oadouz (contact flow: noaziki, moel-hai) |
-| Interest requests | Contact an owner. The owner accepts or declines from the notifications menu, and the chat opens when they accept. | noaziki |
-| Real-time chat | Messages, typing indicator, online status and last seen, read receipts, unread counters, a listing card inside the conversation | noaziki |
-| Attachments and voice messages | Images, videos (up to 25 MB), files and voice messages with a waveform player. Upload progress, a 200 MB storage quota per user, and a storage manager in the settings. | noaziki |
-| Chat safety | Delete for me or for everyone, block, mute, rate limits (30 messages per minute), desktop notifications | noaziki |
+| Interest requests | Contact an owner about a home, or the person who posted a room. They accept or decline from the notifications menu, and the chat opens when they accept. Owners also see on their profile who is interested in their homes. | noaziki |
+| Real-time chat | Messages, typing indicator, online status and last seen, read receipts, unread counters, emojis, a sound and desktop notifications, and a listing card inside the conversation. Names and photos change live. | noaziki |
+| Attachments and voice messages | Images, videos (up to 25 MB, played in the chat), files and voice messages, up to 10 files at once. Voice messages have a waveform player and a speed control. Upload progress, a 200 MB storage quota per user, and a storage manager in the settings. | noaziki |
+| Chat safety | Delete for me or for everyone, block, mute, rate limits (30 messages per minute). Two clicks at the same time never create two chats or two requests, and a password change closes the chat in the other sessions. | noaziki |
 | Handshake | In the chat header, the owner and the tenant both confirm that the rental happened. The button updates live on both sides. | moel-hai |
 | Reviews | After a confirmed handshake: 1 to 5 stars and a comment, owner ↔ tenant and roommate ↔ roommate, one review per person per handshake. Average and list on the profile. | moel-hai |
-| Friends | Search people, send, accept, reject or cancel requests, remove friends. Live online dot and avatars. Blocked users are hidden. | moel-hai (blocking: noaziki) |
+| Friends | Search people, send, accept, reject or cancel requests, remove friends. Live online dot and avatars. Blocked users are hidden, and a button opens the chat with a friend. | moel-hai (blocking and the chat button: noaziki) |
 | Owner dashboard | Views, contacts and active listings, with the change from the previous period. Views per day chart, top listings, 7 / 30 / 90 days. | sellyani (page), oadouz (API) |
 | Languages and RTL | English, French and Arabic everywhere, a language switcher, and a fully mirrored layout in Arabic | sellyani, with every member for their own pages |
 | Privacy Policy and Terms of Service | Real content in 3 languages, linked from the footer | sellyani |
@@ -508,7 +511,7 @@ Almost every table that points to `user` uses `ON DELETE CASCADE`, so deleting a
 #### 3. Allow users to interact with other users (Major)
 - **Why**: renting is a conversation between people who need to trust each other.
 - **How**:
-  - **Chat** (noaziki): send and receive messages in real time, with history, attachments and read receipts.
+  - **Chat** (noaziki): send and receive messages in real time, with history, attachments and read receipts. A chat can start from a home, a room post or the friends list.
   - **Profile system**: your own profile (oait-si-), and a public profile page `/users/:id` that shows a user's information and reviews but never their email (moel-hai).
   - **Friends system** (moel-hai): add, accept, reject, cancel and remove friends, and see the friends list.
 
@@ -577,12 +580,13 @@ Almost every table that points to `user` uses `ON DELETE CASCADE`, so deleting a
   - **Listing photos and videos** (oadouz): up to 9 files of up to 50 MB each, an allowed-type list, and random file names.
   - **Avatars** (oait-si-): images up to 5 MB.
   - **Chat attachments** (noaziki):
-    - images (5 MB), videos (25 MB), voice messages (3 MB, 2 minutes) and documents (10 MB)
+    - images (5 MB), videos (25 MB), voice messages (3 MB, 2 minutes) and documents (10 MB), up to 10 files at once
     - the type and size are checked in the browser *and* on the server, which also reads the file content
     - files are stored outside the public folder and served only to the two people in the conversation
     - previews for images, videos and audio, and a real upload progress bar
     - a 200 MB quota per user
     - the user can delete a file, and it is removed from the server once both people have deleted it
+    - unit tests cover these checks: an HTML file renamed to `.png` is refused, and Arabic or French file names are kept
 
 #### 11. Multiple languages (Minor)
 - **Why**: our users in Morocco speak Arabic, French and English.
@@ -711,19 +715,33 @@ The commit history shows everyone's work: `git log --author=<name>`.
 
 **Built**
 - The chat, from the first screen to the final version:
-  - the NestJS chat API, its persistence and the Socket.IO gateway
-  - presence and read receipts
-  - interest requests with accept and decline in a notifications menu
-  - attachments, videos and voice messages with a waveform player
-  - upload progress, the storage quota and the storage manager
-  - delete for me or for everyone, blocking, muting
-  - desktop notifications and unread counters
+  - the NestJS chat API, its database tables and migrations, and the Socket.IO gateway
+  - online status with last seen, typing, read receipts and unread counters
+  - images, videos, files and voice messages, up to 10 files at once
+  - voice messages with a waveform player, a speed control and a live recording meter
+  - emojis, a notification sound and desktop notifications
+  - delete for me or for everyone, blocking and muting
+  - upload progress, the storage quota and the storage manager in the settings
+  - the chat texts in English, French and Arabic
+- Interest requests, which is how a chat starts:
+  - the contact button on a home and on a room post
+  - accept and decline in the notifications menu, live on both sides
+  - the list of interested people on an owner's profile
+- The chat's links with the other features:
+  - a block also hides the friend and stops friend requests
+  - a button in the friends list opens the chat
+  - new names and photos show up live in the chat
+  - an accepted request is kept for each home, which the handshake needs
+- Unit tests for the file checks, the rate limiter and the id checks.
 - The Makefile.
 
 **Challenges and solutions**
 - **Reliable presence and read receipts**: a user with several tabs must not appear offline when one tab closes, and read ticks must stay right even when a message copy arrives late. The server tracks every socket of each user and sends events to one room per user, so all tabs stay in sync.
-- **Securing the chat files.** Attachments are stored outside the public folder and checked by size, declared type *and* real content. They are served only to the two people in the conversation, and a file is removed from the server only when both have deleted it.
-- **Abuse and storage**: rate limits for messages, uploads and typing events, and a 200 MB quota per user with a page to free space.
+- **Securing the chat files.** Attachments are stored outside the public folder and checked by size, declared type *and* real content. They are served only to the two people in the conversation, and a file is removed from the server only when both have deleted it. File names keep their Arabic or French letters but lose path parts and hidden direction characters.
+- **Two clicks at the same time** could open two chats with the same person, or send the same request twice. Unique indexes in the database refuse the second row, and the second click gets the chat or the request that the first one created.
+- **Old sessions kept their live chat.** After a password change, or once the cookie had expired, a socket could stay connected. The gateway now checks the cookie like the HTTP guard does (signature, expiry and session version), and a password change closes the chat in the other sessions.
+- **A block must count everywhere**, not only in the chat. A blocked friend disappears from the friends list, friend requests between the two stop, and the contact button shows the block. The friend comes back after an unblock.
+- **Abuse and storage**: rate limits for messages, uploads and typing events, and a 200 MB quota per user with a page to free space. The "too fast" message shows before the server refuses, so no error lands in the browser console.
 - **A responsive, right-to-left chat** on phones, tablets and desktops, with arrows that follow the language.
 
 ### Mohamed El haia (moel-hai): Developer
