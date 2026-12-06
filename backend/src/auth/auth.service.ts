@@ -22,7 +22,7 @@ import { VerifyPasswordResetDto } from './dto/verify-password-reset.dto.js';
 import { ResetPasswordDto } from './dto/reset-password.dto.js';
 import { InjectRepository } from '@nestjs/typeorm';
 import { JwtService } from '@nestjs/jwt';
-import { LessThan, Repository } from 'typeorm';
+import { LessThan, MoreThan, Repository } from 'typeorm';
 
 import * as bcrypt from 'bcrypt';
 import { LoginDto } from './dto/login.dto.js';
@@ -462,16 +462,23 @@ export class AuthService {
     if (existingUser)
       throw new ConflictException('This contact is already registered');
 
-    if (session.verificationCodeExpiresAt) {
-      const lastSentAt =
-        session.verificationCodeExpiresAt.getTime() - 5 * 60 * 1000;
+    // The wait is per address, not per session: a new session cannot send
+    // another code to the same inbox. A code lives 5 minutes, so it was sent
+    // in the last 2 minutes if it still has more than 3 minutes to live.
+    const recentlySent = await this.registrationSessionRepository.exists({
+      where: {
+        email,
+        verificationCodeExpiresAt: MoreThan(
+          new Date(Date.now() + 5 * 60 * 1000 - VERIFICATION_RESEND_COOLDOWN_MS),
+        ),
+      },
+    });
 
-      if (Date.now() - lastSentAt < VERIFICATION_RESEND_COOLDOWN_MS) {
-        throw new HttpException(
-          'Please wait before requesting another code',
-          HttpStatus.TOO_MANY_REQUESTS,
-        );
-      }
+    if (recentlySent) {
+      throw new HttpException(
+        'Please wait before requesting another code',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
     }
 
     const code = randomInt(0, 1000000).toString().padStart(6, '0');
