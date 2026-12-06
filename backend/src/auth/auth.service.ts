@@ -501,7 +501,16 @@ export class AuthService {
 
     await this.registrationSessionRepository.save(session);
 
-    await this.mailService.sendVerificationCode(email, code);
+    try {
+      await this.mailService.sendVerificationCode(email, code);
+    } catch {
+      // No code was sent, so no wait applies: the user can try again now.
+      await this.registrationSessionRepository.update(
+        { id: session.id },
+        { verificationCode: null, verificationCodeExpiresAt: null },
+      );
+      throw new ServiceUnavailableException('Could not send verification email');
+    }
 
     return {
       sessionId: session.token,
