@@ -246,6 +246,15 @@ export class AuthService {
     return this.issueAuthenticatedSession(user);
   }
 
+  // A new sessionVersion makes every token issued before it invalid,
+  // and the chat closes the sockets of the old sessions.
+  async logout(userId: number) {
+    const user = await this.userRepository.findOne({ where: { id: userId } });
+    if (!user) return;
+    user.sessionVersion = (user.sessionVersion || 0) + 1;
+    await this.userRepository.save(user);
+  }
+
   async changePassword(userId: number, data: ChangePasswordDto) {
     const user = await this.requireUser(userId, data.currentPassword);
 
