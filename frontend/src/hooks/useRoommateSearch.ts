@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { fetchRoommates } from '../api/roommates';
 import type { Roommate } from '../types/roommate';
 
+const MAX_BUDGET = 1000000;
+const MAX_CITY_LENGTH = 80;
+
 interface RoommateSearch {
   enabled: boolean;
   city: string;
@@ -22,13 +25,19 @@ export function useRoommateSearch({ enabled, city, budget, gender }: RoommateSea
 
     const controller = new AbortController();
 
+    const budgetNumber = Math.floor(Number(budget));
+    let maxBudget: number | undefined;
+    if (budgetNumber > 0) {
+      maxBudget = Math.min(budgetNumber, MAX_BUDGET);
+    }
+
     const timeoutId = setTimeout(async () => {
       setIsLoading(true);
       try {
         const data = await fetchRoommates(
           {
-            city,
-            maxBudget: Number(budget) > 0 ? Number(budget) : undefined,
+            city: city.slice(0, MAX_CITY_LENGTH),
+            maxBudget,
             gender: gender === 'male' || gender === 'female' ? gender : undefined,
           },
           controller.signal,

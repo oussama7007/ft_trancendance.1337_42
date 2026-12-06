@@ -136,8 +136,13 @@ export const NewListingPage: React.FC<NewListingPageProps> = ({ lang }) => {
         navigate('/');
       }
     } catch (error) {
-      const isSignedOut = error instanceof ApiError && error.status === 401;
-      setErrorMessage(isSignedOut ? t.signInAgain : t.saveError);
+      if (error instanceof ApiError && error.status === 401) {
+        setErrorMessage(t.signInAgain);
+      } else if (error instanceof ApiError && error.status === 429) {
+        setErrorMessage(t.uploadLimit);
+      } else {
+        setErrorMessage(t.saveError);
+      }
       setIsSaving(false);
     }
   };

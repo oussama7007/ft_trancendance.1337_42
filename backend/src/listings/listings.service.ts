@@ -26,6 +26,13 @@ const SORT_COLUMNS = {
 
 const DEFAULT_LIMIT = 12;
 const MAX_DB_INTEGER = 2_147_483_647;
+const IMAGE_FILE = /^[0-9a-f-]{36}\.(jpg|png|webp)$/;
+const VIDEO_FILE = /^[0-9a-f-]{36}\.mp4$/;
+
+function isUploadedFile(url: string, fileName: RegExp) {
+  const base = uploadsBaseUrl();
+  return url.startsWith(base) && fileName.test(url.slice(base.length));
+}
 
 
 @Injectable()
@@ -52,7 +59,9 @@ export class ListingsService {
     const sortColumn = SORT_COLUMNS[filters.sortBy ?? 'id'];
     const sortOrder = filters.sortOrder ?? 'DESC';
 
-    const qb = this.listingRepository.createQueryBuilder('listing');
+    const qb = this.listingRepository
+      .createQueryBuilder('listing')
+      .where('NOT EXISTS (SELECT 1 FROM roommate_post post WHERE post."listingId" = listing.id)');
 
     const city = filters.city?.trim();
     if (city) {
@@ -104,9 +113,10 @@ export class ListingsService {
   }
 
   async create(ownerId: number, data: CreateListingDto) {
-    const uploadedFiles = data.video ? [...data.images, data.video] : data.images;
+    const imagesAreOurs = data.images.every((url) => isUploadedFile(url, IMAGE_FILE));
+    const videoIsOurs = !data.video || isUploadedFile(data.video, VIDEO_FILE);
 
-    if (!uploadedFiles.every((url) => url.startsWith(uploadsBaseUrl()))) {
+    if (!imagesAreOurs || !videoIsOurs) {
       throw new BadRequestException('Images and video must be uploaded first');
     }
 

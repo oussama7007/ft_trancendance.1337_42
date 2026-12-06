@@ -20,7 +20,7 @@ import type { AuthenticatedRequest } from '../auth/jwt-auth.guard.js';
 import { CreateListingDto } from './dto/create-listing.dto.js';
 import { FilterListingsDto } from './dto/filter-listings.dto.js';
 import { ListingsService } from './listings.service.js';
-import { MAX_UPLOAD_FILES, uploadOptions, uploadsBaseUrl } from './upload-options.js';
+import { MAX_UPLOAD_FILES, countUpload, uploadOptions, uploadsBaseUrl } from './upload-options.js';
 
 @Controller('listings')
 export class ListingsController {
@@ -46,10 +46,12 @@ export class ListingsController {
   @Post('upload')
   @UseGuards(JwtAuthGuard)
   @UseInterceptors(FilesInterceptor('files', MAX_UPLOAD_FILES, uploadOptions))
-  upload(@UploadedFiles() files: Express.Multer.File[] = []) {
+  upload(@Req() request: AuthenticatedRequest, @UploadedFiles() files: Express.Multer.File[] = []) {
     if (files.length === 0) {
       throw new BadRequestException('Choose at least one file');
     }
+
+    countUpload(request.user!.sub, files.reduce((total, file) => total + file.size, 0));
 
     return files.map((file) => uploadsBaseUrl() + file.filename);
   }

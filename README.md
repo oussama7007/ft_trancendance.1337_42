@@ -69,7 +69,7 @@ iRent connects students directly with property owners. A student finds an apartm
  Grafana     <- Prometheus          (http://localhost:3001)
 ```
 
-Only nginx (port 8443) and Grafana (port 3001) are reachable from outside Docker. Prometheus only answers on the machine that runs Docker. The backend, the frontend and the database have no published port.
+Only nginx (port 8443) is reachable from other machines. Grafana (port 3001) and Prometheus only answer on the machine that runs Docker. The backend, the frontend and the database have no published port.
 
 ---
 
@@ -819,7 +819,7 @@ Every member is responsible for the code of their own area: they read it, tested
 - **External services**: the sign-up and reset emails need a Gmail app password, and the map and Google sign-in need Google keys. Without them, those features do not work, but the demo accounts can still sign in.
 - **Map labels**: the street and city names drawn by Google Maps use Google's own language, not our translations.
 - **Development servers**: the frontend runs on the Vite development server behind nginx. That is fine for the evaluation, but it is not an optimized production build.
-- **Grafana and Prometheus are for the team only**: Grafana uses plain HTTP on port 3001 with a login, and Prometheus only listens on localhost. Alerts are shown in Prometheus and Grafana but are not sent by email or chat.
+- **Grafana and Prometheus are for the team only**: Grafana uses plain HTTP on port 3001 with a login, and Grafana and Prometheus only listen on localhost. Alerts are shown in Prometheus and Grafana but are not sent by email or chat.
 - **Sample data**: the sample listings and the demo owners are test data, and their coordinates are approximate.
 
 ---

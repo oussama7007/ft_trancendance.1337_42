@@ -38,7 +38,7 @@ postgres-exporter ─────┼──> Prometheus (stores numbers, checks a
 node-exporter ─────────┘
 ```
 
-- **Backend:** a middleware times every request and counts it by method, route and status. `GET /metrics` returns the totals as text, to a signed-in user or to Prometheus. Anyone else gets 401.
+- **Backend:** a middleware times every request and counts it by method, route and status. `GET /metrics` returns the totals as text, only to Prometheus, which sends the `METRICS_TOKEN`. Anyone else gets 403.
 - **Exporters:** small programs that translate the numbers of PostgreSQL and of the host into the same text format.
 - **Prometheus:** asks each source for its numbers, keeps their history, and evaluates the alert rules.
 - **Grafana:** asks Prometheus and draws the dashboard. The data source and the dashboard are files in the repository, so every machine gets the same result.
@@ -51,5 +51,5 @@ node-exporter ─────────┘
 
 ## Known limits
 
-- Grafana is served over plain HTTP on port 3001. It should move behind the team's HTTPS proxy when that exists.
+- Grafana is served over plain HTTP on port 3001, only on the machine that runs Docker.
 - Alerts are shown in Prometheus and Grafana but are not sent anywhere (no email or chat notification).

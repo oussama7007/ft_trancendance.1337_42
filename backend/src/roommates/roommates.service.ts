@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { EntityManager, In, Repository } from 'typeorm';
 import { User } from '../auth/user.entity.js';
 import {
   InterestRequest,
@@ -30,10 +30,6 @@ export class RoommatesService {
     private readonly listingRepository: Repository<Listing>,
     @InjectRepository(Handshake)
     private readonly handshakeRepository: Repository<Handshake>,
-    @InjectRepository(InterestRequest)
-    private readonly requestRepository: Repository<InterestRequest>,
-    @InjectRepository(User)
-    private readonly userRepository: Repository<User>,
     private readonly listingsService: ListingsService,
   ) {}
 
@@ -108,8 +104,8 @@ export class RoommatesService {
     return this.toResponse(post, []);
   }
 
-  async assertCanJoinRoom(listingId: number, clientId: number) {
-    const post = await this.postRepository.findOneBy({
+  async assertCanJoinRoom(listingId: number, clientId: number, manager: EntityManager) {
+    const post = await manager.findOneBy(RoommatePost, {
       listing: { id: listingId },
     });
 
@@ -117,25 +113,14 @@ export class RoommatesService {
       return;
     }
 
-    const cameForTheRoom = await this.requestRepository.existsBy({
-      listingId,
-      tenantId: clientId,
-      kind: InterestRequestKind.ROOMMATE,
-      status: InterestRequestStatus.ACCEPTED,
-    });
-
-    if (!cameForTheRoom) {
-      return;
-    }
-
     if (post.genderPreference !== 'any') {
-      const client = await this.userRepository.findOneBy({ id: clientId });
+      const client = await manager.findOneBy(User, { id: clientId });
       if (client?.gender !== post.genderPreference) {
         throw new ForbiddenException('This room is not open to your gender');
       }
     }
 
-    const members = (await this.findMembers([listingId])).get(listingId) ?? [];
+    const members = (await this.findMembers([listingId], manager)).get(listingId) ?? [];
     const alreadyIn = members.some((member) => member.id === clientId);
 
     if (!alreadyIn && members.length >= post.peopleWanted) {
@@ -143,15 +128,15 @@ export class RoommatesService {
     }
   }
 
-  private async findMembers(listingIds: number[]) {
+  private async findMembers(listingIds: number[], manager = this.handshakeRepository.manager) {
     const members = new Map<number, FriendUserDto[]>();
 
     if (listingIds.length === 0) {
       return members;
     }
 
-    const deals = await this.handshakeRepository
-      .createQueryBuilder('handshake')
+    const deals = await manager
+      .createQueryBuilder(Handshake, 'handshake')
       .innerJoin(
         InterestRequest,
         'request',
@@ -170,7 +155,7 @@ export class RoommatesService {
       return members;
     }
 
-    const people = await this.userRepository.findBy({
+    const people = await manager.findBy(User, {
       id: In(deals.map((deal) => deal.clientId)),
     });
 

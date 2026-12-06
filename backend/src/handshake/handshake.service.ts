@@ -66,28 +66,34 @@ export class HandshakeService {
     const ownerId = await this.getListingOwnerId(listingId);
     this.assertParticipant(userId, ownerId, clientId);
     await this.assertAccepted(listingId, clientId);
-    await this.roommatesService.assertCanJoinRoom(listingId, clientId);
 
-    await this.handshakeRepository
-      .createQueryBuilder()
-      .insert()
-      .values({ listingId, clientId, ownerId })
-      .orIgnore()
-      .execute();
+    await this.handshakeRepository.manager.transaction(async (manager) =>
+    {
+      await manager.query('SELECT pg_advisory_xact_lock($1)', [listingId]);
+      await this.roommatesService.assertCanJoinRoom(listingId, clientId, manager);
+      const handshakes = manager.getRepository(Handshake);
 
-    const yes = userId === ownerId ? { ownerApproved: true } : { clientApproved: true };
-    await this.handshakeRepository.update({ listingId, clientId }, yes);
+      await handshakes
+        .createQueryBuilder()
+        .insert()
+        .values({ listingId, clientId, ownerId })
+        .orIgnore()
+        .execute();
 
-    await this.handshakeRepository.update(
-      {
-        listingId,
-        clientId,
-        ownerApproved: true,
-        clientApproved: true,
-        confirmedAt: IsNull(),
-      },
-      { confirmedAt: new Date() },
-    );
+      const yes = userId === ownerId ? { ownerApproved: true } : { clientApproved: true };
+      await handshakes.update({ listingId, clientId }, yes);
+
+      await handshakes.update(
+        {
+          listingId,
+          clientId,
+          ownerApproved: true,
+          clientApproved: true,
+          confirmedAt: IsNull(),
+        },
+        { confirmedAt: new Date() },
+      );
+    });
 
     this.chatGateway.emitHandshakeChanged(listingId, clientId, ownerId);
 
