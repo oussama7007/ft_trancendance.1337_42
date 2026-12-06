@@ -25,8 +25,7 @@ import { recordListingView } from '../../api/analytics';
 import ConfirmDialog from '../chat/ConfirmDialog';
 import { deleteListing } from '../../api/myListings';
 import { ApiError } from '../../api/apiError';
-
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+import { API_URL } from '../../config';
 
 interface PropertyDetailsDrawerProps {
   item: Listing | null;

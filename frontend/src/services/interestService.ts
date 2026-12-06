@@ -1,4 +1,5 @@
-import { API_URL, ChatApiError } from "./chatService";
+import { API_URL } from "../config";
+import { ChatApiError } from "./chatService";
 import type { Language } from "../types";
 import { translations } from "../translations";
 
