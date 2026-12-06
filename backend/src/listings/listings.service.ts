@@ -16,6 +16,7 @@ import { Handshake } from '../handshake/entities/handshake.entity.js';
 import { Review } from '../reviews/entities/review.entity.js';
 import { FilterListingsDto } from './dto/filter-listings.dto.js';
 import { UPLOADS_FOLDER, uploadsBaseUrl } from './upload-options.js';
+import { CITIES, isInCity } from './cities.js';
 
 const SORT_COLUMNS = {
   id: 'listing.id',
@@ -118,6 +119,18 @@ export class ListingsService {
 
     if (!imagesAreOurs || !videoIsOurs) {
       throw new BadRequestException('Images and video must be uploaded first');
+    }
+
+    const city = CITIES.find(
+      (item) => item.en === data.cityEn && item.fr === data.cityFr && item.ar === data.cityAr,
+    );
+
+    if (!city) {
+      throw new BadRequestException('Unknown city');
+    }
+
+    if (!isInCity(city, data)) {
+      throw new BadRequestException('The location must be inside the chosen city');
     }
 
     const owner = await this.userRepository.findOneBy({ id: ownerId });

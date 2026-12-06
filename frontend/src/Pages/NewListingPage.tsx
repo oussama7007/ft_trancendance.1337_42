@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { createListing, uploadFile } from '../api/myListings';
 import { ApiError } from '../api/apiError';
 import { LocationPicker, type Position } from '../Components/listings/LocationPicker';
-import { CITIES } from '../data/cities';
+import { CITIES, isInCity } from '../data/cities';
 import { translations } from '../translations';
 import type { Language } from '../types';
 
@@ -80,6 +80,7 @@ export const NewListingPage: React.FC<NewListingPageProps> = ({ lang }) => {
     else if (video && video.size > MAX_FILE_SIZE) errors.video = t.fileTooBig;
 
     if (!position) errors.position = t.missingPosition;
+    else if (city && !isInCity(city, position)) errors.position = t.outsideCity;
 
     return errors;
   };
@@ -184,7 +185,7 @@ export const NewListingPage: React.FC<NewListingPageProps> = ({ lang }) => {
             className={inputStyle(errors.city)}
           >
             <option value="">{t.chooseCity}</option>
-            {CITIES.map((item) => (
+            {[...CITIES].sort((a, b) => a[lang].localeCompare(b[lang], lang)).map((item) => (
               <option key={item.en} value={item.en}>{item[lang]}</option>
             ))}
           </select>
