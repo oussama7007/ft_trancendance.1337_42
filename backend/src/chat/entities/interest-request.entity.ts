@@ -1,11 +1,17 @@
+import type { Relation } from 'typeorm';
 import {
   Column,
   CreateDateColumn,
   Entity,
   Index,
+  JoinColumn,
+  ManyToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { User } from '../../auth/user.entity.js';
+import { Listing } from '../../listings/listing.entity.js';
+import { Conversation } from './conversation.entity.js';
 import type { LocalizedText } from './message.entity.js';
 
 export enum InterestRequestStatus {
@@ -30,11 +36,25 @@ export class InterestRequest {
   @Column()
   tenantId: number;
 
+  // Both people must exist, and the request goes with a deleted account (ChatForeignKeys migration).
+  @ManyToOne(() => User, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'tenantId', foreignKeyConstraintName: 'FK_interest_requests_tenant_id' })
+  tenant?: Relation<User>;
+
   @Column()
   ownerId: number;
 
-  @Column()
-  listingId: number;
+  @ManyToOne(() => User, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'ownerId', foreignKeyConstraintName: 'FK_interest_requests_owner_id' })
+  owner?: Relation<User>;
+
+  // Null once the house is deleted: the request stays in the lists, named by listingTitle.
+  @Column({ type: 'integer', nullable: true })
+  listingId: number | null;
+
+  @ManyToOne(() => Listing, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'listingId', foreignKeyConstraintName: 'FK_interest_requests_listing_id' })
+  listing?: Relation<Listing> | null;
 
   @Column({
     type: 'enum',
@@ -50,8 +70,13 @@ export class InterestRequest {
   })
   status: InterestRequestStatus;
 
-  @Column({ nullable: true })
-  conversationId: number;
+  // Null until the chat opens.
+  @Column({ type: 'integer', nullable: true })
+  conversationId: number | null;
+
+  @ManyToOne(() => Conversation, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'conversationId', foreignKeyConstraintName: 'FK_interest_requests_conversation_id' })
+  conversation?: Relation<Conversation> | null;
 
   // The house's title when the request was sent, so the lists still name it after the house is deleted.
   @Column({ type: 'jsonb', nullable: true })

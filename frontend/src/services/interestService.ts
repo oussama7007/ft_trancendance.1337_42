@@ -12,7 +12,8 @@ export const OPEN_NOTIFICATIONS = "#notifications";
 
 export interface InterestRequest {
   id: number;
-  listingId: number;
+  /** Null once the house is deleted (then listingRemoved is true). */
+  listingId: number | null;
   kind: InterestKind;
   status: InterestStatus;
   conversationId: number | null;

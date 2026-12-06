@@ -39,6 +39,9 @@ export class HandshakeService {
     const listings: ChatHandshakeDto['listings'] = [];
     for (const request of requests)
     {
+      // a deleted house leaves its request without a listing
+      if (request.listingId === null)
+        continue;
       const listing = await this.listingRepository.findOneBy({ id: request.listingId });
       if (listing)
         listings.push({

@@ -296,8 +296,7 @@ It also gives us transactions, enum types, time zone aware dates and expression 
 
 All changes to the schema go through **TypeORM migrations** (`backend/src/migrations`, 31 files). The backend runs them every time it starts (`backend/start.sh`). The diagram shows the main tables of the product.
 
-- **Solid lines** are real foreign keys.
-- **Dashed lines** are links that the code checks but that have no foreign key in the database.
+Every line in the diagram is a real foreign key in the database.
 
 ```mermaid
 erDiagram
@@ -312,11 +311,11 @@ erDiagram
     listing |o--o{ messages : "shared in"
     listing ||--o{ listing_views : "viewed"
     user ||--o{ listing_views : "viewer"
-    user ||..o{ interest_requests : "tenant or owner"
-    listing ||..o{ interest_requests : about
-    interest_requests |o..o| conversations : opens
-    user ||..o{ conversations : "takes part in"
-    user ||..o{ messages : sends
+    user ||--o{ interest_requests : "tenant or owner"
+    listing |o--o{ interest_requests : about
+    interest_requests }o--o| conversations : opens
+    user ||--o{ conversations : "takes part in"
+    user ||--o{ messages : sends
 
     user {
         int id PK
@@ -414,7 +413,7 @@ erDiagram
 | `user` | Accounts | `email` unique, `passwordHash` (bcrypt), `googleId` unique, `totpSecretEncrypted`, `sessionVersion` |
 | `listing` | Homes to rent | `ownerId` → `user` (cascade), every text in Arabic, French and English, `price`, `bedrooms`, `lat` / `lng` |
 | `roommate_post` | A room offered in a listing | `listingId` → `listing`, unique (one post per listing) |
-| `interest_requests` | "I am interested" requests from a student to an owner | `kind` (`LISTING`, `ROOMMATE`), `status` (`PENDING`, `ACCEPTED`, `REJECTED`), `conversationId` once accepted |
+| `interest_requests` | "I am interested" requests from a student to an owner | `kind` (`LISTING`, `ROOMMATE`), `status` (`PENDING`, `ACCEPTED`, `REJECTED`), `conversationId` once accepted, `listingId` → `listing` (set to null if the listing is deleted, `listingTitle` keeps its name) |
 | `conversations` | One chat between two users | `CHECK participant_one_id <> participant_two_id` |
 | `messages` | Chat messages and attachments | `type` in (`text`, `image`, `video`, `audio`, `file`), content ≤ 4000 chars, `read_at`, `deleted_at`, `listing_id` → `listing` (set to null if the listing is deleted) |
 | `hidden_messages` | Messages someone deleted "for me" | primary key (`message_id`, `user_id`) |
