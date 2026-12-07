@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 650" width="1000" height="650" font-family="Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-label="JwtAuthGuard step by step: read the access_token cookie, check the signature and expiry, check the user ID, check the user and session version in the database, then save request.user and let the request go on. A missing token answers 401 Authentication token is missing; any other failure answers 401 Invalid or expired token. OptionalJwtAuthGuard runs the same steps but lets the request go on as nobody">
+  <defs>
+    <marker id="ga-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#059669"/>
+    </marker>
+    <marker id="ga-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#dc2626"/>
+    </marker>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="999" height="649" rx="12" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="35" y="38" font-size="17" font-weight="700" fill="#0f172a">JwtAuthGuard: the gate before the controller</text>
+  <text x="35" y="60" font-size="12" fill="#64748b">backend/src/auth/jwt-auth.guard.ts. It runs after cookieParser, and before the pipes and the controller.</text>
+
+  <!-- 1 -->
+  <rect x="35" y="80" width="510" height="64" rx="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="51" y="104" font-size="13" font-weight="700" fill="#0f172a">1. Read the cookie</text>
+  <text x="51" y="126" font-size="12" font-family="Consolas, Menlo, monospace" fill="#0f172a">request.cookies?.access_token</text>
+  <text x="300" y="126" font-size="12" fill="#334155">a non-empty string?</text>
+  <line x1="545" y1="112" x2="636" y2="112" stroke="#dc2626" stroke-width="2" marker-end="url(#ga-red)"/>
+  <text x="556" y="104" font-size="11" font-weight="700" fill="#dc2626">no token</text>
+
+  <rect x="640" y="80" width="325" height="64" rx="8" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="656" y="104" font-size="13" font-weight="700" fill="#7f1d1d">401</text>
+  <text x="656" y="126" font-size="12" fill="#334155">"Authentication token is missing"</text>
+
+  <line x1="290" y1="144" x2="290" y2="164" stroke="#059669" stroke-width="2" marker-end="url(#ga-green)"/>
+
+  <!-- 2 -->
+  <rect x="35" y="168" width="510" height="64" rx="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="51" y="192" font-size="13" font-weight="700" fill="#0f172a">2. Check the signature and the expiry</text>
+  <text x="51" y="214" font-size="12" font-family="Consolas, Menlo, monospace" fill="#0f172a">jwtService.verifyAsync(token)</text>
+  <text x="300" y="214" font-size="12" fill="#334155">our JWT_SECRET? exp not passed?</text>
+  <line x1="545" y1="200" x2="636" y2="200" stroke="#dc2626" stroke-width="2" marker-end="url(#ga-red)"/>
+  <text x="556" y="192" font-size="11" font-weight="700" fill="#dc2626">fails</text>
+
+  <line x1="290" y1="232" x2="290" y2="252" stroke="#059669" stroke-width="2" marker-end="url(#ga-green)"/>
+
+  <!-- 3 -->
+  <rect x="35" y="256" width="510" height="64" rx="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="51" y="280" font-size="13" font-weight="700" fill="#0f172a">3. Check the user ID</text>
+  <text x="51" y="302" font-size="12" font-family="Consolas, Menlo, monospace" fill="#0f172a">payload.sub</text>
+  <text x="300" y="302" font-size="12" fill="#334155">a positive whole number?</text>
+  <line x1="545" y1="288" x2="636" y2="288" stroke="#dc2626" stroke-width="2" marker-end="url(#ga-red)"/>
+  <text x="556" y="280" font-size="11" font-weight="700" fill="#dc2626">fails</text>
+
+  <line x1="290" y1="320" x2="290" y2="340" stroke="#059669" stroke-width="2" marker-end="url(#ga-green)"/>
+
+  <!-- 4 -->
+  <rect x="35" y="344" width="510" height="64" rx="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="51" y="368" font-size="13" font-weight="700" fill="#0f172a">4. Check the database</text>
+  <text x="51" y="390" font-size="12" font-family="Consolas, Menlo, monospace" fill="#0f172a">findOne({ id: payload.sub })</text>
+  <text x="300" y="390" font-size="12" fill="#334155">user exists? same sessionVersion?</text>
+  <line x1="545" y1="376" x2="636" y2="376" stroke="#dc2626" stroke-width="2" marker-end="url(#ga-red)"/>
+  <text x="556" y="368" font-size="11" font-weight="700" fill="#dc2626">fails</text>
+
+  <!-- Shared failure -->
+  <rect x="640" y="168" width="325" height="240" rx="8" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="656" y="192" font-size="13" font-weight="700" fill="#7f1d1d">401</text>
+  <text x="656" y="214" font-size="12" fill="#334155">"Invalid or expired token"</text>
+  <text x="656" y="250" font-size="12" fill="#334155">Steps 2, 3 and 4 are inside one</text>
+  <text x="656" y="268" font-size="12" fill="#334155">try ... catch, so they all end with</text>
+  <text x="656" y="286" font-size="12" fill="#334155">the same message.</text>
+  <text x="656" y="316" font-size="12" fill="#334155">This is on purpose: an attacker</text>
+  <text x="656" y="334" font-size="12" fill="#334155">cannot learn which check failed.</text>
+  <text x="656" y="370" font-size="11" fill="#64748b">The controller never runs.</text>
+  <text x="656" y="388" font-size="11" fill="#64748b">On auth routes it comes as HTTP 200 + "ok":false.</text>
+
+  <line x1="290" y1="408" x2="290" y2="428" stroke="#059669" stroke-width="2" marker-end="url(#ga-green)"/>
+
+  <!-- 5 -->
+  <rect x="35" y="432" width="930" height="70" rx="8" fill="#ecfdf5" stroke="#059669"/>
+  <text x="51" y="456" font-size="13" font-weight="700" fill="#064e3b">5. All checks passed</text>
+  <text x="51" y="478" font-size="12" font-family="Consolas, Menlo, monospace" fill="#0f172a">request.user = { ...payload, userId: payload.sub };  return true;</text>
+  <text x="51" y="495" font-size="12" fill="#334155">The request goes on: the pipes check the body, then the controller reads the user with @CurrentUserId() or request.user.</text>
+
+  <!-- Optional guard -->
+  <rect x="35" y="522" width="930" height="106" rx="8" fill="#eff6ff" stroke="#2563eb"/>
+  <text x="51" y="546" font-size="13" font-weight="700" fill="#1e3a8a">OptionalJwtAuthGuard: the same steps, but nobody is stopped</text>
+  <text x="51" y="568" font-size="12" fill="#334155">It extends JwtAuthGuard and calls the same canActivate(). If a 401 is thrown, it catches it:</text>
+  <text x="51" y="588" font-size="12" font-family="Consolas, Menlo, monospace" fill="#0f172a">request.user = undefined;  return true;</text>
+  <text x="51" y="612" font-size="12" fill="#334155">Used only on GET /auth/me. A logged-out visitor gets an empty answer instead of a 401, so the console stays clean.</text>
+</svg>

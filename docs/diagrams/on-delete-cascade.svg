@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 520" width="1000" height="520" font-family="Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-label="User 42 has a password reset code and is deleted. With ON DELETE CASCADE the user and the code are both deleted. With a foreign key and no rule Postgres refuses to delete the user. With no foreign key the user is deleted but the code stays and points to nobody">
+  <defs>
+    <marker id="odc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/>
+    </marker>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="999" height="519" rx="12" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="35" y="38" font-size="17" font-weight="700" fill="#0f172a">Deleting a user who still has a reset code: three possible rules</text>
+  <text x="35" y="60" font-size="12" fill="#64748b">password_reset_token has a row with userId = 42. What happens to it depends on the rule on userId.</text>
+
+  <!-- The delete -->
+  <rect x="300" y="80" width="400" height="64" rx="8" fill="#eff6ff" stroke="#2563eb"/>
+  <text x="316" y="104" font-size="13" font-weight="700" fill="#1e3a8a">User 42 (Ali) is deleted</text>
+  <text x="316" y="128" font-size="13" font-family="Consolas, Menlo, monospace" fill="#0f172a">DELETE FROM "user" WHERE id = 42;</text>
+
+  <!-- Branch -->
+  <line x1="500" y1="144" x2="500" y2="166" stroke="#2563eb" stroke-width="2"/>
+  <line x1="185" y1="166" x2="815" y2="166" stroke="#2563eb" stroke-width="2"/>
+  <line x1="185" y1="166" x2="185" y2="186" stroke="#2563eb" stroke-width="2" marker-end="url(#odc-arrow)"/>
+  <line x1="500" y1="166" x2="500" y2="186" stroke="#2563eb" stroke-width="2" marker-end="url(#odc-arrow)"/>
+  <line x1="815" y1="166" x2="815" y2="186" stroke="#2563eb" stroke-width="2" marker-end="url(#odc-arrow)"/>
+
+  <!-- Case 1: cascade -->
+  <rect x="35" y="190" width="300" height="300" rx="8" fill="#ffffff" stroke="#059669"/>
+  <rect x="35" y="190" width="300" height="50" rx="8" fill="#ecfdf5" stroke="#059669"/>
+  <text x="51" y="212" font-size="14" font-weight="700" fill="#064e3b">ON DELETE CASCADE</text>
+  <text x="51" y="230" font-size="12" fill="#047857">What we use now</text>
+
+  <rect x="50" y="255" width="270" height="56" rx="6" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="62" y="277" font-size="13" font-family="Consolas, Menlo, monospace" fill="#334155">user  id 42</text>
+  <text x="62" y="299" font-size="13" font-weight="700" fill="#059669">deleted</text>
+
+  <rect x="50" y="323" width="270" height="56" rx="6" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="62" y="345" font-size="13" font-family="Consolas, Menlo, monospace" fill="#334155">password_reset_token  42</text>
+  <text x="62" y="367" font-size="13" font-weight="700" fill="#059669">deleted too, automatically</text>
+
+  <text x="51" y="420" font-size="13" fill="#0f172a">The delete flows down from the user</text>
+  <text x="51" y="440" font-size="13" fill="#0f172a">to everything that belongs to them.</text>
+  <text x="51" y="470" font-size="13" font-weight="700" fill="#064e3b">Nothing points to a missing user.</text>
+
+  <!-- Case 2: foreign key, no rule -->
+  <rect x="350" y="190" width="300" height="300" rx="8" fill="#ffffff" stroke="#ea580c"/>
+  <rect x="350" y="190" width="300" height="50" rx="8" fill="#fff7ed" stroke="#ea580c"/>
+  <text x="366" y="212" font-size="14" font-weight="700" fill="#7c2d12">Foreign key, no rule</text>
+  <text x="366" y="230" font-size="12" fill="#7c2d12">The default</text>
+
+  <rect x="365" y="255" width="270" height="56" rx="6" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="377" y="277" font-size="13" font-family="Consolas, Menlo, monospace" fill="#334155">user  id 42</text>
+  <text x="377" y="299" font-size="13" font-weight="700" fill="#ea580c">NOT deleted</text>
+
+  <rect x="365" y="323" width="270" height="56" rx="6" fill="#fff7ed" stroke="#ea580c"/>
+  <text x="377" y="345" font-size="13" font-weight="700" fill="#7c2d12">Postgres refuses:</text>
+  <text x="377" y="367" font-size="12" font-family="Consolas, Menlo, monospace" fill="#7c2d12">violates foreign key constraint</text>
+
+  <text x="366" y="420" font-size="13" fill="#0f172a">The user can only be deleted after</text>
+  <text x="366" y="440" font-size="13" fill="#0f172a">their codes are deleted by hand.</text>
+  <text x="366" y="470" font-size="13" font-weight="700" fill="#7c2d12">Safe, but more work for the code.</text>
+
+  <!-- Case 3: no foreign key -->
+  <rect x="665" y="190" width="300" height="300" rx="8" fill="#ffffff" stroke="#fca5a5"/>
+  <rect x="665" y="190" width="300" height="50" rx="8" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="681" y="212" font-size="14" font-weight="700" fill="#7f1d1d">No foreign key</text>
+  <text x="681" y="230" font-size="12" fill="#7f1d1d">Before the fix</text>
+
+  <rect x="680" y="255" width="270" height="56" rx="6" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="692" y="277" font-size="13" font-family="Consolas, Menlo, monospace" fill="#334155">user  id 42</text>
+  <text x="692" y="299" font-size="13" font-weight="700" fill="#dc2626">deleted</text>
+
+  <rect x="680" y="323" width="270" height="56" rx="6" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="692" y="345" font-size="13" font-family="Consolas, Menlo, monospace" fill="#334155">password_reset_token  42</text>
+  <text x="692" y="367" font-size="13" font-weight="700" fill="#dc2626">kept: an orphan row</text>
+
+  <text x="681" y="420" font-size="13" fill="#0f172a">Postgres does not know userId is</text>
+  <text x="681" y="440" font-size="13" fill="#0f172a">linked to a user, so it checks nothing.</text>
+  <text x="681" y="470" font-size="13" font-weight="700" fill="#7f1d1d">userId 42 points to nobody.</text>
+</svg>

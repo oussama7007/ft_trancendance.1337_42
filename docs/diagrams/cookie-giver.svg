@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 750" width="1000" height="750" font-family="Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-label="Who gives the cookie: the browser sends the login, nginx passes it to AuthController, AuthService checks the password and signs the token, AuthController puts the token in a cookie with response.cookie, the Set-Cookie header goes back through nginx unchanged, and the browser keeps the cookie and sends it back with every request">
+  <defs>
+    <marker id="cg-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#059669"/>
+    </marker>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="999" height="749" rx="12" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="30" y="38" font-size="17" font-weight="700" fill="#0f172a">Who gives the cookie</text>
+  <text x="30" y="60" font-size="12" fill="#64748b">Example: a login. Sign-up, Google login, 2FA login and a password change end the same way.</text>
+
+  <!-- Lifeline heads -->
+  <rect x="30" y="78" width="180" height="48" rx="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="120" y="99" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">Browser</text>
+  <text x="120" y="117" font-size="11" fill="#64748b" text-anchor="middle">LoginPage.tsx → api.ts</text>
+
+  <rect x="280" y="78" width="180" height="48" rx="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="370" y="99" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">nginx</text>
+  <text x="370" y="117" font-size="11" fill="#64748b" text-anchor="middle">only passes it on</text>
+
+  <rect x="530" y="78" width="180" height="48" rx="8" fill="#ecfdf5" stroke="#059669"/>
+  <text x="620" y="99" font-size="14" font-weight="700" fill="#064e3b" text-anchor="middle">AuthController</text>
+  <text x="620" y="117" font-size="11" font-family="Consolas, Menlo, monospace" fill="#64748b" text-anchor="middle">auth.controller.ts</text>
+
+  <rect x="770" y="78" width="180" height="48" rx="8" fill="#fff7ed" stroke="#ea580c"/>
+  <text x="860" y="99" font-size="14" font-weight="700" fill="#7c2d12" text-anchor="middle">AuthService</text>
+  <text x="860" y="117" font-size="11" font-family="Consolas, Menlo, monospace" fill="#64748b" text-anchor="middle">auth.service.ts</text>
+
+  <!-- Lifelines -->
+  <line x1="120" y1="126" x2="120" y2="580" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <line x1="370" y1="126" x2="370" y2="580" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <line x1="620" y1="126" x2="620" y2="580" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <line x1="860" y1="126" x2="860" y2="580" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="5 5"/>
+
+  <!-- 1 -->
+  <text x="135" y="158" font-size="12" font-family="Consolas, Menlo, monospace" fill="#0f172a" stroke="#ffffff" stroke-width="4" paint-order="stroke">1. POST /api/auth/login  { email, password }</text>
+  <line x1="120" y1="168" x2="614" y2="168" stroke="#059669" stroke-width="2" marker-end="url(#cg-green)"/>
+
+  <!-- 2 -->
+  <text x="634" y="198" font-size="12" font-family="Consolas, Menlo, monospace" fill="#0f172a">2. validateCredentials()</text>
+  <line x1="620" y1="208" x2="854" y2="208" stroke="#059669" stroke-width="2" marker-end="url(#cg-green)"/>
+
+  <!-- 3 -->
+  <rect x="730" y="224" width="240" height="88" rx="8" fill="#fff7ed" stroke="#ea580c"/>
+  <text x="745" y="246" font-size="13" font-weight="700" fill="#7c2d12">3. Makes the token</text>
+  <text x="745" y="266" font-size="12" fill="#334155">checks the password (bcrypt), then</text>
+  <text x="745" y="285" font-size="11.5" font-family="Consolas, Menlo, monospace" fill="#0f172a">jwtService.signAsync(</text>
+  <text x="745" y="301" font-size="11.5" font-family="Consolas, Menlo, monospace" fill="#0f172a">  { sub, sessionVersion })</text>
+
+  <!-- 4 -->
+  <text x="634" y="334" font-size="12" font-family="Consolas, Menlo, monospace" fill="#0f172a">4. { accessToken, user }</text>
+  <line x1="860" y1="344" x2="626" y2="344" stroke="#059669" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#cg-green)"/>
+
+  <!-- 5 -->
+  <rect x="470" y="362" width="300" height="94" rx="8" fill="#ecfdf5" stroke="#059669"/>
+  <text x="485" y="384" font-size="13" font-weight="700" fill="#064e3b">5. Puts it in a cookie: startSession()</text>
+  <text x="485" y="405" font-size="11.5" font-family="Consolas, Menlo, monospace" fill="#0f172a">response.cookie('access_token',</text>
+  <text x="485" y="421" font-size="11.5" font-family="Consolas, Menlo, monospace" fill="#0f172a">  accessToken, COOKIE_OPTIONS)</text>
+  <text x="485" y="443" font-size="12" fill="#334155">and takes the token out of the body</text>
+
+  <!-- 6 -->
+  <text x="135" y="482" font-size="11.5" font-family="Consolas, Menlo, monospace" fill="#0f172a" stroke="#ffffff" stroke-width="4" paint-order="stroke">6. Set-Cookie: access_token=eyJ…; HttpOnly; Secure; SameSite=Lax; Path=/</text>
+  <line x1="620" y1="492" x2="126" y2="492" stroke="#059669" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#cg-green)"/>
+  <text x="135" y="511" font-size="12" fill="#64748b">body: { user }, with no token</text>
+  <text x="384" y="511" font-size="12" fill="#64748b" stroke="#ffffff" stroke-width="4" paint-order="stroke">nginx does not change it</text>
+
+  <!-- 7 -->
+  <rect x="30" y="524" width="270" height="62" rx="8" fill="#eff6ff" stroke="#2563eb"/>
+  <text x="45" y="546" font-size="13" font-weight="700" fill="#1e3a8a">7. Keeps it in its cookie box</text>
+  <text x="45" y="566" font-size="12" fill="#334155">and sends it back by itself</text>
+  <text x="45" y="581" font-size="12" fill="#334155">with every next request</text>
+
+  <!-- Bottom boxes -->
+  <rect x="30" y="606" width="310" height="128" rx="8" fill="#ecfdf5" stroke="#059669"/>
+  <text x="45" y="628" font-size="13" font-weight="700" fill="#064e3b">Routes that give the cookie</text>
+  <text x="45" y="649" font-size="11.5" font-family="Consolas, Menlo, monospace" fill="#0f172a">POST  /auth/register/finish</text>
+  <text x="45" y="666" font-size="11.5" font-family="Consolas, Menlo, monospace" fill="#0f172a">POST  /auth/login</text>
+  <text x="45" y="683" font-size="11.5" font-family="Consolas, Menlo, monospace" fill="#0f172a">POST  /auth/google/login</text>
+  <text x="45" y="700" font-size="11.5" font-family="Consolas, Menlo, monospace" fill="#0f172a">POST  /auth/2fa/totp/login/verify</text>
+  <text x="45" y="717" font-size="11.5" font-family="Consolas, Menlo, monospace" fill="#0f172a">PATCH /auth/password</text>
+
+  <rect x="355" y="606" width="300" height="128" rx="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="370" y="628" font-size="13" font-weight="700" fill="#0f172a">No cookie (yet)</text>
+  <text x="370" y="650" font-size="12" fill="#334155">Login with 2FA on: step 3 makes no token.</text>
+  <text x="370" y="668" font-size="12" fill="#334155">The answer asks for the 6-digit code, and</text>
+  <text x="370" y="686" font-size="12" fill="#334155">the cookie comes after 2fa/totp/login/verify.</text>
+  <text x="370" y="712" font-size="12" fill="#334155">Password reset: no cookie, log in again.</text>
+
+  <rect x="670" y="606" width="300" height="128" rx="8" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="685" y="628" font-size="13" font-weight="700" fill="#7f1d1d">Who removes it</text>
+  <text x="685" y="649" font-size="11.5" font-family="Consolas, Menlo, monospace" fill="#0f172a">POST /auth/logout</text>
+  <text x="685" y="668" font-size="11.5" font-family="Consolas, Menlo, monospace" fill="#0f172a">response.clearCookie(</text>
+  <text x="685" y="684" font-size="11.5" font-family="Consolas, Menlo, monospace" fill="#0f172a">  'access_token', COOKIE_OPTIONS)</text>
+  <text x="685" y="712" font-size="12" fill="#334155">Or the browser itself, after 7 days.</text>
+</svg>

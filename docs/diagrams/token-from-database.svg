@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" width="1000" height="560" font-family="Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-label="Where the token's data comes from: at login the backend finds the user's row by email in the user table, then copies the id into the token as sub and copies sessionVersion. The JWT library adds iat and exp">
+  <defs>
+    <marker id="td-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#059669"/>
+    </marker>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="999" height="559" rx="12" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="35" y="38" font-size="17" font-weight="700" fill="#0f172a">Login: your row in the user table becomes the token</text>
+  <text x="35" y="60" font-size="12" fill="#64748b">The backend finds your row by email, checks the password, then copies two values of the row into the token.</text>
+
+  <text x="35" y="88" font-size="13" font-weight="700" fill="#334155">user table</text>
+  <text x="118" y="88" font-size="11" fill="#64748b">(backend/src/auth/user.entity.ts)</text>
+
+  <!-- Table header -->
+  <rect x="35" y="98" width="930" height="30" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="50" y="118" font-size="12" font-weight="700" fill="#0f172a">id</text>
+  <text x="120" y="118" font-size="12" font-weight="700" fill="#0f172a">firstName</text>
+  <text x="270" y="118" font-size="12" font-weight="700" fill="#0f172a">email</text>
+  <text x="600" y="118" font-size="12" font-weight="700" fill="#0f172a">passwordHash</text>
+  <text x="830" y="118" font-size="12" font-weight="700" fill="#0f172a">sessionVersion</text>
+
+  <!-- Rows -->
+  <g font-size="12" font-family="Consolas, Menlo, monospace" fill="#334155">
+    <rect x="35" y="128" width="930" height="28" fill="#ffffff" stroke="#e2e8f0"/>
+    <text x="50" y="147">1</text><text x="120" y="147">Hassan</text><text x="270" y="147">hassan.owner@irent.local</text><text x="600" y="147">$2b$10$…</text><text x="830" y="147">0</text>
+    <rect x="35" y="156" width="930" height="28" fill="#ffffff" stroke="#e2e8f0"/>
+    <text x="50" y="175">2</text><text x="120" y="175">Imane</text><text x="270" y="175">imane.owner@irent.local</text><text x="600" y="175">$2b$10$…</text><text x="830" y="175">0</text>
+    <rect x="35" y="184" width="930" height="28" fill="#ffffff" stroke="#e2e8f0"/>
+    <text x="50" y="203">3</text><text x="120" y="203">Youssef</text><text x="270" y="203">youssef.owner@irent.local</text><text x="600" y="203">$2b$10$…</text><text x="830" y="203">0</text>
+    <rect x="35" y="212" width="930" height="28" fill="#ffffff" stroke="#e2e8f0"/>
+    <text x="50" y="231">4</text><text x="120" y="231">Salma</text><text x="270" y="231">salma.owner@irent.local</text><text x="600" y="231">$2b$10$…</text><text x="830" y="231">0</text>
+  </g>
+  <rect x="35" y="240" width="930" height="30" fill="#ecfdf5" stroke="#059669" stroke-width="2"/>
+  <g font-size="12" font-family="Consolas, Menlo, monospace" fill="#064e3b" font-weight="700">
+    <text x="50" y="260">5</text><text x="120" y="260">Test</text><text x="270" y="260">you@gmail.com</text><text x="600" y="260">$2b$12$…</text><text x="830" y="260">0</text>
+  </g>
+
+  <!-- How the row is found -->
+  <text x="120" y="300" font-size="12" font-family="Consolas, Menlo, monospace" fill="#0f172a">1. SELECT * FROM "user" WHERE email = 'you@gmail.com';   → row 5</text>
+  <text x="120" y="322" font-size="12" fill="#334155">2. bcrypt checks the password against passwordHash.  3. Two values of row 5 are copied into the token:</text>
+
+  <!-- Copy arrows -->
+  <line x1="55" y1="272" x2="55" y2="364" stroke="#059669" stroke-width="2.5" marker-end="url(#td-green)"/>
+  <text x="62" y="344" font-size="11" font-weight="700" fill="#059669">id</text>
+  <line x1="880" y1="272" x2="880" y2="364" stroke="#059669" stroke-width="2.5" marker-end="url(#td-green)"/>
+  <text x="887" y="344" font-size="11" font-weight="700" fill="#059669">copy</text>
+
+  <!-- Token -->
+  <rect x="35" y="368" width="245" height="74" rx="8" fill="#ecfdf5" stroke="#059669"/>
+  <text x="51" y="396" font-size="15" font-weight="700" font-family="Consolas, Menlo, monospace" fill="#064e3b">"sub": 5</text>
+  <text x="51" y="418" font-size="12" fill="#334155">copied from id</text>
+  <text x="51" y="434" font-size="11" fill="#64748b">"subject": who the token is about</text>
+
+  <rect x="295" y="368" width="265" height="74" rx="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="311" y="396" font-size="15" font-weight="700" font-family="Consolas, Menlo, monospace" fill="#0f172a">"iat": 1796401626</text>
+  <text x="311" y="418" font-size="12" fill="#334155">added by the JWT library</text>
+  <text x="311" y="434" font-size="11" fill="#64748b">"issued at": 4 Dec 2026, 16:27 UTC</text>
+
+  <rect x="575" y="368" width="200" height="74" rx="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="591" y="396" font-size="14" font-weight="700" font-family="Consolas, Menlo, monospace" fill="#0f172a">"exp": 1797006426</text>
+  <text x="591" y="418" font-size="12" fill="#334155">added by the JWT library</text>
+  <text x="591" y="434" font-size="11" fill="#64748b">"expires": 7 days later</text>
+
+  <rect x="790" y="368" width="175" height="74" rx="8" fill="#ecfdf5" stroke="#059669"/>
+  <text x="804" y="396" font-size="13" font-weight="700" font-family="Consolas, Menlo, monospace" fill="#064e3b">"sessionVersion": 0</text>
+  <text x="804" y="418" font-size="12" fill="#334155">copied from the row</text>
+  <text x="804" y="434" font-size="11" fill="#64748b">the password's version</text>
+
+  <text x="35" y="462" font-size="11" fill="#64748b">The token, inside the access_token cookie. Made in auth.service.ts: issueAuthenticatedSession().</text>
+
+  <!-- Other users -->
+  <text x="35" y="494" font-size="13" font-weight="600" fill="#334155">Same rule for every user: sub is the id of the row that logged in.</text>
+  <rect x="35" y="506" width="300" height="36" rx="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="51" y="529" font-size="12" fill="#334155">Hassan logs in → row 1 → <tspan font-family="Consolas, Menlo, monospace" font-weight="700">"sub": 1</tspan></text>
+  <rect x="350" y="506" width="300" height="36" rx="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="366" y="529" font-size="12" fill="#334155">Imane logs in → row 2 → <tspan font-family="Consolas, Menlo, monospace" font-weight="700">"sub": 2</tspan></text>
+  <rect x="665" y="506" width="300" height="36" rx="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="681" y="529" font-size="12" fill="#334155">Salma logs in → row 4 → <tspan font-family="Consolas, Menlo, monospace" font-weight="700">"sub": 4</tspan></text>
+</svg>

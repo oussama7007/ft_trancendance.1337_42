@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 430" width="1000" height="430" font-family="Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-label="The simple picture: the browser carries a badge, the access_token cookie. A route without UseGuards is an open door. A route with JwtAuthGuard has a guard that asks four questions and sends you away with 401 if one fails. A route with OptionalJwtAuthGuard asks the same questions but lets you in as nobody">
+  <defs>
+    <marker id="gd-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#64748b"/>
+    </marker>
+    <marker id="gd-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#059669"/>
+    </marker>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="999" height="429" rx="12" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="35" y="38" font-size="17" font-weight="700" fill="#0f172a">The simple picture: rooms, a badge and guards</text>
+  <text x="35" y="60" font-size="12" fill="#64748b">Each route is a room. A guard stands only at the doors that have the sign @UseGuards(...).</text>
+
+  <!-- Column titles -->
+  <text x="255" y="92" font-size="11" font-weight="700" fill="#64748b">THE DOOR (ROUTE)</text>
+  <text x="500" y="92" font-size="11" font-weight="700" fill="#64748b">WHO STANDS THERE</text>
+  <text x="760" y="92" font-size="11" font-weight="700" fill="#64748b">THE ROOM (CONTROLLER)</text>
+
+  <!-- Browser -->
+  <rect x="35" y="170" width="180" height="120" rx="8" fill="#eff6ff" stroke="#2563eb"/>
+  <text x="51" y="196" font-size="14" font-weight="700" fill="#1e3a8a">Browser</text>
+  <text x="51" y="220" font-size="12" fill="#334155">carries a badge:</text>
+  <text x="51" y="240" font-size="12" font-family="Consolas, Menlo, monospace" fill="#0f172a">access_token</text>
+  <text x="51" y="260" font-size="12" fill="#334155">given at login,</text>
+  <text x="51" y="278" font-size="12" fill="#334155">shown by itself</text>
+
+  <path d="M215 210 C 235 210, 230 135, 251 135" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#gd-arrow)"/>
+  <line x1="215" y1="230" x2="251" y2="230" stroke="#64748b" stroke-width="2" marker-end="url(#gd-arrow)"/>
+  <path d="M215 250 C 235 250, 230 325, 251 325" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#gd-arrow)"/>
+
+  <!-- Row 1: open door -->
+  <rect x="255" y="104" width="225" height="62" rx="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="270" y="128" font-size="12" font-family="Consolas, Menlo, monospace" fill="#0f172a">GET /api/listings</text>
+  <text x="270" y="150" font-size="12" fill="#334155">no sign on the door</text>
+  <line x1="480" y1="135" x2="496" y2="135" stroke="#059669" stroke-width="2" marker-end="url(#gd-green)"/>
+  <rect x="500" y="104" width="240" height="62" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-dasharray="5 4"/>
+  <text x="515" y="128" font-size="13" font-weight="700" fill="#64748b">Nobody</text>
+  <text x="515" y="150" font-size="12" fill="#334155">open door, no badge needed</text>
+  <line x1="740" y1="135" x2="756" y2="135" stroke="#059669" stroke-width="2" marker-end="url(#gd-green)"/>
+  <rect x="760" y="104" width="205" height="62" rx="8" fill="#ecfdf5" stroke="#059669"/>
+  <text x="775" y="128" font-size="13" font-weight="700" fill="#064e3b">Room runs</text>
+  <text x="775" y="150" font-size="12" fill="#334155">anyone can browse</text>
+
+  <!-- Row 2: JwtAuthGuard -->
+  <rect x="255" y="186" width="225" height="88" rx="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="270" y="210" font-size="12" font-family="Consolas, Menlo, monospace" fill="#0f172a">GET /api/auth/security</text>
+  <text x="270" y="232" font-size="11.5" font-family="Consolas, Menlo, monospace" fill="#7c2d12">@UseGuards(JwtAuthGuard)</text>
+  <text x="270" y="256" font-size="12" fill="#334155">sign: "a guard stands here"</text>
+  <line x1="480" y1="230" x2="496" y2="230" stroke="#64748b" stroke-width="2" marker-end="url(#gd-arrow)"/>
+  <rect x="500" y="186" width="240" height="88" rx="8" fill="#fff7ed" stroke="#ea580c"/>
+  <text x="515" y="208" font-size="13" font-weight="700" fill="#7c2d12">JwtAuthGuard: 4 questions</text>
+  <text x="515" y="227" font-size="11.5" fill="#334155">1. Is there a badge?</text>
+  <text x="515" y="243" font-size="11.5" fill="#334155">2. Is it real and not expired?</text>
+  <text x="515" y="259" font-size="11.5" fill="#334155">3. Valid user ID?  4. Same version?</text>
+  <line x1="740" y1="216" x2="756" y2="216" stroke="#059669" stroke-width="2" marker-end="url(#gd-green)"/>
+  <rect x="760" y="186" width="205" height="44" rx="8" fill="#ecfdf5" stroke="#059669"/>
+  <text x="775" y="213" font-size="12" fill="#064e3b"><tspan font-weight="700">all yes:</tspan> room runs for user 5</text>
+  <line x1="740" y1="252" x2="756" y2="252" stroke="#dc2626" stroke-width="2"/>
+  <rect x="760" y="236" width="205" height="38" rx="8" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="775" y="260" font-size="12" fill="#7f1d1d"><tspan font-weight="700">one no:</tspan> 401, room never runs</text>
+
+  <!-- Row 3: OptionalJwtAuthGuard -->
+  <rect x="255" y="294" width="225" height="88" rx="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="270" y="318" font-size="12" font-family="Consolas, Menlo, monospace" fill="#0f172a">GET /api/auth/me</text>
+  <text x="270" y="340" font-size="10.5" font-family="Consolas, Menlo, monospace" fill="#1e3a8a">@UseGuards(OptionalJwtAuthGuard)</text>
+  <text x="270" y="364" font-size="12" fill="#334155">the "who am I?" room</text>
+  <line x1="480" y1="338" x2="496" y2="338" stroke="#64748b" stroke-width="2" marker-end="url(#gd-arrow)"/>
+  <rect x="500" y="294" width="240" height="88" rx="8" fill="#eff6ff" stroke="#2563eb"/>
+  <text x="515" y="318" font-size="13" font-weight="700" fill="#1e3a8a">The friendly guard</text>
+  <text x="515" y="340" font-size="11.5" fill="#334155">asks the same 4 questions,</text>
+  <text x="515" y="358" font-size="11.5" fill="#334155">but never sends anyone away</text>
+  <line x1="740" y1="324" x2="756" y2="324" stroke="#059669" stroke-width="2" marker-end="url(#gd-green)"/>
+  <rect x="760" y="294" width="205" height="44" rx="8" fill="#ecfdf5" stroke="#059669"/>
+  <text x="775" y="321" font-size="12" fill="#064e3b"><tspan font-weight="700">all yes:</tspan> answers your user</text>
+  <line x1="740" y1="360" x2="756" y2="360" stroke="#059669" stroke-width="2" marker-end="url(#gd-green)"/>
+  <rect x="760" y="344" width="205" height="38" rx="8" fill="#ecfdf5" stroke="#059669"/>
+  <text x="775" y="368" font-size="12" fill="#064e3b"><tspan font-weight="700">one no:</tspan> answers null</text>
+
+  <text x="35" y="412" font-size="12" fill="#64748b">Login and sign-up have no sign: you cannot have a badge before you log in.</text>
+</svg>
