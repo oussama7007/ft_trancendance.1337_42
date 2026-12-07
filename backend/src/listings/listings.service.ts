@@ -8,9 +8,10 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { Repository } from 'typeorm';
+import { In, IsNull, Repository } from 'typeorm';
 import { User } from '../auth/user.entity.js';
 import { CreateListingDto } from './dto/create-listing.dto.js';
+import { ListingUpload } from './listing-upload.entity.js';
 import { Listing } from './listing.entity.js';
 import { Handshake } from '../handshake/entities/handshake.entity.js';
 import { Review } from '../reviews/entities/review.entity.js';
@@ -41,6 +42,8 @@ export class ListingsService {
   constructor(
     @InjectRepository(Listing)
     private readonly listingRepository: Repository<Listing>,
+    @InjectRepository(ListingUpload)
+    private readonly uploadRepository: Repository<ListingUpload>,
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
   ) {}
@@ -114,10 +117,10 @@ export class ListingsService {
   }
 
   async create(ownerId: number, data: CreateListingDto) {
-    const imagesAreOurs = data.images.every((url) => isUploadedFile(url, IMAGE_FILE));
-    const videoIsOurs = !data.video || isUploadedFile(data.video, VIDEO_FILE);
+    const imagesAreUploads = data.images.every((url) => isUploadedFile(url, IMAGE_FILE));
+    const videoIsUpload = !data.video || isUploadedFile(data.video, VIDEO_FILE);
 
-    if (!imagesAreOurs || !videoIsOurs) {
+    if (!imagesAreUploads || !videoIsUpload) {
       throw new BadRequestException('Images and video must be uploaded first');
     }
 
@@ -139,34 +142,57 @@ export class ListingsService {
       throw new NotFoundException('User not found');
     }
 
-    const listing = await this.listingRepository.save(
-      this.listingRepository.create({
-        ownerId,
-        ownerName: `${owner.firstName} ${owner.lastName}`,
-        titleAr: data.title,
-        titleFr: data.title,
-        titleEn: data.title,
-        descriptionAr: data.description,
-        descriptionFr: data.description,
-        descriptionEn: data.description,
-        cityAr: data.cityAr,
-        cityFr: data.cityFr,
-        cityEn: data.cityEn,
-        district: data.district,
-        districtEnFr: data.district,
-        type: data.type,
-        price: data.price,
-        bedrooms: data.bedrooms,
-        hasWifi: data.hasWifi,
-        imageUrl: data.images[0],
-        images: data.images,
-        video: data.video,
-        lat: data.lat,
-        lng: data.lng,
-      }),
+    const newListing = this.listingRepository.create({
+      ownerId,
+      ownerName: `${owner.firstName} ${owner.lastName}`,
+      titleAr: data.title,
+      titleFr: data.title,
+      titleEn: data.title,
+      descriptionAr: data.description,
+      descriptionFr: data.description,
+      descriptionEn: data.description,
+      cityAr: data.cityAr,
+      cityFr: data.cityFr,
+      cityEn: data.cityEn,
+      district: data.district,
+      districtEnFr: data.district,
+      type: data.type,
+      price: data.price,
+      bedrooms: data.bedrooms,
+      hasWifi: data.hasWifi,
+      imageUrl: data.images[0],
+      images: data.images,
+      video: data.video,
+      lat: data.lat,
+      lng: data.lng,
+    });
+    const fileNames = new Set(
+      [...data.images, ...(data.video ? [data.video] : [])].map((url) => url.slice(uploadsBaseUrl().length)),
     );
 
+    const listing = await this.listingRepository.manager.transaction(async (manager) => {
+      const saved = await manager.save(newListing);
+
+      // Each file must come from this owner's uploads and not be in a listing yet.
+      // Otherwise anyone could copy the link of someone else's photo into their listing.
+      const claimed = await manager.update(
+        ListingUpload,
+        { fileName: In([...fileNames]), ownerId, listingId: IsNull() },
+        { listingId: saved.id },
+      );
+
+      if (claimed.affected !== fileNames.size) {
+        throw new BadRequestException('Use only photos and videos you uploaded for this listing');
+      }
+
+      return saved;
+    });
+
     return this.toResponse(listing);
+  }
+
+  async saveUploads(ownerId: number, fileNames: string[]) {
+    await this.uploadRepository.insert(fileNames.map((fileName) => ({ fileName, ownerId })));
   }
 
   async remove(ownerId: number, listingId: number) {
