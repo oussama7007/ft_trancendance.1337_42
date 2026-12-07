@@ -1,4 +1,5 @@
-import { API_URL, ChatApiError } from "./chatService";
+import { API_URL } from "../config";
+import { ChatApiError } from "./chatService";
 import type { Language } from "../types";
 import { translations } from "../translations";
 
@@ -12,7 +13,8 @@ export const OPEN_NOTIFICATIONS = "#notifications";
 
 export interface InterestRequest {
   id: number;
-  listingId: number;
+  /** Null once the house is deleted (then listingRemoved is true). */
+  listingId: number | null;
   kind: InterestKind;
   status: InterestStatus;
   conversationId: number | null;
