@@ -46,12 +46,16 @@ export class ListingsController {
   @Post('upload')
   @UseGuards(JwtAuthGuard)
   @UseInterceptors(FilesInterceptor('files', MAX_UPLOAD_FILES, uploadOptions))
-  upload(@Req() request: AuthenticatedRequest, @UploadedFiles() files: Express.Multer.File[] = []) {
+  async upload(@Req() request: AuthenticatedRequest, @UploadedFiles() files: Express.Multer.File[] = []) {
     if (files.length === 0) {
       throw new BadRequestException('Choose at least one file');
     }
 
     countUpload(request.user!.sub, files.reduce((total, file) => total + file.size, 0));
+    await this.listingsService.saveUploads(
+      request.user!.sub,
+      files.map((file) => file.filename),
+    );
 
     return files.map((file) => uploadsBaseUrl() + file.filename);
   }
