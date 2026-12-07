@@ -25,8 +25,7 @@ import { recordListingView } from '../../api/analytics';
 import ConfirmDialog from '../chat/ConfirmDialog';
 import { deleteListing } from '../../api/myListings';
 import { ApiError } from '../../api/apiError';
-
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+import { API_URL } from '../../config';
 
 interface PropertyDetailsDrawerProps {
   item: Listing | null;
@@ -70,7 +69,7 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
   const isMine = item !== null && item.ownerId === currentUserId;
 
   const tInterests = translations[lang].chat.interests;
-  const { sentRequests } = useChat();
+  const { sentRequests, socket } = useChat();
   // The status the server gave, remembered with its listing so another listing never shows it.
   const [stored, setStored] = useState<{ listingId: number; status: InterestStatus | 'NONE'; conversationId?: number } | null>(null);
   const storedForItem = item !== null && stored?.listingId === item.id ? stored : null;
@@ -96,6 +95,17 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  // A block or unblock in the chat (by either person) changes what Contact can do: ask the server again.
+  const [statusVersion, setStatusVersion] = useState(0);
+  useEffect(() => {
+    if (!socket) return;
+    const refresh = () => setStatusVersion((version) => version + 1);
+    socket.on('blockChanged', refresh);
+    return () => {
+      socket.off('blockChanged', refresh);
+    };
+  }, [socket]);
+
   const itemId = item?.id;
   useEffect(() => {
     if (itemId === undefined || isMine || currentUserId === undefined) return;
@@ -111,13 +121,15 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
           status: data?.status ?? 'NONE',
           conversationId: typeof data?.conversationId === 'number' ? data.conversationId : undefined,
         });
+        // Known before any click, so Contact never sends a request the server refuses.
+        setBlockedListingId((previous) => (data?.blocked ? itemId : previous === itemId ? null : previous));
       })
       .catch(() => undefined);
 
     return () => {
       cancelled = true;
     };
-  }, [itemId, isMine, currentUserId]);
+  }, [itemId, isMine, currentUserId, statusVersion]);
 
   const viewedListingId = item?.id;
   const isSignedIn = currentUserId !== undefined;

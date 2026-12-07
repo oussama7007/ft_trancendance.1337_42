@@ -128,7 +128,12 @@ export class AuthController {
 
   @HttpCode(HttpStatus.OK)
   @Post('logout')
-  logout(@Res({ passthrough: true }) response: Response) {
+  @UseGuards(OptionalJwtAuthGuard)
+  async logout(
+    @Req() request: AuthenticatedRequest,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    if (request.user) await this.authService.logout(request.user.sub);
     response.clearCookie('access_token', COOKIE_OPTIONS);
 
     return {

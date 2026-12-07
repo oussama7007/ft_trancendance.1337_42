@@ -22,7 +22,7 @@ export const ChooseListingStep: React.FC<ChooseListingStepProps> = ({ lang, sele
 
   useEffect(() => {
     fetchMyListings()
-      .then(setListings)
+      .then((items) => setListings(items.filter((listing) => !listing.hasRoom)))
       .catch(() => setHasError(true))
       .finally(() => setIsLoading(false));
   }, []);
@@ -59,7 +59,7 @@ export const ChooseListingStep: React.FC<ChooseListingStepProps> = ({ lang, sele
       <div className="flex gap-3">
         <button
           type="button"
-          onClick={() => navigate('/listings/new')}
+          onClick={() => navigate('/listings/new?from=roommate')}
           className="flex-1 flex items-center justify-center gap-2 border border-gray-200 font-black text-sm py-3 rounded-2xl cursor-pointer"
         >
           <Plus className="w-4 h-4" />

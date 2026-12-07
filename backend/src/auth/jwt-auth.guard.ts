@@ -29,9 +29,9 @@ export class JwtAuthGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    const token = this.findToken(request);
+    const token: unknown = request.cookies?.access_token;
 
-    if (!token) {
+    if (typeof token !== 'string' || !token) {
       throw new UnauthorizedException('Authentication token is missing');
     }
 
@@ -56,17 +56,6 @@ export class JwtAuthGuard implements CanActivate {
     } catch {
       throw new UnauthorizedException('Invalid or expired token');
     }
-  }
-
-  private findToken(request: AuthenticatedRequest): string | undefined {
-    const cookieToken = request.cookies?.access_token;
-
-    if (typeof cookieToken === 'string' && cookieToken) {
-      return cookieToken;
-    }
-
-    const [type, bearerToken] = request.headers.authorization?.split(' ') ?? [];
-    return type === 'Bearer' ? bearerToken : undefined;
   }
 }
 

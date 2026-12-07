@@ -22,7 +22,7 @@ import { VerifyPasswordResetDto } from './dto/verify-password-reset.dto.js';
 import { ResetPasswordDto } from './dto/reset-password.dto.js';
 import { InjectRepository } from '@nestjs/typeorm';
 import { JwtService } from '@nestjs/jwt';
-import { Repository } from 'typeorm';
+import { LessThan, MoreThan, QueryFailedError, Repository } from 'typeorm';
 
 import * as bcrypt from 'bcrypt';
 import { LoginDto } from './dto/login.dto.js';
@@ -46,6 +46,11 @@ const TOTP_LOGIN_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const TOTP_MAX_ATTEMPTS = 5;
 const RECOVERY_CODE_COUNT = 8;
 const REGISTRATION_MAX_ATTEMPTS = 5;
+
+// Postgres "unique_violation": two requests saved the same value at once.
+function isUniqueViolation(error: unknown): boolean {
+  return error instanceof QueryFailedError && (error.driverError as { code?: string })?.code === '23505';
+}
 
 @Injectable()
 export class AuthService {
@@ -246,6 +251,15 @@ export class AuthService {
     return this.issueAuthenticatedSession(user);
   }
 
+  // A new sessionVersion makes every token issued before it invalid,
+  // and the chat closes the sockets of the old sessions.
+  async logout(userId: number) {
+    const user = await this.userRepository.findOne({ where: { id: userId } });
+    if (!user) return;
+    user.sessionVersion = (user.sessionVersion || 0) + 1;
+    await this.userRepository.save(user);
+  }
+
   async changePassword(userId: number, data: ChangePasswordDto) {
     const user = await this.requireUser(userId, data.currentPassword);
 
@@ -389,7 +403,10 @@ export class AuthService {
 
     const oldEmail = user.email;
     user.email = challenge.pendingEmail;
-    await this.userRepository.save(user);
+    await this.userRepository.save(user).catch((error) => {
+      if (isUniqueViolation(error)) throw new ConflictException('This email is already used');
+      throw error;
+    });
     await this.emailChangeChallengeRepository.delete(challenge.id);
 
     try {
@@ -453,16 +470,23 @@ export class AuthService {
     if (existingUser)
       throw new ConflictException('This contact is already registered');
 
-    if (session.verificationCodeExpiresAt) {
-      const lastSentAt =
-        session.verificationCodeExpiresAt.getTime() - 5 * 60 * 1000;
+    // The wait is per address, not per session: a new session cannot send
+    // another code to the same inbox. A code lives 5 minutes, so it was sent
+    // in the last 2 minutes if it still has more than 3 minutes to live.
+    const recentlySent = await this.registrationSessionRepository.exists({
+      where: {
+        email,
+        verificationCodeExpiresAt: MoreThan(
+          new Date(Date.now() + 5 * 60 * 1000 - VERIFICATION_RESEND_COOLDOWN_MS),
+        ),
+      },
+    });
 
-      if (Date.now() - lastSentAt < VERIFICATION_RESEND_COOLDOWN_MS) {
-        throw new HttpException(
-          'Please wait before requesting another code',
-          HttpStatus.TOO_MANY_REQUESTS,
-        );
-      }
+    if (recentlySent) {
+      throw new HttpException(
+        'Please wait before requesting another code',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
     }
 
     const code = randomInt(0, 1000000).toString().padStart(6, '0');
@@ -477,7 +501,16 @@ export class AuthService {
 
     await this.registrationSessionRepository.save(session);
 
-    await this.mailService.sendVerificationCode(email, code);
+    try {
+      await this.mailService.sendVerificationCode(email, code);
+    } catch {
+      // No code was sent, so no wait applies: the user can try again now.
+      await this.registrationSessionRepository.update(
+        { id: session.id },
+        { verificationCode: null, verificationCodeExpiresAt: null },
+      );
+      throw new ServiceUnavailableException('Could not send verification email');
+    }
 
     return {
       sessionId: session.token,
@@ -498,34 +531,38 @@ export class AuthService {
     if (session.verificationCodeExpiresAt.getTime() < Date.now())
       throw new BadRequestException('Verification code has expired');
 
+    const counted = await this.registrationSessionRepository.increment(
+      {
+        id: session.id,
+        verificationAttempts: LessThan(REGISTRATION_MAX_ATTEMPTS),
+      },
+      'verificationAttempts',
+      1,
+    );
+    if (!counted.affected) {
+      throw new BadRequestException(
+        'Too many incorrect attempts. Please request a new code.',
+      );
+    }
+
     const isValid = safeEqual(
       session.verificationCode,
       sha256(`registration:${session.token}:${data.code}`),
     );
 
     if (!isValid) {
-      session.verificationAttempts = (session.verificationAttempts || 0) + 1;
-
-      if (session.verificationAttempts >= REGISTRATION_MAX_ATTEMPTS) {
-        // The code is dead. Its expiry time stays, because the wait before
-        // a new code is counted from it.
-        session.verificationCode = null;
-        await this.registrationSessionRepository.save(session);
-        throw new BadRequestException(
-          'Too many incorrect attempts. Please request a new code.',
-        );
-      }
-
-      await this.registrationSessionRepository.save(session);
       throw new BadRequestException('Invalid verification code');
     }
 
-    session.isVerified = true;
-    session.verificationCode = null;
-    session.verificationCodeExpiresAt = null;
-    session.verificationAttempts = 0;
-
-    await this.registrationSessionRepository.save(session);
+    await this.registrationSessionRepository.update(
+      { id: session.id },
+      {
+        isVerified: true,
+        verificationCode: null,
+        verificationCodeExpiresAt: null,
+        verificationAttempts: 0,
+      },
+    );
 
     return {
       sessionId: session.token,
@@ -562,7 +599,10 @@ export class AuthService {
       googleEmail: session.googleId ? session.email : null,
     });
 
-    const savedUser = await this.userRepository.save(user);
+    const savedUser = await this.userRepository.save(user).catch((error) => {
+      if (isUniqueViolation(error)) throw new ConflictException('This contact is already registered');
+      throw error;
+    });
     const login = await this.issueAuthenticatedSession(savedUser);
     await this.registrationSessionRepository.delete(session.id);
 
@@ -698,32 +738,34 @@ export class AuthService {
       throw new BadRequestException('This reset link has already been used');
     }
 
+    const counted = await this.passwordResetTokenRepository.increment(
+      { id: challenge.id, attempts: LessThan(5) },
+      'attempts',
+      1,
+    );
+    if (!counted.affected) {
+      throw new BadRequestException(
+        'Too many incorrect attempts. Please request a new code.',
+      );
+    }
+
     const isValid = safeEqual(
       challenge.tokenHash,
       sha256(`${user.id}:${data.code}`),
     );
 
     if (!isValid) {
-      challenge.attempts = (challenge.attempts || 0) + 1;
-      await this.passwordResetTokenRepository.save(challenge);
-    }
-
-    // After five wrong codes the code is dead, even if the right one comes
-    // next. The row stays, so the wait before a new code still applies.
-    if (challenge.attempts >= 5) {
-      throw new BadRequestException(
-        'Too many incorrect attempts. Please request a new code.',
-      );
-    }
-
-    if (!isValid) {
       throw new BadRequestException('Invalid verification code');
     }
 
     const grantToken = randomBytes(32).toString('hex');
-    challenge.used = true;
-    challenge.grantHash = sha256(grantToken);
-    await this.passwordResetTokenRepository.save(challenge);
+    const claimed = await this.passwordResetTokenRepository.update(
+      { id: challenge.id, used: false },
+      { used: true, grantHash: sha256(grantToken) },
+    );
+    if (!claimed.affected) {
+      throw new BadRequestException('This reset link has already been used');
+    }
 
     return {
       message: 'Code verified successfully',
@@ -913,7 +955,12 @@ export class AuthService {
       throw new UnauthorizedException('Login challenge expired');
     }
 
-    if (challenge.attempts >= TOTP_MAX_ATTEMPTS) {
+    const counted = await this.totpLoginChallengeRepository.increment(
+      { id: challenge.id, attempts: LessThan(TOTP_MAX_ATTEMPTS) },
+      'attempts',
+      1,
+    );
+    if (!counted.affected) {
       await this.totpLoginChallengeRepository.delete(challenge.id);
       throw new UnauthorizedException(
         'Too many incorrect attempts. Please log in again.',
@@ -945,10 +992,6 @@ export class AuthService {
     }
 
     if (!isValid) {
-      await this.totpLoginChallengeRepository.update(
-        { id: challenge.id },
-        { attempts: () => 'attempts + 1' },
-      );
       throw new UnauthorizedException('Invalid verification code');
     }
 
@@ -956,7 +999,12 @@ export class AuthService {
       user.totpLastUsedStep = currentStep.toString();
     }
 
-    await this.totpLoginChallengeRepository.delete({ id: challenge.id });
+    const claimed = await this.totpLoginChallengeRepository.delete({
+      id: challenge.id,
+    });
+    if (!claimed.affected) {
+      throw new UnauthorizedException('Login challenge is invalid');
+    }
 
     await this.userRepository.update(
       { id: user.id },

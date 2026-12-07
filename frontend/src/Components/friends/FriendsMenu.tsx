@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Users, X } from 'lucide-react';
 import { useFriends } from '../../hooks/useFriends';
 import { translations } from '../../translations';
@@ -20,8 +21,9 @@ interface FriendsMenuProps
 export function FriendsMenu({ lang }: FriendsMenuProps)
 {
   const t = translations[lang].friends;
-  const { friends, requests, failed, sendRequest, acceptRequest, rejectRequest, cancelRequest, removeFriend } =
+  const { friends, requests, failed, sendRequest, acceptRequest, rejectRequest, cancelRequest, removeFriend, openChat } =
     useFriends();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('friends');
 
@@ -97,7 +99,7 @@ export function FriendsMenu({ lang }: FriendsMenuProps)
 
           {failed && (
             <Alert variant="danger" className="mx-4 mt-3">
-              {t.error}
+              {failed === 'blocked' ? t.blockedError : failed === 'blockedChat' ? t.blockedChat : t.error}
             </Alert>
           )}
 
@@ -108,6 +110,12 @@ export function FriendsMenu({ lang }: FriendsMenuProps)
                 lang={lang}
                 t={t}
                 onRemove={removeFriend}
+                onChat={async (userId) => {
+                  const conversationId = await openChat(userId);
+                  if (!conversationId) return;
+                  setOpen(false);
+                  navigate(`/chat?conversationId=${conversationId}`);
+                }}
                 onFindPeople={() => setTab('find')}
               />
             )}

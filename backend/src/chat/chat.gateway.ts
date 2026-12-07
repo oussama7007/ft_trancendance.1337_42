@@ -18,13 +18,19 @@ import { TYPING_RATE_LIMIT } from './chat.constants.js';
 import type { Conversation } from './entities/conversation.entity.js';
 import type { Message } from './entities/message.entity.js';
 import { isAllowedOrigin } from '../allowed-origins.js';
+import { isDbId } from './parse-id.pipe.js';
 import { Friendship } from '../friends/entities/friendship.entity.js';
 
+// What a token holds once its signature is checked: anything the signer put there, so every field is checked.
 interface JwtPayload {
-  sub: number | string;
-  iat?: number;
-  exp?: number;
+  sub?: unknown;
+  iat?: unknown;
+  exp?: unknown;
+  sessionVersion?: unknown;
 }
+
+// setTimeout waits about 24.8 days at most: a token valid for longer is checked again after that.
+const MAX_TIMER_MS = 2 ** 31 - 1;
 
 export type InterestRequestView = Awaited<ReturnType<ChatService['getOwnerInterestRequests']>>[number];
 // linked: accepted at once because the two people already have a chat (no pop-up for it).
@@ -67,14 +73,25 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       }
 
       const payload = await this.jwtService.verifyAsync<JwtPayload>(token);
-      const userId = Number(payload.sub);
+      // The same rules as the HTTP guard (JwtAuthGuard), so a token it refuses can't open the chat either.
+      // The user id must be the number the server signs: Number() also turned "5", " 5", "0x5" or [5] into 5.
+      const userId = payload.sub;
+      if (typeof userId !== 'number' || !Number.isSafeInteger(userId) || userId <= 0) {
+        client.disconnect(true);
+        return;
+      }
 
-      if (!Number.isSafeInteger(userId) || userId <= 0) {
+      // A password change ends the sessions opened before it.
+      const sessionVersion = payload.sessionVersion ?? 0;
+      if ((await this.chatService.getSessionVersion(userId)) !== sessionVersion) {
         client.disconnect(true);
         return;
       }
 
       client.data.userId = userId;
+      client.data.sessionVersion = sessionVersion;
+      // The HTTP guard refuses the token once it expires: the connection opened with it ends at that moment too.
+      this.closeAtExpiry(client, payload.exp);
       await client.join(userRoom(userId));
 
       if (this.presence.add(userId, client.id)) {
@@ -87,6 +104,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   async handleDisconnect(client: Socket) {
+    clearTimeout(client.data.expiryTimer);
     const userId = Number(client.data.userId);
     if (!Number.isSafeInteger(userId) || userId <= 0) return;
 
@@ -94,6 +112,19 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       await this.broadcastPresence(userId, false).catch(() => undefined);
       await this.broadcastFriendPresence(userId, false).catch(() => undefined);
     }
+  }
+
+  private closeAtExpiry(client: Socket, exp: unknown) {
+    // Tokens without an expiry are never refused by the HTTP guard either.
+    if (typeof exp !== 'number' || !client.connected) return;
+    const wait = exp * 1000 - Date.now();
+    if (wait <= 0) {
+      client.disconnect(true);
+      return;
+    }
+    const timer = setTimeout(() => this.closeAtExpiry(client, exp), Math.min(wait, MAX_TIMER_MS));
+    timer.unref();
+    client.data.expiryTimer = timer;
   }
 
   // tells my friends that i came online or left
@@ -134,6 +165,17 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
+  // Closes the live connections opened before a password change, so an old session stops getting messages.
+  // "sessionChanged" lets the tab that changed the password connect again with its new cookie.
+  async closeOldSessions(userId: number, sessionVersion: number) {
+    const sockets = await this.server.in(userRoom(userId)).fetchSockets();
+    for (const socket of sockets) {
+      if (socket.data.sessionVersion === sessionVersion) continue;
+      socket.emit('sessionChanged');
+      socket.disconnect(true);
+    }
+  }
+
   emitMuteChanged(userId: number, conversationId: number, muted: boolean) {
     // Keeps the user's other tabs and devices in sync.
     this.server.to(userRoom(userId)).emit('muteChanged', { conversationId, muted });
@@ -156,9 +198,10 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const name = fullNameOf(profile.firstName, profile.lastName) || null;
     const avatarUrl = safeAvatarUrl(profile.avatarUrl);
 
+    // Sent even when one of them blocked the other: a block hides presence, not the name and photo
+    // (the chat list shows them anyway after a refresh).
     const contacts = await this.chatService.getContacts(userId);
     for (const { conversationId, peerId } of contacts) {
-      if (await this.chatService.isBlockedBetween(userId, peerId)) continue;
       this.server.to(userRoom(peerId)).emit('peerUpdated', { conversationId, name, avatarUrl });
     }
 
@@ -229,7 +272,8 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const conversationId = Number(data?.conversationId);
 
     if (!Number.isSafeInteger(userId) || userId <= 0) return;
-    if (!Number.isSafeInteger(conversationId) || conversationId <= 0) return;
+    // A chat id the database can't hold is not asked for (the query would fail).
+    if (!isDbId(conversationId)) return;
     if (!this.typingLimiter.tryConsume(userId)) return;
 
     try {

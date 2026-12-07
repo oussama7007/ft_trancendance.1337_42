@@ -1,7 +1,6 @@
 import type { Listing } from '../types';
 import { ApiError } from './apiError';
-
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+import { API_URL } from '../config';
 
 export interface NewListing {
   title: string;
@@ -20,7 +19,11 @@ export interface NewListing {
   lng: number;
 }
 
-export async function fetchMyListings(): Promise<Listing[]> {
+export interface MyListing extends Listing {
+  hasRoom: boolean;
+}
+
+export async function fetchMyListings(): Promise<MyListing[]> {
   const response = await fetch(`${API_URL}/listings/mine`, { credentials: 'include' });
 
   if (!response.ok) {
@@ -30,9 +33,9 @@ export async function fetchMyListings(): Promise<Listing[]> {
   return response.json();
 }
 
-export async function uploadFiles(files: File[]): Promise<string[]> {
+export async function uploadFile(file: File): Promise<string> {
   const body = new FormData();
-  files.forEach((file) => body.append('files', file));
+  body.append('files', file);
 
   const response = await fetch(`${API_URL}/listings/upload`, {
     method: 'POST',
@@ -44,7 +47,8 @@ export async function uploadFiles(files: File[]): Promise<string[]> {
     throw new ApiError(response.status);
   }
 
-  return response.json();
+  const urls: string[] = await response.json();
+  return urls[0];
 }
 
 export async function deleteListing(listingId: number): Promise<void> {

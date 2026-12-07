@@ -1,6 +1,7 @@
-import { Controller, Get, Param, ParseIntPipe, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { CurrentUserId } from '../handshake/decorators/current-user-id.decorator.js';
+import { IdPipe } from '../id.pipe.js';
 import { PublicProfileDto } from './dto/public-profile.dto.js';
 import { UsersService } from './users.service.js';
 
@@ -13,7 +14,7 @@ export class UsersController
   // the profile page of another user
   @Get(':userId')
   getProfile(
-    @Param('userId', ParseIntPipe) userId: number,
+    @Param('userId', IdPipe) userId: number,
     @CurrentUserId() viewerId: number,
   ): Promise<PublicProfileDto>
   {

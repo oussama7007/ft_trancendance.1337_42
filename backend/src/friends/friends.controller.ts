@@ -13,6 +13,7 @@ import {
 import { JwtAuthGuard, type AuthenticatedRequest } from '../auth/jwt-auth.guard.js';
 import { IdPipe } from '../id.pipe.js';
 import {
+  FriendChatDto,
   FriendDto,
   FriendRequestsDto,
   FriendshipStatusDto,
@@ -20,6 +21,7 @@ import {
 } from './dto/friend-response.dto.js';
 import { SearchUsersDto } from './dto/search-users.dto.js';
 import { FriendsService } from './friends.service.js';
+import { ParseIdPipe } from '../chat/parse-id.pipe.js';
 
 @Controller('friends')
 @UseGuards(JwtAuthGuard)
@@ -92,6 +94,16 @@ export class FriendsController {
     @Param('userId', IdPipe) userId: number,
   ): Promise<FriendshipStatusDto> {
     return this.friendsService.cancelRequest(request.user!.sub, userId);
+  }
+
+  // open my chat with a friend (created the first time)
+  @Post(':userId/chat')
+  @HttpCode(HttpStatus.OK)
+  openChat(
+    @Req() request: AuthenticatedRequest,
+    @Param('userId', ParseIdPipe) userId: number,
+  ): Promise<FriendChatDto> {
+    return this.friendsService.openChat(request.user!.sub, userId);
   }
 
   // remove a friend
