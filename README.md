@@ -245,7 +245,7 @@ We use TypeScript from end to end.
 |---|---|
 | NestJS 12 on Node.js 24 | REST API split into modules: `auth`, `profile`, `users`, `listings`, `roommates`, `chat`, `friends`, `handshake`, `reviews`, `analytics`, `metrics` |
 | Socket.IO 4 (`@nestjs/websockets`) | WebSocket gateway |
-| TypeORM | Entities, repositories and 31 versioned migrations |
+| TypeORM | Entities, repositories and 38 versioned migrations |
 | class-validator, class-transformer | Validation of every request body, parameter and query |
 | bcrypt (cost 12) | Password hashing |
 | @nestjs/jwt, cookie-parser | Session as a JWT inside an HttpOnly, Secure cookie |
@@ -293,10 +293,9 @@ It also gives us transactions, enum types, time zone aware dates and expression 
 
 ## Database schema
 
-All changes to the schema go through **TypeORM migrations** (`backend/src/migrations`, 31 files). The backend runs them every time it starts (`backend/start.sh`). The diagram shows the main tables of the product.
+All changes to the schema go through **TypeORM migrations** (`backend/src/migrations`, 38 files). The backend runs them every time it starts (`backend/start.sh`). The diagram shows the main tables of the product.
 
-- **Solid lines** are real foreign keys.
-- **Dashed lines** are links that the code checks but that have no foreign key in the database.
+Every line in the diagram is a real foreign key in the database.
 
 ```mermaid
 erDiagram
@@ -311,11 +310,11 @@ erDiagram
     listing |o--o{ messages : "shared in"
     listing ||--o{ listing_views : "viewed"
     user ||--o{ listing_views : "viewer"
-    user ||..o{ interest_requests : "tenant or owner"
-    listing ||..o{ interest_requests : about
-    interest_requests |o..o| conversations : opens
-    user ||..o{ conversations : "takes part in"
-    user ||..o{ messages : sends
+    user ||--o{ interest_requests : "tenant or owner"
+    listing |o--o{ interest_requests : about
+    interest_requests }o--o| conversations : opens
+    user ||--o{ conversations : "takes part in"
+    user ||--o{ messages : sends
 
     user {
         int id PK
@@ -413,7 +412,7 @@ erDiagram
 | `user` | Accounts | `email` unique, `passwordHash` (bcrypt), `googleId` unique, `totpSecretEncrypted`, `sessionVersion` |
 | `listing` | Homes to rent | `ownerId` → `user` (cascade), every text in Arabic, French and English, `price`, `bedrooms`, `lat` / `lng` |
 | `roommate_post` | A room offered in a listing | `listingId` → `listing`, unique (one post per listing) |
-| `interest_requests` | "I am interested" requests from a student to an owner | `kind` (`LISTING`, `ROOMMATE`), `status` (`PENDING`, `ACCEPTED`, `REJECTED`), `conversationId` once accepted |
+| `interest_requests` | "I am interested" requests from a student to an owner | `kind` (`LISTING`, `ROOMMATE`), `status` (`PENDING`, `ACCEPTED`, `REJECTED`), `conversationId` once accepted, `listingId` → `listing` (set to null if the listing is deleted, `listingTitle` keeps its name) |
 | `conversations` | One chat between two users | `CHECK participant_one_id <> participant_two_id` |
 | `messages` | Chat messages and attachments | `type` in (`text`, `image`, `video`, `audio`, `file`), content ≤ 4000 chars, `read_at`, `deleted_at`, `listing_id` → `listing` (set to null if the listing is deleted) |
 | `hidden_messages` | Messages someone deleted "for me" | primary key (`message_id`, `user_id`) |
@@ -552,7 +551,7 @@ Almost every table that points to `user` uses `ON DELETE CASCADE`, so deleting a
 
 #### 7. ORM (Minor)
 - **Why**: no hand-written SQL strings, and a schema that lives in git.
-- **How**: TypeORM entities and repositories, 31 migrations run at startup, `synchronize` off. Queries use bound parameters, so user input is never concatenated into SQL.
+- **How**: TypeORM entities and repositories, 38 migrations run at startup, `synchronize` off. Queries use bound parameters, so user input is never concatenated into SQL.
 
 #### 8. Custom-made design system (Minor)
 - **Why**: five people building pages need the same buttons, inputs and colors, or the site looks like five sites.
@@ -833,7 +832,7 @@ Every member is responsible for the code of their own area: they read it, tested
 ## Known limitations
 
 - **Self-signed certificate**: the browser shows a warning the first time.
-- **External services**: the sign-up and reset emails need a Gmail app password, and the map and Google sign-in need Google keys. Without them, those features do not work, but the demo accounts can still sign in.
+- **External services**: the sign-up and reset emails need a Gmail app password, and the map and Google sign-in need Google keys. Without them, those features do not work.
 - **Map labels**: the street and city names drawn by Google Maps use Google's own language, not our translations.
 - **Development servers**: the frontend runs on the Vite development server behind nginx. That is fine for the evaluation, but it is not an optimized production build.
 - **Grafana and Prometheus are for the team only**: Grafana uses plain HTTP on port 3001 with a login, and Grafana and Prometheus only listen on localhost. Alerts are shown in Prometheus and Grafana but are not sent by email or chat.

@@ -11,6 +11,7 @@ import {
 } from 'typeorm';
 import { Conversation } from './conversation.entity.js';
 import { Listing } from '../../listings/listing.entity.js';
+import { User } from '../../auth/user.entity.js';
 
 export type MessageType = 'text' | 'image' | 'video' | 'audio' | 'file';
 
@@ -45,6 +46,11 @@ export class Message {
 
   @Column({ name: 'sender_id', type: 'integer' })
   senderId!: number;
+
+  // The sender must exist, and the messages go with a deleted account (ChatForeignKeys migration).
+  @ManyToOne(() => User, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'sender_id', foreignKeyConstraintName: 'FK_messages_sender_id' })
+  sender?: Relation<User>;
 
   @Column({ type: 'text', default: '' })
   content!: string;
