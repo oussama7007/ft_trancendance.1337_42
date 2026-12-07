@@ -1,7 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, MoreThan, Repository } from 'typeorm';
-import { InterestRequest } from '../chat/entities/interest-request.entity.js';
 import { Listing } from '../listings/listing.entity.js';
 import type { AnalyticsRange } from './dto/analytics-query.dto.js';
 import { ListingView } from './listing-view.entity.js';
@@ -44,7 +43,6 @@ export class AnalyticsService {
     private readonly dataSource: DataSource,
     @InjectRepository(Listing) private readonly listings: Repository<Listing>,
     @InjectRepository(ListingView) private readonly views: Repository<ListingView>,
-    @InjectRepository(InterestRequest) private readonly interestRequests: Repository<InterestRequest>,
   ) {}
 
   // Saves one view per user, per listing, per 24h. The owner is never counted.
@@ -115,11 +113,7 @@ export class AnalyticsService {
         .where('listing.ownerId = :ownerId', { ownerId })
         .andWhere('listingView.createdAt >= :start AND listingView.createdAt < :end', period)
         .getCount(),
-      this.interestRequests
-        .createQueryBuilder('request')
-        .where('request.ownerId = :ownerId', { ownerId })
-        .andWhere('request.createdAt >= :start AND request.createdAt < :end', period)
-        .getCount(),
+      this.countContacts(ownerId, period),
     ]);
 
     // Impressions were dropped, so searches stay at 0 for now.
@@ -143,6 +137,17 @@ export class AnalyticsService {
       const date = new Date(period.start.getTime() + index * DAY_MS).toISOString().slice(0, 10);
       return { date, views: viewsByDate.get(date) ?? 0 };
     });
+  }
+
+  private async countContacts(ownerId: number, period: Period) {
+    const [row]: { contacts: number }[] = await this.dataSource.query(
+      `SELECT COUNT(DISTINCT (r."tenantId", r."listingId"))::int AS "contacts"
+         FROM "interest_requests" r
+         JOIN "listing" l ON l."id" = r."listingId"
+        WHERE l."ownerId" = $1 AND r."createdAt" >= $2 AND r."createdAt" < $3`,
+      [ownerId, period.start, period.end],
+    );
+    return row.contacts;
   }
 
   private async topListings(ownerId: number, period: Period) {

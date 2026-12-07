@@ -21,6 +21,8 @@ import { CreateRoommatePostDto } from './dto/create-roommate-post.dto.js';
 import { FilterRoommatesDto } from './dto/filter-roommates.dto.js';
 import { RoommatePost } from './roommate-post.entity.js';
 
+const UNIQUE_VIOLATION = '23505';
+
 @Injectable()
 export class RoommatesService {
   constructor(
@@ -92,16 +94,23 @@ export class RoommatesService {
       throw new ConflictException('This listing is already posted');
     }
 
-    const post = await this.postRepository.save(
-      this.postRepository.create({
-        listing,
-        monthlyShare: data.monthlyShare,
-        peopleWanted: data.peopleWanted,
-        genderPreference: data.genderPreference,
-      }),
-    );
+    try {
+      const post = await this.postRepository.save(
+        this.postRepository.create({
+          listing,
+          monthlyShare: data.monthlyShare,
+          peopleWanted: data.peopleWanted,
+          genderPreference: data.genderPreference,
+        }),
+      );
 
-    return this.toResponse(post, []);
+      return this.toResponse(post, []);
+    } catch (error) {
+      if ((error as { code?: string }).code === UNIQUE_VIOLATION) {
+        throw new ConflictException('This listing is already posted');
+      }
+      throw error;
+    }
   }
 
   async assertCanJoinRoom(listingId: number, clientId: number, manager: EntityManager) {
