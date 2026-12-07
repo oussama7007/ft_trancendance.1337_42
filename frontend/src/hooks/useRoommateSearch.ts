@@ -12,11 +12,16 @@ interface RoommateSearch {
   gender: string;
 }
 
+interface SearchResult {
+  key: string;
+  rooms: Roommate[];
+  hasError: boolean;
+}
+
 export function useRoommateSearch({ enabled, city, budget, gender }: RoommateSearch) {
-  const [rooms, setRooms] = useState<Roommate[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [hasError, setHasError] = useState(false);
+  const [result, setResult] = useState<SearchResult>({ key: '', rooms: [], hasError: false });
   const [reloadCount, setReloadCount] = useState(0);
+  const searchKey = JSON.stringify([city, budget, gender, reloadCount]);
 
   useEffect(() => {
     if (!enabled) {
@@ -32,7 +37,6 @@ export function useRoommateSearch({ enabled, city, budget, gender }: RoommateSea
     }
 
     const timeoutId = setTimeout(async () => {
-      setIsLoading(true);
       try {
         const data = await fetchRoommates(
           {
@@ -42,23 +46,20 @@ export function useRoommateSearch({ enabled, city, budget, gender }: RoommateSea
           },
           controller.signal,
         );
-        setRooms(data);
-        setHasError(false);
+        setResult({ key: searchKey, rooms: data, hasError: false });
       } catch {
         if (controller.signal.aborted) return;
-        setRooms([]);
-        setHasError(true);
+        setResult({ key: searchKey, rooms: [], hasError: true });
       }
-      setIsLoading(false);
     }, 300);
 
     return () => {
       clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [enabled, city, budget, gender, reloadCount]);
+  }, [enabled, city, budget, gender, searchKey]);
 
   const reload = () => setReloadCount((count) => count + 1);
 
-  return { rooms, isLoading, hasError, reload };
+  return { rooms: result.rooms, isLoading: result.key !== searchKey, hasError: result.hasError, reload };
 }
