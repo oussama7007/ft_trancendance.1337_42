@@ -293,53 +293,97 @@ It also gives us transactions, enum types, time zone aware dates and expression 
 
 ## Database schema
 
-All changes to the schema go through **TypeORM migrations** (`backend/src/migrations`, 38 files). The backend runs them every time it starts (`backend/start.sh`). The diagram shows the main tables of the product.
+All changes to the schema go through **TypeORM migrations** (`backend/src/migrations`). The backend runs them every time it starts (`backend/start.sh`).
 
-Every line in the diagram is a real foreign key in the database.
+The diagram shows **all 20 tables** with every column. Every line is a real foreign key in the database (34 in total).
 
 ```mermaid
 erDiagram
     user ||--o{ listing : owns
+    user ||--o{ listing_uploads : uploads
+    listing |o--o{ listing_uploads : "uses the file"
     listing ||--o| roommate_post : "room offer"
+    listing ||--o{ listing_views : "is viewed"
+    user ||--o{ listing_views : views
+
+    listing ||--o{ handshakes : "deal on"
     user ||--o{ handshakes : "owner or client"
-    listing ||--o{ handshakes : "rental of"
     handshakes ||--o{ reviews : unlocks
     user ||--o{ reviews : "writes or receives"
-    user ||--o{ friendships : "requester or addressee"
-    conversations ||--o{ messages : contains
-    listing |o--o{ messages : "shared in"
-    listing ||--o{ listing_views : "viewed"
-    user ||--o{ listing_views : "viewer"
+
     user ||--o{ interest_requests : "tenant or owner"
     listing |o--o{ interest_requests : about
-    interest_requests }o--o| conversations : opens
+    conversations |o--o{ interest_requests : "opened by"
+
     user ||--o{ conversations : "takes part in"
+    conversations ||--o{ messages : contains
     user ||--o{ messages : sends
+    listing |o--o{ messages : "shared in"
+    messages ||--o{ hidden_messages : "hidden as"
+    user ||--o{ hidden_messages : hides
+    conversations ||--o{ conversation_mutes : "muted as"
+    user ||--o{ conversation_mutes : mutes
+
+    user ||--o{ friendships : "requester or addressee"
+    user ||--o{ user_blocks : "blocker or blocked"
+
+    user ||--o| email_change_challenge : "changes email"
+    user ||--o| password_reset_token : "resets password"
+    user ||--o{ totp_enrollment : "sets up 2FA"
+    user ||--o{ totp_login_challenge : "2FA login step"
+    user ||--o{ totp_recovery_codes : "2FA recovery"
 
     user {
         int id PK
-        varchar email UK
-        varchar passwordHash "bcrypt"
         varchar firstName
         varchar lastName
         varchar dateOfBirth
+        varchar gender
+        varchar email UK
+        varchar passwordHash "bcrypt"
+        text bio "nullable"
         varchar avatarUrl "nullable"
+        varchar linkedin "nullable"
+        varchar instagram "nullable"
+        varchar facebook "nullable"
         varchar googleId UK "nullable"
+        varchar googleEmail "nullable"
         boolean totpEnabled
-        text totpSecretEncrypted "AES-256-GCM"
+        text totpSecretEncrypted "AES-256-GCM, nullable"
+        varchar totpLastUsedStep "nullable"
         int sessionVersion
     }
     listing {
         int id PK
         int ownerId FK
+        varchar ownerName
         varchar type "apartment house studio riad villa"
+        varchar cityAr
+        varchar cityFr
+        varchar cityEn
+        varchar titleAr
+        varchar titleFr
+        varchar titleEn
+        text descriptionAr
+        text descriptionFr
+        text descriptionEn
+        varchar district
+        varchar districtEnFr
         int price
         int bedrooms
-        varchar cityEn "also cityFr and cityAr"
-        varchar titleEn "also titleFr and titleAr"
+        boolean hasWifi
+        varchar imageUrl
         text images "nullable"
+        varchar video "nullable"
         double lat
         double lng
+    }
+    listing_uploads {
+        int id PK
+        varchar fileName UK
+        int ownerId FK
+        int listingId FK "null until used"
+        timestamptz createdAt
     }
     roommate_post {
         int id PK
@@ -347,31 +391,13 @@ erDiagram
         int monthlyShare
         int peopleWanted
         varchar genderPreference
+        timestamptz createdAt
     }
-    interest_requests {
+    listing_views {
         int id PK
-        int tenantId
-        int ownerId
-        int listingId
-        enum kind "LISTING or ROOMMATE"
-        enum status "PENDING ACCEPTED REJECTED"
-        int conversationId "nullable"
-    }
-    conversations {
-        int id PK
-        int participant_one_id
-        int participant_two_id
-    }
-    messages {
-        int id PK
-        int conversation_id FK
-        int sender_id
-        varchar type "text image video audio file"
-        text content "max 4000 chars"
-        varchar attachment_path "nullable"
-        int listing_id FK "nullable"
-        timestamptz read_at "nullable"
-        timestamptz deleted_at "nullable"
+        int listingId FK
+        int viewerId FK
+        timestamptz createdAt
     }
     handshakes {
         int id PK
@@ -381,6 +407,8 @@ erDiagram
         boolean owner_approved
         boolean client_approved
         timestamptz confirmed_at "nullable"
+        timestamptz created_at
+        timestamptz updated_at
     }
     reviews {
         int id PK
@@ -390,20 +418,124 @@ erDiagram
         varchar role "owner tenant roommate"
         smallint rating "1 to 5"
         text comment "1 to 500 chars"
+        timestamptz created_at
+    }
+    interest_requests {
+        int id PK
+        int tenantId FK
+        int ownerId FK
+        int listingId FK "nullable"
+        jsonb listingTitle "nullable"
+        enum kind "LISTING or ROOMMATE"
+        enum status "PENDING ACCEPTED REJECTED"
+        int conversationId FK "nullable"
+        timestamp createdAt
+        timestamp updatedAt
+    }
+    conversations {
+        int id PK
+        int participant_one_id FK
+        int participant_two_id FK
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    messages {
+        int id PK
+        int conversation_id FK
+        int sender_id FK
+        varchar type "text image video audio file"
+        text content "max 4000 chars"
+        varchar attachment_path "nullable"
+        varchar attachment_name "nullable"
+        varchar attachment_mime "nullable"
+        int attachment_size "nullable"
+        int audio_duration "nullable"
+        int listing_id FK "nullable"
+        jsonb listing_snapshot "nullable"
+        timestamptz read_at "nullable"
+        timestamptz deleted_at "nullable"
+        timestamptz created_at
+    }
+    hidden_messages {
+        int message_id PK, FK
+        int user_id PK, FK
+        timestamptz created_at
+    }
+    conversation_mutes {
+        int user_id PK, FK
+        int conversation_id PK, FK
+        timestamptz created_at
     }
     friendships {
         int id PK
         int requester_id FK
         int addressee_id FK
         varchar status "pending or accepted"
+        timestamptz created_at
+        timestamptz updated_at
     }
-    listing_views {
+    user_blocks {
+        int blocker_id PK, FK
+        int blocked_id PK, FK
+        timestamptz created_at
+    }
+    email_change_challenge {
         int id PK
-        int listingId FK
-        int viewerId FK
+        int userId FK, UK
+        varchar pendingEmail
+        varchar codeHash
+        timestamptz expiresAt
+        int attempts
+    }
+    password_reset_token {
+        int id PK
+        int userId FK, UK
+        varchar tokenHash
+        varchar grantHash "nullable"
+        timestamptz expiresAt
+        int attempts
+        boolean used
         timestamptz createdAt
     }
+    totp_enrollment {
+        int id PK
+        int userId FK
+        text secretEncrypted
+        varchar tokenHash UK
+        timestamptz expiresAt
+        int attempts
+    }
+    totp_login_challenge {
+        int id PK
+        int userId FK
+        varchar tokenHash UK
+        timestamptz expiresAt
+        int attempts
+    }
+    totp_recovery_codes {
+        int id PK
+        int userId FK
+        varchar codeHash
+        boolean used
+        timestamptz usedAt "nullable"
+    }
+    registration_session {
+        int id PK
+        uuid token UK
+        varchar firstName
+        varchar lastName
+        varchar dateOfBirth
+        varchar gender
+        varchar email "nullable"
+        varchar googleId "nullable"
+        varchar verificationCode "hashed, nullable"
+        timestamp verificationCodeExpiresAt "nullable"
+        int verificationAttempts
+        boolean isVerified
+    }
 ```
+
+`registration_session` has no foreign key: it holds a sign-up in progress, before the user exists.
 
 ### All tables
 
@@ -422,6 +554,7 @@ erDiagram
 | `reviews` | Reviews unlocked by a handshake | `UNIQUE (handshake_id, reviewer_id)`, `CHECK rating BETWEEN 1 AND 5`, comment 1 to 500 chars, `reviewer_id <> reviewed_id`, `role` in (`owner`, `tenant`, `roommate`) |
 | `friendships` | Friend requests and friends | unique index on `(LEAST(requester_id, addressee_id), GREATEST(requester_id, addressee_id))`, `status` in (`pending`, `accepted`) |
 | `listing_views` | One row per listing view, for the dashboard | index on (`listingId`, `createdAt`) |
+| `listing_uploads` | Who uploaded each listing photo or video | `fileName` unique, `ownerId` → `user`, `listingId` → `listing` (null until a listing uses the file, so a file can only be used once, by its owner) |
 | `registration_session` | A sign-up in progress, before the account exists | `token` (uuid, unique), hashed verification code, expiry, attempt counter |
 | `totp_enrollment` | A 2FA setup in progress | encrypted secret, `tokenHash` unique, expiry, attempts |
 | `totp_login_challenge` | The second login step when 2FA is on | `tokenHash` unique, expiry, attempts |
@@ -429,7 +562,7 @@ erDiagram
 | `password_reset_token` | A password reset in progress | `userId` unique, `tokenHash`, expiry, attempts, `used` |
 | `email_change_challenge` | An email change in progress | `userId` unique, `pendingEmail`, `codeHash`, expiry, attempts |
 
-Almost every table that points to `user` uses `ON DELETE CASCADE`, so deleting an account leaves no orphan rows. The `login_challenge` table and the `phoneNumber`, `phoneVerified` and `sms2faEnabled` columns of `user` remain from the SMS 2FA that we replaced with TOTP. The code no longer uses them.
+Almost every table that points to `user` uses `ON DELETE CASCADE`, so deleting an account leaves no orphan rows. The only foreign key without an `ON DELETE` rule is `handshakes.listing_id`: deleting a listing first checks for reviews, then deletes its handshakes, then the listing, in one transaction. The SMS 2FA tables and columns were dropped by a migration when we replaced SMS with TOTP.
 
 ---
 
@@ -541,7 +674,9 @@ Almost every table that points to `user` uses `ON DELETE CASCADE`, so deleting a
 - **Custom markers**: a 3D *vector* Google map (it needs a Map ID) with our own HTML price markers (Advanced Markers) instead of the default pins, for listings and for rooms.
 - **Map and search stay in sync**: the markers are exactly the results of the API. Typing a city moves the camera, and one resolved city drives the map, the listings and the URL together.
 - **Geolocation**: the browser position finds the nearest supported city and centers a 3D view on it. Without permission, the map shows the whole of Morocco.
-- **Spread markers**: listings of the same city are placed apart, so no marker hides another one.
+- **Real positions**: each marker sits at the exact latitude and longitude saved with the listing in the database, so listings of the same city show at their real places, apart from each other.
+- **Graphics card check**: the 3D vector map is used only when the browser has a real graphics card. Otherwise Google shows the flat map, with no console error.
+- **No map keys**: when the Google Maps key or Map ID is missing, the page shows a message in place of the map, with no console error.
 - **One details view**: a marker opens the same details drawer as a card, with the same contact flow. The search fields suggest cities in the three languages.
 - **Language independence**: the map works in all three languages and in the right-to-left layout.
 
@@ -677,12 +812,14 @@ The commit history shows everyone's work: `git log --author=<name>`.
 ### Said Ellyani (sellyani): Project Manager, Developer
 
 **Built**
+- The start of the frontend: React, Vite, Tailwind and its Docker setup.
 - The home page with the search panel and the map.
 - The listings page with filters, sorting, pagination and the details drawer.
-- The `GET /listings` API, with its migrations and sample data.
+- The `GET /listings` API and its migrations.
 - The three languages and the right-to-left layout.
 - The Privacy Policy and Terms of Service pages.
 - The analytics dashboard page.
+- The navbar and the footer.
 - Deleting listings.
 
 **Challenges and solutions** (more in [docs/README-ellyani.md](docs/README-ellyani.md))
@@ -691,6 +828,7 @@ The commit history shows everyone's work: `git log --author=<name>`.
 - **The Arabic layout did not mirror**: only the text direction changed. Fixed sides (`left` / `right`) were replaced with logical CSS (`start` / `end`) and `rtl:` variants.
 - **Pages were unstable** when many listings had the same price: a listing could appear on two pages. Every sort now also uses the `id`.
 - **Sample listings pointed to owners who did not exist.** A migration creates four demo owners and adds the foreign key.
+- **Map console warnings**: Google warned when the map was flat (no graphics card, or the location was blocked) but we still sent a tilt. The map now asks for 3D only when a real graphics card exists, and sends the tilt only once Google confirms a vector map.
 
 ### Oussama Adouz (oadouz): Technical Lead, Developer
 
