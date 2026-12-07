@@ -118,7 +118,7 @@ Then fill in the values:
 | `VITE_GOOGLE_MAPS_MAP_ID` | A **vector** Map ID. The 3D map and our custom markers need it. |
 | `GF_SECURITY_ADMIN_USER`, `GF_SECURITY_ADMIN_PASSWORD` | The Grafana login. Always set them: without them Grafana falls back to `admin` / `admin`. |
 
-`SMS_2FA_ENABLED`, `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` are still in the example file, but the code no longer reads them. You can leave them as they are.
+`GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` are still in the example file, but the code no longer reads them. You can leave them as they are.
 
 ### 3. Build and start
 
