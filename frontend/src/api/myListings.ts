@@ -19,7 +19,11 @@ export interface NewListing {
   lng: number;
 }
 
-export async function fetchMyListings(): Promise<Listing[]> {
+export interface MyListing extends Listing {
+  hasRoom: boolean;
+}
+
+export async function fetchMyListings(): Promise<MyListing[]> {
   const response = await fetch(`${API_URL}/listings/mine`, { credentials: 'include' });
 
   if (!response.ok) {
