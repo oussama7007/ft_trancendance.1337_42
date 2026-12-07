@@ -22,7 +22,7 @@ export const ChooseListingStep: React.FC<ChooseListingStepProps> = ({ lang, sele
 
   useEffect(() => {
     fetchMyListings()
-      .then(setListings)
+      .then((items) => setListings(items.filter((listing) => !listing.hasRoom)))
       .catch(() => setHasError(true))
       .finally(() => setIsLoading(false));
   }, []);

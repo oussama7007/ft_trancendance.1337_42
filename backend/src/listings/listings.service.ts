@@ -112,8 +112,13 @@ export class ListingsService {
       where: { ownerId },
       order: { id: 'DESC' },
     });
+    const rooms: { listingId: number }[] = await this.listingRepository.query(
+      'SELECT post."listingId" FROM roommate_post post JOIN listing ON listing.id = post."listingId" WHERE listing."ownerId" = $1',
+      [ownerId],
+    );
+    const withRoom = new Set(rooms.map((room) => room.listingId));
 
-    return listings.map((listing) => this.toResponse(listing));
+    return listings.map((listing) => ({ ...this.toResponse(listing), hasRoom: withRoom.has(listing.id) }));
   }
 
   async create(ownerId: number, data: CreateListingDto) {
