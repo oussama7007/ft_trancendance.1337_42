@@ -53,23 +53,6 @@ function decrypt(encryptedData: string): string {
   return decrypted.toString('utf8');
 }
 
-function generateBase32Secret(length = 32): string {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  const bytes = crypto.randomBytes(length);
-  let result = '';
-  let buffer = 0;
-  let bitsLeft = 0;
-  for (const byte of bytes) {
-    buffer = (buffer << 8) | byte;
-    bitsLeft += 8;
-    while (bitsLeft >= 5) {
-      result += chars[(buffer >> (bitsLeft - 5)) & 31];
-      bitsLeft -= 5;
-    }
-  }
-  return result;
-}
-
 function computeTotp(secret: string, counter: number): string {
   return generateSync({
     secret,
@@ -91,7 +74,7 @@ export class TotpService {
   private readonly issuer = 'iRent';
 
   generateSecret(length = 20): string {
-    return generateBase32Secret(length);
+    return base32.encode(crypto.randomBytes(length));
   }
 
   generateProvisioningUri(email: string, secret: string): string {
