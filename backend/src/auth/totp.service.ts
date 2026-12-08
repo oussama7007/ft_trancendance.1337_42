@@ -3,6 +3,7 @@ import * as crypto from 'node:crypto';
 import { generateSync } from '@otplib/totp';
 import { crypto as totpCrypto } from '@otplib/plugin-crypto-node';
 import { base32 } from '@otplib/plugin-base32-scure';
+import { generateTOTP } from '@otplib/uri';
 
 const ENCRYPTION_ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12;
@@ -94,8 +95,7 @@ export class TotpService {
   }
 
   generateProvisioningUri(email: string, secret: string): string {
-    const encodedEmail = encodeURIComponent(email);
-    return `otpauth://totp/${this.issuer}:${encodedEmail}?secret=${secret}&issuer=${encodeURIComponent(this.issuer)}`;
+    return generateTOTP({ issuer: this.issuer, label: email, secret });
   }
 
   verifyToken(secret: string, token: string): boolean {
