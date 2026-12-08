@@ -4,6 +4,7 @@ import { translations } from '../../translations';
 import type { Language } from '../../types';
 import type { Review } from '../../services/reviewService';
 import { Avatar } from '@/Components/ui/avatar';
+import { getAvatarUrl } from '../../services/profile';
 import { Badge } from '@/Components/ui/badge';
 import { Card } from '@/Components/ui/card';
 
@@ -26,6 +27,7 @@ export default function ReviewCard({ review, lang }: { review: Review; lang: Lan
     <Card className="flex-row gap-3 rounded-[24px] p-4 shadow-irent-primary/5 sm:gap-5 sm:p-7">
       <Link to={link} tabIndex={-1} aria-hidden="true" className="shrink-0">
         <Avatar
+          src={getAvatarUrl(review.reviewer.avatarUrl)}
           alt={review.reviewer.name}
           fallback={review.reviewer.name.charAt(0).toUpperCase()}
           className="h-11 w-11 bg-irent-border text-lg text-irent-text sm:h-15 sm:w-15 sm:text-xl"

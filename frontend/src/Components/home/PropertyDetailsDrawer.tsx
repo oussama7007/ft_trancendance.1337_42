@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   X,
   MapPin,
@@ -8,7 +8,6 @@ import {
   Home,
   Clock,
   CheckCircle2,
-  User,
   Ban,
   FileText,
   Video as VideoIcon,
@@ -26,6 +25,9 @@ import ConfirmDialog from '../chat/ConfirmDialog';
 import { deleteListing } from '../../api/myListings';
 import { ApiError } from '../../api/apiError';
 import { API_URL } from '../../config';
+import { Avatar } from '@/Components/ui/avatar';
+import { getAvatarUrl } from '../../services/profile';
+import { getUserProfile } from '../../services/userService';
 
 interface PropertyDetailsDrawerProps {
   item: Listing | null;
@@ -130,6 +132,25 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
       cancelled = true;
     };
   }, [itemId, isMine, currentUserId, statusVersion]);
+
+  // the owner avatar for the owner row
+  const [ownerAvatar, setOwnerAvatar] = useState<{ ownerId: number; url: string | null } | null>(null);
+  const ownerId = item?.ownerId;
+  const ownerAvatarUrl = ownerAvatar && ownerAvatar.ownerId === ownerId ? ownerAvatar.url : null;
+  useEffect(() => {
+    if (ownerId === undefined || currentUserId === undefined) return;
+
+    let cancelled = false;
+    getUserProfile(ownerId)
+      .then((profile) => {
+        if (!cancelled) setOwnerAvatar({ ownerId, url: profile.avatarUrl });
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [ownerId, currentUserId]);
 
   const viewedListingId = item?.id;
   const isSignedIn = currentUserId !== undefined;
@@ -373,15 +394,18 @@ export const PropertyDetailsDrawer: React.FC<PropertyDetailsDrawerProps> = ({
           )}
 
           {/* Owner */}
-          <div className="mt-5 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gray-50 flex items-center justify-center">
-              <User className="w-4 h-4 text-(--color-accent)" />
-            </div>
+          <Link to={`/users/${item.ownerId}`} className="mt-5 flex w-fit items-center gap-3 hover:text-irent-accent">
+            <Avatar
+              src={getAvatarUrl(ownerAvatarUrl)}
+              alt={item.ownerName}
+              fallback={item.ownerName.charAt(0).toUpperCase()}
+              className="w-10 h-10 text-sm"
+            />
             <div>
               <p className="text-[11px] font-bold text-gray-400">{ownerLabel}</p>
-              <p className="text-xs font-semibold text-gray-700">{item.ownerName}</p>
+              <p className="text-xs font-semibold text-gray-700 hover:text-irent-accent">{item.ownerName}</p>
             </div>
-          </div>
+          </Link>
 
           {/* Price information */}
           <div className="mt-5 p-4 rounded-2xl bg-gray-50 border border-gray-100">

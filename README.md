@@ -182,10 +182,10 @@ docker compose exec backend npm test
 | Member | Login | Role(s) | Area of responsibility |
 |---|---|---|---|
 | Oussama Ait Si Hamou | `oait-si-` | **Product Owner**, Developer | Authentication (sign-up, Google sign-in, 2FA), profile, settings, account security, design system |
-| Said Ellyani | `sellyani` | **Project Manager**, Developer | Home page, map search, listings search, languages and right-to-left layout, dashboard page, legal pages |
+| Said Ellyani | `sellyani` | **Project Manager**, Developer | Home page, listing page with advanced search, map search, languages and right-to-left layout, dashboard page, legal pages |
 | Oussama Adouz | `oadouz` | **Technical Lead**, Developer | Roommates, listing creation and file upload, analytics backend, monitoring |
 | Nouhaila Aziki | `noaziki` | Developer | Real-time chat (WebSockets), interest requests and contact buttons, chat attachments and voice messages, notifications, Makefile |
-| Mohamed El haia | `moel-hai` | Developer | Trust system (handshake and reviews), friends, public profile, HTTPS with nginx |
+| Mohamed El haia | `moel-hai` | Developer | Trust system (handshake and reviews), friends, HTTPS with nginx |
 
 What each role meant for us:
 
@@ -664,7 +664,6 @@ Almost every table that points to `user` uses `ON DELETE CASCADE`, so deleting a
   - `monitoring/prometheus/alerts.yml` has 5 alert rules: backend down, database down, high error rate, slow requests, host memory almost full.
   - The *iRent overview* dashboard and the data source are provisioned from files in the repository.
   - Grafana requires a login, has no anonymous access and no self sign-up. Prometheus only listens on localhost.
-  - Details: [docs/README-monitoring.md](docs/README-monitoring.md).
 
 #### 6. Module of choice: interactive map-based search (Major)
 
@@ -975,12 +974,3 @@ Every member is responsible for the code of their own area: they read it, tested
 - **External services**: the sign-up and reset emails need a Gmail app password, and the map and Google sign-in need Google keys. Without them, those features do not work.
 - **Map labels**: the street and city names drawn by Google Maps use Google's own language, not our translations.
 - **Grafana and Prometheus are for the team only**: Grafana uses plain HTTP on port 3001 with a login, and Grafana and Prometheus only listen on localhost. Alerts are shown in Prometheus and Grafana but are not sent by email or chat.
-
----
-
-## More documentation
-
-- [docs/README-monitoring.md](docs/README-monitoring.md): monitoring with Prometheus and Grafana (oadouz)
-- [docs/README-auth-security.md](docs/README-auth-security.md): profile, settings, 2FA and Google sign-in changes, with flow diagrams (oait-si-)
-- [oussamareadme.md](oussamareadme.md): how the authentication works, step by step (oait-si-)
-- [frontend/docs/design-system.md](frontend/docs/design-system.md): the design system (oait-si-)

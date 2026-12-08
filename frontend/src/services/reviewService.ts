@@ -11,7 +11,7 @@ export interface Review
   rating: number;
   comment: string;
   role: ReviewRole;
-  reviewer: { id: number; name: string };
+  reviewer: { id: number; name: string; avatarUrl: string | null };
   listingTitle: Record<Language, string>;
   createdAt: string;
 }

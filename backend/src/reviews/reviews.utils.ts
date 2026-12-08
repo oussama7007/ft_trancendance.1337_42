@@ -20,6 +20,7 @@ export function toReviewResponse(review: Review): ReviewResponseDto
         reviewer: {
             id: review.reviewerId,
             name: formatName(review.reviewer.firstName, review.reviewer.lastName),
+            avatarUrl: review.reviewer.avatarUrl ?? null,
         },
         listingTitle: {
             ar: review.handshake.listing.titleAr,
