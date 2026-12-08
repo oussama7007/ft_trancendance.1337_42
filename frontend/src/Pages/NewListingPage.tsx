@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { createListing, uploadFile } from '../api/myListings';
 import { ApiError } from '../api/apiError';
 import { LocationPicker, type Position } from '../Components/listings/LocationPicker';
+import { Checkbox } from '../Components/ui/checkbox';
 import { CITIES, isInCity } from '../data/cities';
 import { translations } from '../translations';
 import type { Language } from '../types';
@@ -211,10 +212,7 @@ export const NewListingPage: React.FC<NewListingPageProps> = ({ lang }) => {
           </label>
         </div>
 
-        <label className="flex items-center gap-2 text-sm font-bold text-gray-700">
-          <input type="checkbox" checked={hasWifi} onChange={(event) => setHasWifi(event.target.checked)} />
-          {t.wifi}
-        </label>
+        <Checkbox label={t.wifi} checked={hasWifi} onChange={(event) => setHasWifi(event.target.checked)} />
 
         <label className="block">
           <span className={LABEL_STYLE}>{t.images}</span>

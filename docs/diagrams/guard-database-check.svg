@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" width="1000" height="560" font-family="Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-label="Every next request the guard reads sub and sessionVersion from the token and loads the same row again. If the row has the same version the request is allowed. If the password was changed the version differs and the answer is 401. If the user was deleted no row is found and the answer is 401">
+  <defs>
+    <marker id="gc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/>
+    </marker>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="999" height="559" rx="12" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="35" y="38" font-size="17" font-weight="700" fill="#0f172a">Every next request: the guard goes back to the table</text>
+  <text x="35" y="60" font-size="12" fill="#64748b">The token is a copy made at login. The row can change later, but the copy never does. So JwtAuthGuard compares them.</text>
+
+  <!-- Token -->
+  <rect x="35" y="80" width="260" height="70" rx="8" fill="#ecfdf5" stroke="#059669"/>
+  <text x="51" y="104" font-size="13" font-weight="700" fill="#064e3b">The token says</text>
+  <text x="51" y="130" font-size="13" font-family="Consolas, Menlo, monospace" fill="#0f172a">sub: 5, sessionVersion: 0</text>
+
+  <line x1="295" y1="115" x2="331" y2="115" stroke="#2563eb" stroke-width="2" marker-end="url(#gc-arrow)"/>
+
+  <!-- Guard query -->
+  <rect x="335" y="80" width="630" height="70" rx="8" fill="#eff6ff" stroke="#2563eb"/>
+  <text x="351" y="104" font-size="13" font-weight="700" fill="#1e3a8a">JwtAuthGuard asks the database (step 4)</text>
+  <text x="351" y="130" font-size="13" font-family="Consolas, Menlo, monospace" fill="#0f172a">SELECT id, "sessionVersion" FROM "user" WHERE id = 5;</text>
+
+  <!-- Branch -->
+  <line x1="650" y1="150" x2="650" y2="166" stroke="#2563eb" stroke-width="2"/>
+  <line x1="185" y1="166" x2="815" y2="166" stroke="#2563eb" stroke-width="2"/>
+  <line x1="185" y1="166" x2="185" y2="186" stroke="#2563eb" stroke-width="2" marker-end="url(#gc-arrow)"/>
+  <line x1="500" y1="166" x2="500" y2="186" stroke="#2563eb" stroke-width="2" marker-end="url(#gc-arrow)"/>
+  <line x1="815" y1="166" x2="815" y2="186" stroke="#2563eb" stroke-width="2" marker-end="url(#gc-arrow)"/>
+
+  <!-- Case 1 -->
+  <rect x="35" y="190" width="300" height="340" rx="8" fill="#ffffff" stroke="#059669"/>
+  <text x="51" y="214" font-size="13" font-weight="700" fill="#064e3b">Case 1: nothing changed</text>
+  <rect x="51" y="228" width="268" height="26" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="63" y="246" font-size="12" font-weight="700" fill="#0f172a">id</text>
+  <text x="160" y="246" font-size="12" font-weight="700" fill="#0f172a">sessionVersion</text>
+  <rect x="51" y="254" width="268" height="26" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="63" y="272" font-size="12" font-family="Consolas, Menlo, monospace" fill="#0f172a">5</text>
+  <text x="160" y="272" font-size="12" font-family="Consolas, Menlo, monospace" fill="#0f172a">0</text>
+  <text x="51" y="310" font-size="12" fill="#334155">token</text>
+  <text x="95" y="310" font-size="14" font-weight="700" font-family="Consolas, Menlo, monospace" fill="#059669">0 = 0</text>
+  <text x="145" y="310" font-size="12" fill="#334155">database</text>
+  <text x="51" y="334" font-size="12" fill="#334155">The row exists, the version is the same.</text>
+  <rect x="51" y="352" width="268" height="72" rx="8" fill="#ecfdf5" stroke="#059669"/>
+  <text x="65" y="376" font-size="13" font-weight="700" fill="#064e3b">Allowed</text>
+  <text x="65" y="396" font-size="11.5" font-family="Consolas, Menlo, monospace" fill="#0f172a">request.user = { userId: 5 }</text>
+  <text x="65" y="414" font-size="12" fill="#334155">and the controller runs</text>
+  <text x="51" y="456" font-size="12" fill="#64748b">This is every normal request</text>
+  <text x="51" y="474" font-size="12" fill="#64748b">of a logged-in user.</text>
+
+  <!-- Case 2 -->
+  <rect x="350" y="190" width="300" height="340" rx="8" fill="#ffffff" stroke="#dc2626"/>
+  <text x="366" y="214" font-size="13" font-weight="700" fill="#7f1d1d">Case 2: the password was changed</text>
+  <rect x="366" y="228" width="268" height="26" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="378" y="246" font-size="12" font-weight="700" fill="#0f172a">id</text>
+  <text x="475" y="246" font-size="12" font-weight="700" fill="#0f172a">sessionVersion</text>
+  <rect x="366" y="254" width="268" height="26" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="378" y="272" font-size="12" font-family="Consolas, Menlo, monospace" fill="#0f172a">5</text>
+  <rect x="468" y="257" width="64" height="20" rx="4" fill="#fee2e2"/>
+  <text x="475" y="272" font-size="12" font-weight="700" font-family="Consolas, Menlo, monospace" fill="#dc2626">1</text>
+  <text x="492" y="272" font-size="11" fill="#dc2626">(+1)</text>
+  <text x="366" y="310" font-size="12" fill="#334155">token</text>
+  <text x="410" y="310" font-size="14" font-weight="700" font-family="Consolas, Menlo, monospace" fill="#dc2626">0 ≠ 1</text>
+  <text x="460" y="310" font-size="12" fill="#334155">database</text>
+  <text x="366" y="334" font-size="12" fill="#334155">The token was made before the change.</text>
+  <rect x="366" y="352" width="268" height="72" rx="8" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="380" y="376" font-size="13" font-weight="700" fill="#7f1d1d">Refused: 401</text>
+  <text x="380" y="396" font-size="12" fill="#334155">"Invalid or expired token"</text>
+  <text x="380" y="414" font-size="12" fill="#334155">the controller never runs</text>
+  <text x="366" y="456" font-size="12" fill="#64748b">The device that changed the password</text>
+  <text x="366" y="474" font-size="12" fill="#64748b">got a new cookie with version 1,</text>
+  <text x="366" y="492" font-size="12" fill="#64748b">so it stays logged in. Every other</text>
+  <text x="366" y="510" font-size="12" fill="#64748b">device is logged out.</text>
+
+  <!-- Case 3 -->
+  <rect x="665" y="190" width="300" height="340" rx="8" fill="#ffffff" stroke="#dc2626"/>
+  <text x="681" y="214" font-size="13" font-weight="700" fill="#7f1d1d">Case 3: the user was deleted</text>
+  <rect x="681" y="228" width="268" height="26" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="693" y="246" font-size="12" font-weight="700" fill="#0f172a">id</text>
+  <text x="790" y="246" font-size="12" font-weight="700" fill="#0f172a">sessionVersion</text>
+  <rect x="681" y="254" width="268" height="26" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="693" y="272" font-size="12" font-family="Consolas, Menlo, monospace" fill="#dc2626">(0 rows)</text>
+  <text x="681" y="310" font-size="14" font-weight="700" fill="#dc2626">no user found</text>
+  <text x="681" y="334" font-size="12" fill="#334155">The token points to a row that is gone.</text>
+  <rect x="681" y="352" width="268" height="72" rx="8" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="695" y="376" font-size="13" font-weight="700" fill="#7f1d1d">Refused: 401</text>
+  <text x="695" y="396" font-size="12" fill="#334155">"Invalid or expired token"</text>
+  <text x="695" y="414" font-size="12" fill="#334155">the controller never runs</text>
+  <text x="681" y="456" font-size="12" fill="#64748b">Without this check, a deleted user</text>
+  <text x="681" y="474" font-size="12" fill="#64748b">could keep using the site until</text>
+  <text x="681" y="492" font-size="12" fill="#64748b">the token expires.</text>
+
+  <text x="35" y="550" font-size="11" fill="#64748b">The cost: one small query per protected request (only 2 columns). Without it, a token could not be cancelled before its 7 days end.</text>
+</svg>

@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import * as crypto from 'node:crypto';
+import { generateSync } from '@otplib/totp';
+import { crypto as totpCrypto } from '@otplib/plugin-crypto-node';
+import { base32 } from '@otplib/plugin-base32-scure';
+import { generateTOTP } from '@otplib/uri';
 
 const ENCRYPTION_ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12;
@@ -49,66 +53,16 @@ function decrypt(encryptedData: string): string {
   return decrypted.toString('utf8');
 }
 
-function generateBase32Secret(length = 32): string {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  const bytes = crypto.randomBytes(length);
-  let result = '';
-  let buffer = 0;
-  let bitsLeft = 0;
-  for (const byte of bytes) {
-    buffer = (buffer << 8) | byte;
-    bitsLeft += 8;
-    while (bitsLeft >= 5) {
-      result += chars[(buffer >> (bitsLeft - 5)) & 31];
-      bitsLeft -= 5;
-    }
-  }
-  return result;
-}
-
-function decodeBase32(secret: string): Uint8Array {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  const clean = secret.replace(/=+$/, '').toUpperCase();
-  let buffer = 0;
-  let bitsLeft = 0;
-  const bytes: number[] = [];
-  for (const char of clean) {
-    const val = chars.indexOf(char);
-    if (val === -1) {
-      throw new Error(`Invalid base32 character: ${char}`);
-    }
-    buffer = (buffer << 5) | val;
-    bitsLeft += 5;
-    if (bitsLeft >= 8) {
-      bytes.push((buffer >> (bitsLeft - 8)) & 0xff);
-      bitsLeft -= 8;
-      buffer &= (1 << bitsLeft) - 1;
-    }
-  }
-  return new Uint8Array(bytes);
-}
-
 function computeTotp(secret: string, counter: number): string {
-  const key = decodeBase32(secret);
-  const keyBuffer = Buffer.from(key);
-  const counterBuffer = Buffer.alloc(8);
-  for (let i = 7; i >= 0; i--) {
-    counterBuffer[i] = counter & 0xff;
-    counter = Math.floor(counter / 256);
-  }
-  const hmac = crypto.createHmac(TOTP_ALGORITHM, keyBuffer);
-  hmac.update(counterBuffer);
-  const hash = hmac.digest();
-
-  const offset = hash[hash.length - 1] & 0x0f;
-  const binary =
-    ((hash[offset] & 0x7f) << 24) |
-    ((hash[offset + 1] & 0xff) << 16) |
-    ((hash[offset + 2] & 0xff) << 8) |
-    (hash[offset + 3] & 0xff);
-
-  const otp = binary % 10 ** TOTP_DIGITS;
-  return otp.toString().padStart(TOTP_DIGITS, '0');
+  return generateSync({
+    secret,
+    crypto: totpCrypto,
+    base32,
+    algorithm: TOTP_ALGORITHM,
+    digits: TOTP_DIGITS,
+    period: TOTP_INTERVAL,
+    epoch: counter * TOTP_INTERVAL,
+  });
 }
 
 function getCurrentTimeStep(): number {
@@ -120,27 +74,31 @@ export class TotpService {
   private readonly issuer = 'iRent';
 
   generateSecret(length = 20): string {
-    return generateBase32Secret(length);
+    return base32.encode(crypto.randomBytes(length));
   }
 
   generateProvisioningUri(email: string, secret: string): string {
-    const encodedEmail = encodeURIComponent(email);
-    return `otpauth://totp/${this.issuer}:${encodedEmail}?secret=${secret}&issuer=${encodeURIComponent(this.issuer)}`;
+    return generateTOTP({ issuer: this.issuer, label: email, secret });
   }
 
-  verifyToken(secret: string, token: string): boolean {
+  // The time step the code belongs to (previous, current or next), or null if it matches none.
+  findTokenStep(secret: string, token: string): number | null {
     try {
       const currentStep = getCurrentTimeStep();
       for (let i = -TOTP_WINDOW; i <= TOTP_WINDOW; i++) {
         const expected = computeTotp(secret, currentStep + i);
         if (expected === token) {
-          return true;
+          return currentStep + i;
         }
       }
-      return false;
+      return null;
     } catch {
-      return false;
+      return null;
     }
+  }
+
+  verifyToken(secret: string, token: string): boolean {
+    return this.findTokenStep(secret, token) !== null;
   }
 
   encryptSecret(secret: string): string {

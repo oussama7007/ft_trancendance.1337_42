@@ -978,12 +978,10 @@ export class AuthService {
 
     const secret = this.totpService.decryptSecret(user.totpSecretEncrypted);
 
-    const currentStep = Math.floor(Date.now() / 1000 / 30);
-    let isValid = this.totpService.verifyToken(secret, code);
-
-    if (isValid && user.totpLastUsedStep === currentStep.toString()) {
-      isValid = false;
-    }
+    // A code works only once: its step must come after the last step used.
+    const step = this.totpService.findTokenStep(secret, code);
+    const lastUsedStep = Number(user.totpLastUsedStep ?? -1);
+    let isValid = step !== null && step > lastUsedStep;
 
     let recoveryCodeUsed = false;
     if (!isValid && (await this.consumeRecoveryCode(user.id, code))) {
@@ -995,8 +993,8 @@ export class AuthService {
       throw new UnauthorizedException('Invalid verification code');
     }
 
-    if (!recoveryCodeUsed) {
-      user.totpLastUsedStep = currentStep.toString();
+    if (!recoveryCodeUsed && step !== null) {
+      user.totpLastUsedStep = step.toString();
     }
 
     const claimed = await this.totpLoginChallengeRepository.delete({
