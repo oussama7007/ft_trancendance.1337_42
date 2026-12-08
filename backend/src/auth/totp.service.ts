@@ -98,19 +98,24 @@ export class TotpService {
     return generateTOTP({ issuer: this.issuer, label: email, secret });
   }
 
-  verifyToken(secret: string, token: string): boolean {
+  // The time step the code belongs to (previous, current or next), or null if it matches none.
+  findTokenStep(secret: string, token: string): number | null {
     try {
       const currentStep = getCurrentTimeStep();
       for (let i = -TOTP_WINDOW; i <= TOTP_WINDOW; i++) {
         const expected = computeTotp(secret, currentStep + i);
         if (expected === token) {
-          return true;
+          return currentStep + i;
         }
       }
-      return false;
+      return null;
     } catch {
-      return false;
+      return null;
     }
+  }
+
+  verifyToken(secret: string, token: string): boolean {
+    return this.findTokenStep(secret, token) !== null;
   }
 
   encryptSecret(secret: string): string {
