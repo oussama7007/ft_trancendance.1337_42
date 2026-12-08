@@ -10,7 +10,7 @@ COPY . .
 
 EXPOSE 5173
 
-CMD ["npm", "run", "dev", "--", "--host"]
+CMD ["sh", "-c", "npm run build && npx vite preview --host --port 5173"]
 
 
 # Dockerfile
