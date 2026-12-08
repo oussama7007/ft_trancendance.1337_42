@@ -15,7 +15,6 @@ type Translated = { ar: string; fr: string; en: string };
 export interface AnalyticsSummary {
   views: number;
   contacts: number;
-  searches: number;
   activeListings: number;
 }
 
@@ -116,8 +115,7 @@ export class AnalyticsService {
       this.countContacts(ownerId, period),
     ]);
 
-    // Impressions were dropped, so searches stay at 0 for now.
-    return { views, contacts, searches: 0, activeListings };
+    return { views, contacts, activeListings };
   }
 
   // One entry per day, oldest first. Days without views get 0.

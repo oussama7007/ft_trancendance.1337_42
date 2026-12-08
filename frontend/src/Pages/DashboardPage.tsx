@@ -12,10 +12,11 @@ import { TopListingsTable } from '../Components/dashboard/TopListingsTable';
 
 const RANGES: AnalyticsRange[] = ['7d', '30d', '90d'];
 
+// Listings have no creation date, so there is no past count to compare with.
 const CARDS = [
-    { key: 'views', icon: Eye },
-    { key: 'contacts', icon: MessageCircle },
-    { key: 'activeListings', icon: Building2 },
+    { key: 'views', icon: Eye, compare: true },
+    { key: 'contacts', icon: MessageCircle, compare: true },
+    { key: 'activeListings', icon: Building2, compare: false },
 ] as const;
 
 const getChange = (current: number, previous: number): number | null =>
@@ -114,12 +115,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ lang }) => {
             ) : (
                 <>
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                        {CARDS.map(({ key, icon }) => (
+                        {CARDS.map(({ key, icon, compare }) => (
                             <StatCard
                                 key={key}
                                 label={t.kpi[key]}
                                 value={data.summary[key]}
-                                change={getChange(data.summary[key], data.previous[key])}
+                                change={compare ? getChange(data.summary[key], data.previous[key]) : null}
                                 icon={icon}
                                 comparisonLabel={t.vsPrevious}
                             />
