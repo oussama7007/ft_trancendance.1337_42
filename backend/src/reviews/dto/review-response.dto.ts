@@ -7,6 +7,8 @@ export class ReviewerDto
     id: number;
 
     name: string;
+
+    avatarUrl: string | null;
 }
 
 export class ReviewResponseDto
