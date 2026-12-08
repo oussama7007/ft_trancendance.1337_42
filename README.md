@@ -682,7 +682,7 @@ Almost every table that points to `user` uses `ON DELETE CASCADE`, so deleting a
 
 **Value for the project.** A student in Casablanca can see in a few seconds where the rooms near 1337 Khouribga are and what they cost, and contact the owner from the marker. Without the map, iRent would be one more list of ads.
 
-**Why it deserves Major status.** It combines an external mapping API, custom marker rendering on a vector map, browser geolocation, and state shared between the map, the filters, the URL and the details drawer, with server-side filtering behind it. It is separate from the *Advanced search* Minor module (number 9), which covers the list of results: filters, sorting and pages. The map module is the geographic side of the search, built on top of it. Its size and complexity are comparable to the other Major modules. Details: [docs/README-ellyani.md](docs/README-ellyani.md).
+**Why it deserves Major status.** It combines an external mapping API, custom marker rendering on a vector map, browser geolocation, and state shared between the map, the filters, the URL and the details drawer, with server-side filtering behind it. It is separate from the *Advanced search* Minor module (number 9), which covers the list of results: filters, sorting and pages. The map module is the geographic side of the search, built on top of it. Its size and complexity are comparable to the other Major modules.
 
 #### 7. ORM (Minor)
 - **Why**: no hand-written SQL strings, and a schema that lives in git.
@@ -812,8 +812,10 @@ The commit history shows everyone's work: `git log --author=<name>`.
 ### Said Ellyani (sellyani): Project Manager, Developer
 
 **Built**
-- The start of the frontend: React, Vite, Tailwind and its Docker setup.
-- The home page with the search panel and the map.
+- The start of the frontend: React, Vite, Tailwind .
+- The frontend container serves the production build (`vite build`, then `vite preview`), not the development server.
+- The iRent logo and favicon.
+- The home page with the search panel, the city suggestions, the news ticker and the map.
 - The listings page with filters, sorting, pagination and the details drawer.
 - The `GET /listings` API and its migrations.
 - The three languages and the right-to-left layout.
@@ -822,7 +824,7 @@ The commit history shows everyone's work: `git log --author=<name>`.
 - The navbar and the footer.
 - Deleting listings.
 
-**Challenges and solutions** (more in [docs/README-ellyani.md](docs/README-ellyani.md))
+**Challenges and solutions**
 - **The backend crashed at startup** because PostgreSQL was not ready yet. A healthcheck on the database now makes the backend wait for it.
 - **The search was lost** when changing page, refreshing or going back. The filters, the sort and the page now live in the URL.
 - **The Arabic layout did not mirror**: only the text direction changed. Fixed sides (`left` / `right`) were replaced with logical CSS (`start` / `end`) and `rtl:` variants.
@@ -972,14 +974,12 @@ Every member is responsible for the code of their own area: they read it, tested
 - **Self-signed certificate**: the browser shows a warning the first time.
 - **External services**: the sign-up and reset emails need a Gmail app password, and the map and Google sign-in need Google keys. Without them, those features do not work.
 - **Map labels**: the street and city names drawn by Google Maps use Google's own language, not our translations.
-- **Development servers**: the frontend runs on the Vite development server behind nginx. That is fine for the evaluation, but it is not an optimized production build.
 - **Grafana and Prometheus are for the team only**: Grafana uses plain HTTP on port 3001 with a login, and Grafana and Prometheus only listen on localhost. Alerts are shown in Prometheus and Grafana but are not sent by email or chat.
 
 ---
 
 ## More documentation
 
-- [docs/README-ellyani.md](docs/README-ellyani.md): listings, search, map, dashboard, languages (sellyani)
 - [docs/README-monitoring.md](docs/README-monitoring.md): monitoring with Prometheus and Grafana (oadouz)
 - [docs/README-auth-security.md](docs/README-auth-security.md): profile, settings, 2FA and Google sign-in changes, with flow diagrams (oait-si-)
 - [oussamareadme.md](oussamareadme.md): how the authentication works, step by step (oait-si-)

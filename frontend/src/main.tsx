@@ -1,4 +1,3 @@
-import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
@@ -7,11 +6,9 @@ import '@fontsource-variable/geist';
 import '@fontsource-variable/noto-sans-arabic';
 
 const application = (
-    <StrictMode>
-        <BrowserRouter>
-            <App />
-        </BrowserRouter>
-    </StrictMode>
+    <BrowserRouter>
+        <App />
+    </BrowserRouter>
 );
 
 
