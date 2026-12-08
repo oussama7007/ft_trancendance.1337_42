@@ -57,15 +57,32 @@ services:
     depends_on:
        backend:
         condition: service_healthy
+    # The frontend builds itself when it starts, which can take a few minutes.
+    # It is healthy once the built site answers.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5173/"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 300s
 
   nginx:
     build: ./nginx
     container_name: nginx
     ports:
       - "8443:8443"
+    # nginx opens only when the site and the API can answer,
+    # so nobody gets 502 Bad Gateway while they are still starting.
     depends_on:
-      - frontend
-      - backend
+      frontend:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "--no-check-certificate", "https://127.0.0.1:8443/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
 
   postgres-exporter:
     image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
