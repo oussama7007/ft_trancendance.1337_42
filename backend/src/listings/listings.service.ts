@@ -227,50 +227,16 @@ export class ListingsService {
       await manager.delete(Listing, { id: listingId });
     });
 
-    await this.removeUploadedFiles([listing.imageUrl, ...(listing.images ?? []), listing.video]);
-  }
+    const files = [listing.imageUrl, ...(listing.images ?? []), listing.video];
 
-  private async removeUploadedFiles(urls: (string | undefined)[]) {
-    const names = new Set(
-      urls.map((url) => (url ? this.uploadedFileName(url) : null)).filter((name): name is string => name !== null),
-    );
-    const stillUsed = await this.filesUsedByListings([...names]);
+    for (const url of files) {
+      if (!url || !url.startsWith(uploadsBaseUrl())) continue;
 
-    await Promise.allSettled(
-      [...names]
-        .filter((name) => !stillUsed.has(name))
-        .map((name) => rm(join(process.cwd(), UPLOADS_FOLDER, name), { force: true })),
-    );
-  }
+      const name = url.slice(uploadsBaseUrl().length);
+      if (!name || name !== basename(name) || name === '..') continue;
 
-  private uploadedFileName(url: string): string | null {
-    if (!url.startsWith(uploadsBaseUrl())) return null;
-    const name = url.slice(uploadsBaseUrl().length);
-    return name && name === basename(name) ? name : null;
-  }
-
-  private async filesUsedByListings(names: string[]): Promise<Set<string>> {
-    if (names.length === 0) return new Set();
-
-    const qb = this.listingRepository
-      .createQueryBuilder('listing')
-      .select(['listing.id', 'listing.imageUrl', 'listing.images', 'listing.video']);
-    names.forEach((name, index) => {
-      qb.orWhere(
-        `(listing.imageUrl LIKE :name${index} OR listing.images LIKE :name${index} OR listing.video LIKE :name${index})`,
-        { [`name${index}`]: `%${name}%` },
-      );
-    });
-
-    const used = new Set<string>();
-    for (const listing of await qb.getMany()) {
-      const urls = [listing.imageUrl, ...(listing.images ?? []), listing.video];
-      for (const url of urls) {
-        const name = url ? this.uploadedFileName(url) : null;
-        if (name && names.includes(name)) used.add(name);
-      }
+      await rm(join(process.cwd(), UPLOADS_FOLDER, name), { force: true }).catch(() => {});
     }
-    return used;
   }
 
   toResponse(l: Listing) {
