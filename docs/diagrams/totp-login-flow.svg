@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 400" width="1000" height="400" font-family="Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-label="Login with 2FA on. Request 1 sends the email and password; if they are right the backend sets no cookie and answers requiresTwoFactor true and a challengeToken, valid 5 minutes and 5 tries. Request 2 sends the challengeToken and the 6-digit code or a recovery code; if it is right the challenge is deleted and the access_token cookie is set">
+  <defs>
+    <marker id="tl-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/>
+    </marker>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="999" height="399" rx="12" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="35" y="38" font-size="17" font-weight="700" fill="#0f172a">Login with 2FA on: the cookie comes only after the second factor</text>
+  <text x="35" y="60" font-size="12" fill="#64748b">The challengeToken is the proof that the password step was passed. Without it, nobody can skip the password and only guess codes.</text>
+
+  <!-- Request 1 -->
+  <rect x="35" y="85" width="420" height="200" rx="8" fill="#ffffff" stroke="#2563eb"/>
+  <rect x="35" y="85" width="420" height="46" rx="8" fill="#eff6ff" stroke="#2563eb"/>
+  <text x="51" y="113" font-size="14" font-weight="700" fill="#1e3a8a">1. Something you know: the password</text>
+  <text x="51" y="156" font-size="12" font-family="Consolas, Menlo, monospace" fill="#334155">POST /auth/login   { email, password }</text>
+  <text x="51" y="182" font-size="13" fill="#0f172a">bcrypt says the password is right, but 2FA is on:</text>
+  <text x="51" y="206" font-size="13" font-weight="700" fill="#ea580c">no cookie yet.</text>
+  <text x="51" y="232" font-size="12" font-family="Consolas, Menlo, monospace" fill="#334155">{ "requiresTwoFactor": true,</text>
+  <text x="51" y="250" font-size="12" font-family="Consolas, Menlo, monospace" fill="#334155">  "challengeToken": "9b1e…" }</text>
+  <text x="51" y="274" font-size="12" fill="#64748b">saved as a hash in totp_login_challenge</text>
+
+  <line x1="455" y1="185" x2="543" y2="185" stroke="#2563eb" stroke-width="2" marker-end="url(#tl-arrow)"/>
+  <text x="499" y="176" font-size="12" text-anchor="middle" fill="#1e3a8a">the page asks</text>
+  <text x="499" y="205" font-size="12" text-anchor="middle" fill="#1e3a8a">for the code</text>
+
+  <!-- Request 2 -->
+  <rect x="545" y="85" width="420" height="200" rx="8" fill="#ffffff" stroke="#059669"/>
+  <rect x="545" y="85" width="420" height="46" rx="8" fill="#ecfdf5" stroke="#059669"/>
+  <text x="561" y="113" font-size="14" font-weight="700" fill="#064e3b">2. Something you have: the phone</text>
+  <text x="561" y="156" font-size="12" font-family="Consolas, Menlo, monospace" fill="#334155">POST /auth/2fa/totp/login/verify</text>
+  <text x="561" y="174" font-size="12" font-family="Consolas, Menlo, monospace" fill="#334155">{ challengeToken, code }</text>
+  <text x="561" y="202" font-size="13" fill="#0f172a">a 6-digit code from a step newer than the</text>
+  <text x="561" y="221" font-size="13" fill="#0f172a">last one used, or an unused recovery code</text>
+  <text x="561" y="252" font-size="13" font-weight="700" fill="#059669">Right → challenge deleted,</text>
+  <text x="561" y="271" font-size="13" font-weight="700" fill="#059669">Set-Cookie: access_token=…</text>
+
+  <!-- Limits -->
+  <rect x="35" y="305" width="930" height="70" rx="8" fill="#fff7ed" stroke="#ea580c"/>
+  <text x="51" y="331" font-size="13" font-weight="700" fill="#7c2d12">Limits on the challenge</text>
+  <text x="51" y="355" font-size="13" fill="#7c2d12">valid 5 minutes · 5 tries, counted in one SQL query (increment … WHERE attempts &lt; 5) · a new login replaces the old challenge</text>
+</svg>

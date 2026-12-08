@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 450" width="1000" height="450" font-family="Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-label="Google sign-in. Google checks the user's Google password and gives the browser an ID token signed by Google. The browser sends it as credential. The backend checks the signature with Google's public keys, the issuer, the audience equal to our client ID, the expiry, and that the email is verified. Then it finds the user by the Google sub, never by an email sent from the browser">
+  <defs>
+    <marker id="gi-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/>
+    </marker>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="999" height="449" rx="12" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="35" y="38" font-size="17" font-weight="700" fill="#0f172a">Google sign-in: the backend trusts Google's signature, not the browser</text>
+  <text x="35" y="60" font-size="12" fill="#64748b">We never see the Google password. We only get a token that Google signed, and we check it ourselves.</text>
+
+  <!-- Google -->
+  <rect x="35" y="85" width="240" height="130" rx="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="51" y="111" font-size="14" font-weight="700" fill="#0f172a">Google</text>
+  <text x="51" y="136" font-size="13" fill="#0f172a">checks your Google password,</text>
+  <text x="51" y="156" font-size="13" fill="#0f172a">then signs an ID token with its</text>
+  <text x="51" y="176" font-size="13" font-weight="700" fill="#0f172a">private key</text>
+  <text x="51" y="200" font-size="12" fill="#64748b">public keys: published for all</text>
+
+  <line x1="275" y1="150" x2="318" y2="150" stroke="#2563eb" stroke-width="2" marker-end="url(#gi-arrow)"/>
+
+  <!-- Browser -->
+  <rect x="320" y="85" width="240" height="130" rx="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="336" y="111" font-size="14" font-weight="700" fill="#0f172a">Browser (Google button)</text>
+  <text x="336" y="136" font-size="13" fill="#0f172a">gets the token and sends it</text>
+  <text x="336" y="160" font-size="12" font-family="Consolas, Menlo, monospace" fill="#334155">POST /auth/google/login</text>
+  <text x="336" y="178" font-size="12" font-family="Consolas, Menlo, monospace" fill="#334155">{ credential: "eyJhbGci…" }</text>
+  <text x="336" y="202" font-size="12" fill="#64748b">anyone could send any JSON here</text>
+
+  <line x1="560" y1="150" x2="603" y2="150" stroke="#2563eb" stroke-width="2" marker-end="url(#gi-arrow)"/>
+
+  <!-- Backend -->
+  <rect x="605" y="85" width="360" height="240" rx="8" fill="#ffffff" stroke="#059669"/>
+  <rect x="605" y="85" width="360" height="40" rx="8" fill="#ecfdf5" stroke="#059669"/>
+  <text x="621" y="110" font-size="14" font-weight="700" fill="#064e3b">Backend: verifyIdToken + our check</text>
+  <text x="621" y="150" font-size="13" fill="#0f172a">✓ signature, with Google's public keys</text>
+  <text x="621" y="174" font-size="13" fill="#0f172a">✓ iss = accounts.google.com</text>
+  <text x="621" y="198" font-size="13" fill="#0f172a">✓ aud = our GOOGLE_CLIENT_ID</text>
+  <text x="621" y="222" font-size="13" fill="#0f172a">✓ exp not passed (about 1 hour)</text>
+  <text x="621" y="246" font-size="13" fill="#0f172a">✓ email_verified === true</text>
+  <line x1="621" y1="262" x2="949" y2="262" stroke="#d0d7de"/>
+  <text x="621" y="285" font-size="13" font-weight="700" fill="#064e3b">find the user by googleId = sub</text>
+  <text x="621" y="306" font-size="12" fill="#64748b">sub never changes; an email can</text>
+
+  <!-- What each check stops -->
+  <rect x="35" y="240" width="525" height="185" rx="8" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="51" y="266" font-size="14" font-weight="700" fill="#7f1d1d">What each check refuses</text>
+  <text x="51" y="292" font-size="13" fill="#0f172a">signature   → a token made or changed by someone else</text>
+  <text x="51" y="316" font-size="13" fill="#0f172a">iss         → a token from another issuer</text>
+  <text x="51" y="340" font-size="13" fill="#0f172a">aud         → a real Google token made for another website</text>
+  <text x="51" y="364" font-size="13" fill="#0f172a">exp         → an old token found somewhere</text>
+  <text x="51" y="388" font-size="13" fill="#0f172a">email_verified → an address Google never confirmed</text>
+  <text x="51" y="412" font-size="12" fill="#7f1d1d">any failure → 401, and nobody is logged in</text>
+
+  <!-- Then -->
+  <rect x="605" y="345" width="360" height="80" rx="8" fill="#eff6ff" stroke="#2563eb"/>
+  <text x="621" y="370" font-size="13" font-weight="700" fill="#1e3a8a">Then, like a password login</text>
+  <text x="621" y="392" font-size="13" fill="#0f172a">2FA off → cookie set</text>
+  <text x="621" y="413" font-size="13" fill="#0f172a">2FA on  → challengeToken, ask for the code</text>
+</svg>
