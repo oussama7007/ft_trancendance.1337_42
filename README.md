@@ -19,7 +19,6 @@ iRent is our ft_transcendence project at 1337 Khouribga, built by a team of five
 9. [Individual contributions](#individual-contributions)
 10. [Resources](#resources)
 11. [Known limitations](#known-limitations)
-12. [More documentation](#more-documentation)
 
 ---
 
@@ -96,7 +95,7 @@ cd ft_trancendance.1337_42
 
 ### 2. Create the `.env` file
 
-Every service reads one `.env` file at the root of the repository. git ignores it, so never commit real secrets. Start from the example:
+Every service reads one `.env` file at the root of the repository. git ignores it, so never commit real secrets. Start from the example, which has every variable in the same order:
 
 ```bash
 cp .env.example .env
@@ -107,7 +106,6 @@ Then fill in the values:
 | Variable | What to put |
 |---|---|
 | `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` | The database name, user and password. PostgreSQL creates them on the first start. |
-| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | The same three values as above. |
 | `DB_HOST`, `DB_PORT` | Keep `database` and `5432` (the Docker service name and port). |
 | `JWT_SECRET` | A long random string, for example the output of `openssl rand -base64 48`. |
 | `TOTP_ENCRYPTION_KEY` | Exactly 64 hex characters: `openssl rand -hex 32`. It encrypts the 2FA secrets in the database. |
@@ -117,8 +115,7 @@ Then fill in the values:
 | `VITE_GOOGLE_MAPS_API_KEY` | A key with the Maps JavaScript API enabled. |
 | `VITE_GOOGLE_MAPS_MAP_ID` | A **vector** Map ID. The 3D map and our custom markers need it. |
 | `GF_SECURITY_ADMIN_USER`, `GF_SECURITY_ADMIN_PASSWORD` | The Grafana login. Always set them: without them Grafana falls back to `admin` / `admin`. |
-
-`GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` are still in the example file, but the code no longer reads them. You can leave them as they are.
+| `METRICS_TOKEN` | A long random string: `openssl rand -hex 32`. Prometheus sends it to read the backend's `/metrics`. |
 
 ### 3. Build and start
 
@@ -167,14 +164,6 @@ The site starts empty, with no sample listings or users. Every user and listing 
 | `make prune` | `make fclean`, then clear Docker's build cache (`docker builder prune -f`) |
 | `make help` | List the commands |
 
-### Running the tests
-
-The backend has unit tests written with Vitest. Run them inside the running backend container:
-
-```bash
-docker compose exec backend npm test
-```
-
 ---
 
 ## Team information
@@ -192,7 +181,7 @@ What each role meant for us:
 - **Product Owner (oait-si-)**: keeps the product vision and the list of features, decides priorities with the team, checks that finished work matches what users need, and is the contact for evaluators and peers.
 - **Project Manager (sellyani)**: organizes our meetings and planning, follows progress and deadlines, and makes sure blockers are raised and solved quickly.
 - **Technical Lead (oadouz)**: leads the architecture and stack decisions with the team, keeps the repository and the Docker setup consistent, and reviews the critical changes.
-- **Developers (all five of us)**: each of us builds one product area from start to end: the backend module, the database migration, the frontend pages, the translations in three languages, the validation on both sides and the tests. Everyone also reviews other members' pull requests.
+- **Developers (all five of us)**: each of us builds one product area from start to end: the backend module, the database migration, the frontend pages, the translations in three languages and the validation on both sides. Everyone also reviews other members' pull requests.
 
 ---
 
@@ -254,7 +243,6 @@ We use TypeScript from end to end.
 | Multer | File uploads |
 | Nodemailer (Gmail) | Verification and reset emails |
 | prom-client | `GET /metrics` for Prometheus |
-| Vitest | Unit tests |
 
 ### Database
 
@@ -693,7 +681,6 @@ Almost every table that points to `user` uses `ON DELETE CASCADE`, so deleting a
   - 11 reusable components in `frontend/src/Components/ui`: alert, avatar, badge, button, card, checkbox, dialog, input, label, select, textarea. They are used across the app.
   - A color palette and typography (Geist, and Noto Sans Arabic for Arabic) defined in `index.css`.
   - Lucide icons.
-  - Documentation: [frontend/docs/design-system.md](frontend/docs/design-system.md).
 
 #### 9. Advanced search with filters, sorting and pagination (Minor)
 - **Why**: sending every listing to the browser does not scale. The server should only send the page the user is looking at.
@@ -718,7 +705,6 @@ Almost every table that points to `user` uses `ON DELETE CASCADE`, so deleting a
     - previews for images, videos and audio, and a real upload progress bar
     - a 200 MB quota per user
     - the user can delete a file, and it is removed from the server once both people have deleted it
-    - unit tests cover these checks: an HTML file renamed to `.png` is refused, and Arabic or French file names are kept
 
 #### 11. Multiple languages (Minor)
 - **Why**: our users in Morocco speak Arabic, French and English.
@@ -869,7 +855,6 @@ The commit history shows everyone's work: `git log --author=<name>`.
   - a button in the friends list opens the chat
   - new names and photos show up live in the chat
   - an accepted request is kept for each home, which the handshake needs
-- Unit tests for the file checks, the rate limiter and the id checks.
 - The Makefile.
 
 **Challenges and solutions**
